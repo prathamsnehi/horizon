@@ -1,0 +1,1 @@
+- an unexplored map that keeps on opening as you explore by going on sidequests (kind of like domain expansion when you touch statues of 7, and unlock waypoints and shi)

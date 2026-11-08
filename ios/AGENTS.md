@@ -10,7 +10,7 @@ first, then use this file for iOS-specific work.
   `docs/architecture.md`
 - UI, interaction, color, typography, or motion: `docs/design.md`
 - Planned or explicitly deferred work: `docs/backlog.md`
-- Client/backend payloads and errors: `../docs/api/api-contracts.md`
+- Client/backend payloads and errors: `../docs/engineering/architecture/api-contracts.md`
 - Backend implementation: `../functions/src/`
 
 Do not create a second API contract under `ios/`. When a wire shape changes,

@@ -53,7 +53,7 @@ CI workflow, so meaningful changes also need focused simulator or device QA.
 - `docs/architecture.md` — app structure, persistence, lifecycle, and navigation
 - `docs/design.md` — durable visual and interaction system
 - `docs/backlog.md` — explicitly deferred work and release checks
-- `../docs/api/api-contracts.md` — canonical client/backend wire contract
+- `../docs/engineering/architecture/api-contracts.md` — canonical client/backend wire contract
 
 For implemented behavior, Swift source is authoritative. Update a durable doc
 only when its invariant or contract changes; avoid documenting view internals

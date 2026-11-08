@@ -14,10 +14,7 @@ struct ResonanceDeck: View {
 
     private struct Card: Identifiable {
         let id: Int
-        let eyebrow: String
-        let headline: String
-        let subline: String
-        let demo: MessageCardFace.Demo
+        let content: MessageCardContent
         let advance: SwipeDirection
         let hint: String
     }
@@ -25,28 +22,29 @@ struct ResonanceDeck: View {
     private static let cards: [Card] = [
         Card(
             id: 0,
-            eyebrow: "Meet Horizon",
-            headline: "Real-world quests, made for you.",
-            subline: "Small, doable adventures at real places near you — crafted around what you love and where you want to grow.",
-            demo: .questMap,
+            content: .meetHorizon,
             advance: .left,
             hint: "swipe left to continue"
         ),
         Card(
             id: 1,
-            eyebrow: "Irresistible adventures",
-            headline: "Curated for you.\nChosen by you.",
-            subline: "Every day brings a fresh hand of quests. Swipe through them and commit to the one that calls.",
-            demo: .curatedDeck,
+            content: MessageCardContent(
+                eyebrow: "Irresistible adventures",
+                headline: "Curated for you.\nChosen by you.",
+                subline: "Every day brings a fresh hand of quests. Swipe through them and commit to the one that calls.",
+                demo: .curatedDeck
+            ),
             advance: .left,
             hint: "swipe left to continue"
         ),
         Card(
             id: 2,
-            eyebrow: "Expand Your Horizon",
-            headline: "Experience the world fully.",
-            subline: "Finished quests become stories — photos and a note in your logbook.",
-            demo: .horizonSunrise,
+            content: MessageCardContent(
+                eyebrow: "Expand Your Horizon",
+                headline: "Experience the world fully.",
+                subline: "Finished quests become stories — photos and a note in your logbook.",
+                demo: .horizonSunrise
+            ),
             advance: .left,
             hint: "swipe left to continue"
         ),
@@ -54,10 +52,12 @@ struct ResonanceDeck: View {
         // edge cards themselves, so this only says why we're asking.
         Card(
             id: 3,
-            eyebrow: "First, the edge",
-            headline: "What makes you hesitate?",
-            subline: "Ten cards, one thing each. Keep the ones that make you pause — they're what your quests get built to push against.",
-            demo: .comfortZone,
+            content: MessageCardContent(
+                eyebrow: "First, the edge",
+                headline: "What makes you hesitate?",
+                subline: "Ten cards, one thing each. Keep the ones that make you pause — they're what your quests get built to push against.",
+                demo: .comfortZone
+            ),
             advance: .right,
             hint: "swipe right to begin"
         )
@@ -69,7 +69,7 @@ struct ResonanceDeck: View {
 
             SwipeDeck(
                 items: Self.cards,
-                hint: { SwipeHint.Config(text: $0.hint, direction: $0.advance == .left ? .left : .right) },
+                hint: { SwipeHint.Config(text: $0.hint, swipeDirection: $0.advance) },
                 onFinished: onBegin,
                 onSwipe: { card, direction in
                     guard direction == card.advance else { return false }
@@ -78,10 +78,7 @@ struct ResonanceDeck: View {
                 }
             ) { card in
                 MessageCardFace(
-                    eyebrow: card.item.eyebrow,
-                    headline: card.item.headline,
-                    subline: card.item.subline,
-                    demo: card.item.demo,
+                    content: card.item.content,
                     isTopCard: card.isTopCard
                 )
             }

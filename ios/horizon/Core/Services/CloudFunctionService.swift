@@ -4,7 +4,7 @@
 //
 //  All Cloud Function calls via the typed Callable API; the request and
 //  response structs mirror the wire contract in the repository's
-//  docs/api/api-contracts.md.
+//  docs/engineering/architecture/api-contracts.md.
 //
 
 import Foundation

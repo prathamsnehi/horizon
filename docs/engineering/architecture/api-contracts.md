@@ -181,7 +181,7 @@ Secret Manager value. There is no client-writable exemption field. See
 
 Provider routing, Maps lookup, pre-generation, photo attachment, and generation
 telemetry are implementation details rather than client contract fields. The
-pipeline is documented in [`../backend/architecture.md`](../backend/architecture.md).
+pipeline is documented in [`backend.md`](backend.md).
 
 `GetStartedRequest` and `GetStartedResponse` types exist in TypeScript, but no
 `generateGetStartedGuide` function is exported. The iOS UI therefore presents

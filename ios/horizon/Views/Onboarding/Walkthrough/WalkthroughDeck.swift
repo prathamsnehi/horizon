@@ -19,7 +19,7 @@ struct WalkthroughDeck: View {
     private struct Card: Identifiable {
         enum Content {
             case practice(quest: Quest, position: Int, total: Int)
-            case message(eyebrow: String, headline: String, subline: String, demo: MessageCardFace.Demo)
+            case message(MessageCardContent)
         }
 
         let id: Int
@@ -55,12 +55,12 @@ struct WalkthroughDeck: View {
         ),
         Card(
             id: 2,
-            content: .message(
+            content: .message(MessageCardContent(
                 eyebrow: "Two Ways In",
                 headline: "Two ways to get quests.",
                 subline: "Generate a personalized set, or describe exactly what you're after — each once per day.",
                 demo: .dailyActions
-            ),
+            )),
             advance: .left,
             confirms: false,
             hint: "swipe left to start exploring"
@@ -77,7 +77,7 @@ struct WalkthroughDeck: View {
 
                 SwipeDeck(
                     items: Self.cards,
-                    hint: { SwipeHint.Config(text: $0.hint, direction: $0.advance == .left ? .left : .right) },
+                    hint: { SwipeHint.Config(text: $0.hint, swipeDirection: $0.advance) },
                     onFinished: onStart,
                     onSwipe: confirmSwipe
                 ) { card in
@@ -116,12 +116,9 @@ struct WalkthroughDeck: View {
                 onPass: { card.swipe(.left) },
                 onCommit: { card.swipe(.right) }
             )
-        case .message(let eyebrow, let headline, let subline, let demo):
+        case .message(let content):
             MessageCardFace(
-                eyebrow: eyebrow,
-                headline: headline,
-                subline: subline,
-                demo: demo,
+                content: content,
                 isTopCard: card.isTopCard
             )
         }

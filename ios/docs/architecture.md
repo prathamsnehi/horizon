@@ -77,7 +77,7 @@ payload, establishes the anonymous session, applies a 90-second client timeout,
 decodes responses, and maps transport/Firebase errors into app errors.
 
 The canonical request, response, and error contract is
-`../../docs/api/api-contracts.md`; backend types live in
+`../../docs/engineering/architecture/api-contracts.md`; backend types live in
 `../../functions/src/types.ts`. Do not copy that contract back into this
 directory. A contract change must update the server, canonical contract, and
 client wire structs together.
@@ -111,6 +111,11 @@ MainTabView
 
 Committing switches to Quest. Swapping switches to Explore without altering the
 active quest. Completing switches to Logbook and pushes the new entry.
+
+Onboarding message cards use `MessageCardContent` for their copy and demo choice;
+`MessageCardFace` only renders that content. The welcome card's runtime and
+standalone preview both use `MessageCardContent.meetHorizon`, so copy changes
+stay in sync. `SwipeHint.Config` maps a required swipe direction to its arrow.
 
 Onboarding's generic `SwipeDeck` and Explore's stateful `DeckStack` are
 deliberately separate. Share physics or small components when useful, but do not

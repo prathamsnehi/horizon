@@ -40,9 +40,11 @@ yarn-error.log*
 
 # macOS
 .DS_Store
+.obsidian
 
 # AI-Gen Files:
 .claude
+.claudian
 
 # Raw images and recordings originals (large). Only the optimized versions in
 # hosting/public/*

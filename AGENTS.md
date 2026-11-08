@@ -19,21 +19,29 @@ website/admin console. Keep this file short: it is loaded for every task.
 - `hosting/` — React/Vite public site, privacy page, and admin console.
 - `firestore/` — client security rules and composite indexes.
 - `extensions/` — Firebase extension configuration.
-- `docs/` — cross-system backend, API, operations, and roadmap references.
+- `docs/` — product vision and grouped engineering references.
+- `media/` — repository demo and supporting media.
 
 ## Documentation router
 
-- Client/backend wire shapes: `docs/api/api-contracts.md`
-- Backend flow and invariants: `docs/backend/architecture.md`
-- Generation telemetry and privacy: `docs/backend/observability.md`
-- Admin access and behavior: `docs/operations/admin-dashboard.md`
-- Secrets and deployment binding: `docs/operations/secrets.md`
-- Release and console state to verify: `docs/operations/release-checklist.md`
+- Product overview, current version, and redesign: `docs/product.md`
+- New product direction and pilot: `docs/product/redesign.md`
+- Redesign screens and map states: `docs/product/design-brief.md`
+- Redesign stages and current assignments: `docs/roadmap.md` and `docs/todo.md`
+- Engineering index and decision format: `docs/engineering/README.md`
+- Client/backend wire shapes: `docs/engineering/architecture/api-contracts.md`
+- Backend flow and invariants: `docs/engineering/architecture/backend.md`
+- Generation telemetry and privacy: `docs/engineering/architecture/observability.md`
+- Admin access and behavior: `docs/engineering/operations/admin-dashboard.md`
+- Secrets and deployment binding: `docs/engineering/operations/secrets.md`
+- Release and console state to verify: `docs/engineering/operations/release-checklist.md`
 - iOS product, architecture, and design: `ios/docs/`
-- Deferred work: `docs/roadmap/` and `ios/docs/backlog.md`
+- Deferred work: `docs/engineering/planning/roadmap.md` and `ios/docs/backlog.md`
 
 ## Working agreements
 
+- Keep the redesign roadmap and current task list up to date as work is reviewed
+  and completed. Expand later stages when they become relevant.
 - `functions/` uses Yarn 1 and `yarn.lock`; `hosting/` uses npm and
   `package-lock.json`. Do not create the other lockfile in either subtree.
 - Node 22 is the backend, hosting CI, and Firebase runtime baseline.

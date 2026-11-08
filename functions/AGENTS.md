@@ -6,13 +6,13 @@ and the marketing site's aggregate metrics endpoint.
 
 ## Read only what the task needs
 
-- Request/response or error-shape changes: `../docs/api/api-contracts.md`
+- Request/response or error-shape changes: `../docs/engineering/architecture/api-contracts.md`
 - Pipeline, storage, routing, or rate-limit changes:
-  `../docs/backend/architecture.md`
+  `../docs/engineering/architecture/backend.md`
 - Trace capture, privacy, or dashboard-data changes:
-  `../docs/backend/observability.md`
-- Secrets or production configuration: `../docs/operations/secrets.md`
-- Deferred backend work: `../docs/roadmap/backend.md`
+  `../docs/engineering/architecture/observability.md`
+- Secrets or production configuration: `../docs/engineering/operations/secrets.md`
+- Deferred backend work: `../docs/engineering/planning/roadmap.md#backend-engineering-backlog`
 
 The code is authoritative when a document disagrees with it. Update the
 canonical document in the same change rather than adding another copy.

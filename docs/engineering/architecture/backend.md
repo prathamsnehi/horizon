@@ -63,7 +63,7 @@ not pre-generated.
   observed Groq token headroom. Admission is transactional and fails closed.
   Old `llm_rate_buckets/global` data is unused; no cloud data deletion is required.
 - `generation_samples/{autoId}`: de-identified pipeline samples; see
-  [observability.md](./observability.md).
+  [observability.md](observability.md).
 - `site_metrics/{UTC-date}`: aggregate pageview, visit, download, referrer-host,
   and device-class counters for the website.
 

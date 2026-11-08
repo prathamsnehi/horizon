@@ -18,6 +18,15 @@ struct SwipeHint: View {
     struct Config {
         let text: String
         let direction: Direction
+
+        init(text: String, direction: Direction) {
+            self.text = text
+            self.direction = direction
+        }
+
+        init(text: String, swipeDirection: SwipeDirection) {
+            self.init(text: text, direction: swipeDirection == .left ? .left : .right)
+        }
     }
 
     let config: Config

@@ -10,6 +10,7 @@
 		476947E73005BC4F0098AE9F /* FirebaseAuth in Frameworks */ = {isa = PBXBuildFile; productRef = 476947E63005BC4F0098AE9F /* FirebaseAuth */; };
 		47CCF3B22FF8DD0F001B7F63 /* FirebaseAppCheck in Frameworks */ = {isa = PBXBuildFile; productRef = 47CCF3B12FF8DD0F001B7F63 /* FirebaseAppCheck */; };
 		47CCF3B42FF8DD0F001B7F63 /* FirebaseFunctions in Frameworks */ = {isa = PBXBuildFile; productRef = 47CCF3B32FF8DD0F001B7F63 /* FirebaseFunctions */; };
+		D4E9CFD4309D9037007E6BF7 /* Inject in Frameworks */ = {isa = PBXBuildFile; productRef = D4E9CFD3309D9037007E6BF7 /* Inject */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -51,6 +52,7 @@
 				47CCF3B42FF8DD0F001B7F63 /* FirebaseFunctions in Frameworks */,
 				47CCF3B22FF8DD0F001B7F63 /* FirebaseAppCheck in Frameworks */,
 				476947E73005BC4F0098AE9F /* FirebaseAuth in Frameworks */,
+				D4E9CFD4309D9037007E6BF7 /* Inject in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -118,6 +120,7 @@
 				47CCF3B12FF8DD0F001B7F63 /* FirebaseAppCheck */,
 				47CCF3B32FF8DD0F001B7F63 /* FirebaseFunctions */,
 				476947E63005BC4F0098AE9F /* FirebaseAuth */,
+				D4E9CFD3309D9037007E6BF7 /* Inject */,
 			);
 			productName = horizon;
 			productReference = 47F8868A2FD7ACB3006F2DB6 /* horizon.app */;
@@ -149,6 +152,7 @@
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
 				47CCF3B02FF8DD0F001B7F63 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */,
+				D4E9CFD2309D9037007E6BF7 /* XCRemoteSwiftPackageReference "Inject" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 47F8868B2FD7ACB3006F2DB6 /* Products */;
@@ -416,6 +420,14 @@
 				minimumVersion = 12.15.0;
 			};
 		};
+		D4E9CFD2309D9037007E6BF7 /* XCRemoteSwiftPackageReference "Inject" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/krzysztofzablocki/Inject";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 1.6.0;
+			};
+		};
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
@@ -433,6 +445,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = 47CCF3B02FF8DD0F001B7F63 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;
 			productName = FirebaseFunctions;
+		};
+		D4E9CFD3309D9037007E6BF7 /* Inject */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = D4E9CFD2309D9037007E6BF7 /* XCRemoteSwiftPackageReference "Inject" */;
+			productName = Inject;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

@@ -7,7 +7,7 @@ small, real-world quests.**
 [TestFlight](https://testflight.apple.com/join/brUjqFkr) ·
 [Privacy](https://usehorizon.app/privacy)
 
-<img src="docs/assets/demo.gif" alt="Horizon on iOS: choosing comfort-zone edges, receiving a quest, and committing to it" width="280">
+<img src="media/demo.gif" alt="Horizon on iOS: choosing comfort-zone edges, receiving a quest, and committing to it" width="280">
 
 Horizon asks what makes someone hesitate, along with their interests, city,
 budget, and transportation constraints. It uses that context to generate a
@@ -99,9 +99,9 @@ endpoint.
   additional context, rendered prompts, and media bytes. The documentation
   calls this data de-identified rather than claiming it is fully anonymous.
 
-More detail: [`docs/backend/architecture.md`](docs/backend/architecture.md),
-[`docs/backend/observability.md`](docs/backend/observability.md), and the
-canonical [`API contract`](docs/api/api-contracts.md).
+More detail: [`docs/engineering/architecture/backend.md`](docs/engineering/architecture/backend.md),
+[`docs/engineering/architecture/observability.md`](docs/engineering/architecture/observability.md), and the
+canonical [`API contract`](docs/engineering/architecture/api-contracts.md).
 
 ## Web frontend — React and Vite
 
@@ -130,7 +130,7 @@ referrer hostname without storing cookies, IP addresses, user IDs, or individual
 visitor records.
 
 More detail: [`hosting/AGENTS.md`](hosting/AGENTS.md) and
-[`docs/operations/admin-dashboard.md`](docs/operations/admin-dashboard.md).
+[`docs/engineering/operations/admin-dashboard.md`](docs/engineering/operations/admin-dashboard.md).
 
 ## System overview
 
@@ -207,4 +207,9 @@ on an iPhone simulator or physical device. The command-line build is documented
 in [`ios/README.md`](ios/README.md).
 
 Operational setup, secrets, and external release state are intentionally kept
-out of this overview. They live under [`docs/operations/`](docs/operations/).
+out of this overview. They live under [`docs/engineering/operations/`](docs/engineering/operations/).
+
+Start with the [documentation index](docs/README.md). The
+[current product](docs/product/current.md) summarizes the version described above;
+the [fog-map redesign](docs/product/redesign.md) and its
+[UI brief](docs/product/design-brief.md) describe the next product direction.

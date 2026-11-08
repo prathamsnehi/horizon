@@ -8,6 +8,22 @@
 
 import SwiftUI
 
+/// Editorial content shared by the decks and standalone previews.
+struct MessageCardContent {
+    let eyebrow: String
+    let headline: String
+    let subline: String
+    let demo: MessageCardFace.Demo
+
+    static let meetHorizon = MessageCardContent(
+        eyebrow: "Meet Horizon",
+        headline: "Real-world quests, made for you.",
+        subline:
+            "Small, doable adventures at real places near you — crafted around what you love and where you want to grow.",
+        demo: .questMap
+    )
+}
+
 struct MessageCardFace: View {
     /// The visual above the copy. Stays an enum rather than a view
     /// parameter: `ResonanceSymbol` is generic over its symbol effect,
@@ -19,10 +35,7 @@ struct MessageCardFace: View {
         case comfortZone, questMap, curatedDeck, horizonSunrise
     }
 
-    let eyebrow: String
-    let headline: String
-    let subline: String
-    let demo: Demo
+    let content: MessageCardContent
     let isTopCard: Bool
 
     var body: some View {
@@ -31,16 +44,16 @@ struct MessageCardFace: View {
 
             visual.frame(maxWidth: .infinity)
 
-            Eyebrow(text: eyebrow, color: Color("AppPrimary"))
+            Eyebrow(text: content.eyebrow, color: Color("AppPrimary"))
                 .padding(.top, 10)
 
-            Text(headline)
+            Text(content.headline)
                 .font(.largeTitle)
                 .fontWeight(.bold)
                 .foregroundStyle(Color("AppPrimaryText"))
                 .lineSpacing(4)
 
-            Text(subline)
+            Text(content.subline)
                 .font(.body)
                 .foregroundStyle(Color("AppSecondaryText"))
                 .lineSpacing(5)
@@ -52,7 +65,7 @@ struct MessageCardFace: View {
 
     @ViewBuilder
     private var visual: some View {
-        switch demo {
+        switch content.demo {
         case .dailyActions:
             DailyActionsDemo(isRevealed: isTopCard)
         case .comfortZone:
@@ -77,10 +90,7 @@ struct MessageCardFace: View {
     ZStack {
         AmbientBackground()
         MessageCardFace(
-            eyebrow: "Meet Horizon",
-            headline: "Real-world quests, made for you.",
-            subline: "Small, doable adventures at real places near you — crafted around what you love and where you want to grow.",
-            demo: .questMap,
+            content: .meetHorizon,
             isTopCard: true
         )
         .frame(height: 560)

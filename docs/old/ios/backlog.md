@@ -33,4 +33,4 @@ complete specification.
   and camera/photo permission failure states.
 
 Cross-system release and console verification is tracked once in
-`../../docs/engineering/operations/release-checklist.md`.
+`../engineering/operations/release-checklist.md`.

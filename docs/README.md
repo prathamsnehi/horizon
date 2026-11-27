@@ -1,18 +1,29 @@
 # Horizon documentation
 
-Product documentation distinguishes the existing app from the planned fog-map redesign.
+Docs are split into the new direction and the old app.
 
-| Area | Start here |
+- **New** (`docs/`): the map-first rebrand. Not built yet.
+- **Old** (`docs/old/`): the app, backend, and operations as the code
+  implements them today. These stay accurate until new work replaces them.
+
+## New: the rebrand
+
+| Doc | What it covers |
 | --- | --- |
-| Product overview | [Current version and redesign](product.md) |
-| Existing product and visual design | [Current version](product/current.md) |
-| New product direction and local pilot | [Fog-map redesign](product/redesign.md) |
-| New screens and map states to design | [Redesign UI brief](product/design-brief.md) |
-| Redesign delivery stages | [Roadmap](roadmap.md) |
-| Current small assignments | [Task list](todo.md) |
-| Existing backend, API, and operations | [Engineering](engineering/README.md) |
-| Existing iPhone behavior, architecture, and design | [iOS documentation](../ios/README.md#documentation) |
+| [Vision](vision.md) | The core loop, what carries over, what is new, and open questions. |
+| [Screens and map states](design.md) | What to design for the map, cards, and unlock. |
+| [Roadmap](roadmap.md) | Build stages, notes from the old code, and parked ideas. |
+| [Current assignment](todo.md) | The next small task. |
 
-Engineering and iOS references describe the implemented version. Update them when implementation changes. Product plans live in the product references above, with open choices and hypotheses explicit.
+## Old: the app as implemented
+
+| Doc | What it covers |
+| --- | --- |
+| [Old version overview](old/README.md) | What the current app does, and the index of old references. |
+| [iOS docs](old/ios/product.md) | Product behavior, [architecture](old/ios/architecture.md), [design](old/ios/design.md), and [backlog](old/ios/backlog.md). |
+| [Engineering](old/engineering/README.md) | Backend, API contracts, observability, operations, and backend backlog. |
+
+When a new feature ships, document it under `docs/` and trim the old document it
+replaces in the same change.
 
 Supporting media lives in the repository's [media directory](../media/).

@@ -49,11 +49,12 @@ CI workflow, so meaningful changes also need focused simulator or device QA.
 ## Documentation
 
 - `AGENTS.md` — task routing, conventions, invariants, and verification guidance
-- `docs/product.md` — product intent and current user flow
-- `docs/architecture.md` — app structure, persistence, lifecycle, and navigation
-- `docs/design.md` — durable visual and interaction system
-- `docs/backlog.md` — explicitly deferred work and release checks
-- `../docs/engineering/architecture/api-contracts.md` — canonical client/backend wire contract
+- `../docs/vision.md` — the planned map-first direction (not built yet)
+- `../docs/old/ios/product.md` — product intent and current user flow
+- `../docs/old/ios/architecture.md` — app structure, persistence, lifecycle, and navigation
+- `../docs/old/ios/design.md` — durable visual and interaction system
+- `../docs/old/ios/backlog.md` — explicitly deferred work and release checks
+- `../docs/old/engineering/architecture/api-contracts.md` — canonical client/backend wire contract
 
 For implemented behavior, Swift source is authoritative. Update a durable doc
 only when its invariant or contract changes; avoid documenting view internals

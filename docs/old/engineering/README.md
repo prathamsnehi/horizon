@@ -1,8 +1,9 @@
 # Horizon engineering
 
-These references describe the current system and deferred engineering work.
-Code and configuration are the implementation source of truth. For the app's
-purpose, open product questions, and discovery process, see [Product](../product.md).
+These references describe the backend, API, and operations of the app as
+implemented today (the [old version](../README.md)) and deferred work on that
+system. Code and configuration are the implementation source of truth. For the
+new product direction, see the [vision](../../vision.md).
 
 ## Current implementation and operations
 
@@ -29,8 +30,8 @@ need or measured operational trigger before promoting it to active work.
 - Keep deferred technical proposals in the roadmap, with their status explicit.
 - Record consequential engineering choices in the relevant reference using the
   format below; link the affected plan and implementation documentation.
-- Keep user problems, desired outcomes, hypotheses, experiments, and product
-  choices in [Product](../product.md). Mark unvalidated ideas explicitly.
+- Keep product direction and open product questions in the
+  [vision](../../vision.md) and [roadmap](../../roadmap.md).
 
 ## Decision records
 

@@ -9,14 +9,13 @@ an approved delivery plan, or a list of promised features.
 - [Self-hosted places and imagery](#deferred-self-hosted-places-and-imagery): a deferred technical
   direction to evaluate if measured cost, coverage, or vendor risk justifies it.
 
-For the app's purpose and possible new direction, start with the
-[product vision](../../product.md) and
-[discovery plan](../../product.md#discovery-plan). Reassess this backlog against the chosen
-direction before treating it as active work.
+For the new product direction, start with the
+[vision](../../../vision.md) and [roadmap](../../../roadmap.md). Reassess this
+backlog against that direction before treating it as active work.
 
 Use [decision records](../README.md#decision-records) for choices and their rationale.
 Keep implemented behavior in the current architecture, API, and operations
-references linked from the [documentation index](../../README.md).
+references linked from the [old-version index](../../README.md).
 
 ## Backend engineering backlog
 
@@ -24,8 +23,8 @@ This is a short list of deferred work adjacent to the current Firebase backend.
 It is not an implementation plan. Re-check product need, vendor terms, quotas,
 and current code before starting any item.
 
-This is an [engineering roadmap](roadmap.md), separate from the
-[product vision and discovery plan](../../product.md).
+This is an engineering backlog, separate from the
+[product roadmap](../../../roadmap.md).
 
 ### Cost and resilience
 
@@ -71,8 +70,8 @@ cost, coverage, or vendor risk justifies a substantially larger backend.
 This proposal preserves the durable decisions from the earlier v2 exploration,
 not its dated price estimates or speculative implementation detail.
 
-It belongs to the [engineering roadmap](roadmap.md), not the
-[product vision](../../product.md). Its retained direction remains deferred.
+It belongs to this engineering backlog, not the
+[product vision](../../../vision.md). Its retained direction remains deferred.
 
 ### Goal and boundary
 

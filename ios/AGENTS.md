@@ -5,12 +5,15 @@ first, then use this file for iOS-specific work.
 
 ## Read only what the task needs
 
-- Product behavior or deck semantics: `docs/product.md`
+The docs below describe the app as implemented today. The planned map-first
+direction is in `../docs/vision.md`; check it before designing new features.
+
+- Product behavior or deck semantics: `../docs/old/ios/product.md`
 - Persistence, lifecycle, navigation, or service boundaries:
-  `docs/architecture.md`
-- UI, interaction, color, typography, or motion: `docs/design.md`
-- Planned or explicitly deferred work: `docs/backlog.md`
-- Client/backend payloads and errors: `../docs/engineering/architecture/api-contracts.md`
+  `../docs/old/ios/architecture.md`
+- UI, interaction, color, typography, or motion: `../docs/old/ios/design.md`
+- Planned or explicitly deferred work: `../docs/old/ios/backlog.md`
+- Client/backend payloads and errors: `../docs/old/engineering/architecture/api-contracts.md`
 - Backend implementation: `../functions/src/`
 
 Do not create a second API contract under `ios/`. When a wire shape changes,

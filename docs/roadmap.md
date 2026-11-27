@@ -1,33 +1,49 @@
-# Fog-map redesign roadmap
+# Roadmap
 
-Current stage is **1. Design the core experience**. The [task list](todo.md) holds the current assignment. Expand each stage when we reach it and update progress as work is completed.
-
-Future stages are intentionally brief. Add detail as each becomes active. Their status tracks delivery of the redesign. The existing app and backend provide the starting implementation.
+Stages for building the [vision](vision.md). The current stage is **1. Map
+look**, and the [task list](todo.md) holds its current assignment. Expand a
+stage when it becomes active and update its status as work is reviewed.
 
 | Stage | Outcome | Status |
 | --- | --- | --- |
-| 1. Design the core experience | Settle the fog map, quest pointers, quest selection, active quest, and completion reveal. Fit onboarding around that journey. | In progress. Start with one composition of the map, fog, a clearing, and available-quest pointers. |
-| 2. Check maps and place data | Verify fog, markers, reachable places, and travel estimates against the existing app and backend. | Upcoming |
-| 3. Build a working prototype | Connect the screens with sample quests and try the full flow on an iPhone. | Upcoming |
-| 4. Connect real data and persistence | Adapt quest generation, place information, completion, and saved exploration progress into a working end-to-end flow. | Upcoming |
-| 5. Run the local pilot | Test with the campus cohort, measure first and second outings, and address what gets in the way. | Upcoming |
+| 1. Map look | A home map of real surroundings where unexplored areas are very dim and one unlocked area is clear. | In progress |
+| 2. Unlocking | Decide what an area is and how big a vicinity is. Save unlocked areas so they persist and sync. | Upcoming |
+| 3. Cards unlock the map | Cards offer sidequests near the user. Completing one unlocks its area. This is the first full loop on an iPhone. | Upcoming |
+| 4. Tap the map | Tapping a dim area returns a sidequest there. | Upcoming |
+| 5. Onboarding and first users | A short onboarding that lands on the map, then the loop in front of real people. | Upcoming |
 
-Use the [redesign direction](product/redesign.md) and [UI brief](product/design-brief.md) for scope. Review map and data feasibility before polishing the visual design. The existing [engineering roadmap](engineering/planning/roadmap.md) covers deferred technical work on the current system.
+## Notes from the old code
 
-## Current phase decisions
+These are what each stage changes in the [old implementation](old/README.md):
 
-- The map is home, with fog, destination clearings, and available-quest pointers visible in both fogged and cleared areas.
-- Preserve the full-screen swipe cards and one active quest. The connection between map pointers and cards remains open.
-- The current assignment is one rough composition of the base map, fog, a clearing, and three or four available-quest pointers. Review that composition before assigning the next small step.
+- **Stages 1 and 3** need device location. The app requests no location access
+  today and centers everything on the onboarding city. MapKit is already used
+  for the city picker and quest place maps.
+- **Stage 2** adds a new persisted record of unlocked areas. It must follow the
+  old SwiftData/CloudKit rules in
+  [iOS architecture](old/ios/architecture.md#persistence-and-identity).
+- **Stage 3** can mostly reuse the old deck, generation, and completion. It
+  needs sidequests centered on the user's location and linked to the area they
+  unlock.
+- **Stage 4** is a wire-contract change: generation needs a target location.
+  Update the backend, the iOS client, and the
+  [API contract](old/engineering/architecture/api-contracts.md) together.
+- **Stage 5** replaces the old onboarding. Its edge deck and questionnaire are
+  described in [iOS product behavior](old/ios/product.md#onboarding).
 
-Update these working decisions as the design develops. Record completed work in the task list and advance the phase when its outcome is achieved.
+## Parked ideas
 
-## Choices to revisit as we reach them
+Earlier fog-map planning included the ideas below. They are not part of the
+vision now. Revisit one only when the core loop works and it clearly helps.
 
-- **Map and cards.** The latest proposal is an Explore more button on the map that opens the existing full-screen deck, with a small preview on each card of the area its quest would reveal. What tapping an available pointer does is still open. Preserve the map's position when returning from the deck.
-- **Map progression.** Design active and completed markers, the completion reveal, overlapping destinations, and the returning-user state after reviewing the basic map composition. Exact clearing sizes and how they vary with place density are open.
-- **First-use setup.** Decide how users supply their available time, then rework onboarding and the first-deck handoff around a feasible nearby outing.
-- **Maps and data.** Check local map rendering, destination coordinates, place coverage, and realistic travel estimates against the current implementation before choosing changes. Define how completion saves the map's revealed areas and waypoints.
-- **Pilot and later scope.** Set the pilot protocol and continuation criteria using the agreed first-outing and two-week second-quest signals. Explore farther follows the local pilot. Recruitment beyond campus and future paid value remain open.
+- Focusing on introverted locals who feel nervous going somewhere new alone.
+- A 10–15 person campus pilot measuring a first outing and a second one within
+  two weeks.
+- Matching sidequests to the time someone has available, including travel.
+- Unlock size that grows where places are sparse and shrinks downtown.
+- Pointers on the map for available sidequests.
+- An "Explore farther" option for distant cards.
+- Paid features and pricing.
 
-Keep these items brief until the corresponding stage or design decision is active. Promote a small piece into the task list after reviewing the current assignment.
+Deferred engineering work on the old backend lives in the
+[old engineering backlog](old/engineering/planning/roadmap.md).

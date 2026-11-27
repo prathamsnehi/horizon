@@ -1,19 +1,23 @@
-# Current assignments
+# Current assignment
 
-Current stage is **1. Design the core experience** in the [redesign roadmap](roadmap.md).
+Stage **1. Map look** in the [roadmap](roadmap.md).
 
-## Day 1 — One map composition
+## One map frame
 
-Owner is the founder. Make one rough map composition in a design tool or a local UI preview, using a sample neighborhood and sample quest locations.
+Make one rough frame of the home map, in a design tool or a SwiftUI preview,
+using a real neighborhood.
 
-- [ ] Set up a base map with enough street or landmark detail to orient.
-- [ ] Add a fog layer and one sample cleared patch, so we can judge explored and unexplored areas together.
-- [ ] Add three or four subtle available-quest pointers. Place some over fog and one inside the cleared patch to check readability.
+- [ ] Show a base map of the neighborhood with the user's position marked.
+- [ ] Dim everything except one unlocked area. Try a few dim levels and pick one
+  that is almost not visible.
+- [ ] Check that the user can still tell where they are and where the unlocked
+  area is.
 
-This assignment is ready for review when the map, fog, clearing, and pointers work together in one frame. Bring that composition back so we can review readability and choose the next small assignment.
-
-The [roadmap](roadmap.md#choices-to-revisit-as-we-reach-them) holds the interaction and data questions for later sessions.
+The frame is ready for review when the dim map and the unlocked area read
+clearly together. Next, answer "what is an area?" in the
+[vision's open questions](vision.md#open-questions) to start stage 2.
 
 ## Keeping this current
 
-At each work session, Codex reviews progress with the founder, marks verified completed tasks, and updates the next small assignment. Keep later-stage work in the roadmap until it becomes relevant. Day labels track work sessions. Set calendar deadlines when agreed.
+At each work session, review progress, check off verified tasks, and set the
+next small assignment. Later work stays in the roadmap until it is relevant.

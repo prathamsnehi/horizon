@@ -77,8 +77,8 @@ payload, establishes the anonymous session, applies a 90-second client timeout,
 decodes responses, and maps transport/Firebase errors into app errors.
 
 The canonical request, response, and error contract is
-`../../docs/engineering/architecture/api-contracts.md`; backend types live in
-`../../functions/src/types.ts`. Do not copy that contract back into this
+`../engineering/architecture/api-contracts.md`; backend types live in
+`../../../functions/src/types.ts`. Do not copy that contract back into this
 directory. A contract change must update the server, canonical contract, and
 client wire structs together.
 

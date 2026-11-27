@@ -29,7 +29,7 @@ do not claim those checks ran.
 - Firebase Hosting configuration is in `../firebase.json`; admin authorization
   and query indexes are in `../firestore/`.
 - Admin setup and operational details live in
-  `../docs/engineering/operations/admin-dashboard.md`.
+  `../docs/old/engineering/operations/admin-dashboard.md`.
 
 ## Invariants
 

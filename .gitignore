@@ -45,6 +45,7 @@ yarn-error.log*
 # AI-Gen Files:
 .claude
 .claudian
+.mobilebuildmcp
 
 # Raw images and recordings originals (large). Only the optimized versions in
 # hosting/public/*

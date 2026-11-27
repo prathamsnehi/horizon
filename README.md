@@ -64,8 +64,8 @@ models, focused screen models, and small services for external work.
   photo-library capture, App Check debug/App Attest modes, typed navigation,
   adaptive SwiftUI layouts, and light/dark design tokens.
 
-More detail: [`ios/docs/architecture.md`](ios/docs/architecture.md) and
-[`ios/docs/design.md`](ios/docs/design.md).
+More detail: [`docs/old/ios/architecture.md`](docs/old/ios/architecture.md) and
+[`docs/old/ios/design.md`](docs/old/ios/design.md).
 
 ## Backend — TypeScript and Firebase
 
@@ -99,9 +99,9 @@ endpoint.
   additional context, rendered prompts, and media bytes. The documentation
   calls this data de-identified rather than claiming it is fully anonymous.
 
-More detail: [`docs/engineering/architecture/backend.md`](docs/engineering/architecture/backend.md),
-[`docs/engineering/architecture/observability.md`](docs/engineering/architecture/observability.md), and the
-canonical [`API contract`](docs/engineering/architecture/api-contracts.md).
+More detail: [`docs/old/engineering/architecture/backend.md`](docs/old/engineering/architecture/backend.md),
+[`docs/old/engineering/architecture/observability.md`](docs/old/engineering/architecture/observability.md), and the
+canonical [`API contract`](docs/old/engineering/architecture/api-contracts.md).
 
 ## Web frontend — React and Vite
 
@@ -130,7 +130,7 @@ referrer hostname without storing cookies, IP addresses, user IDs, or individual
 visitor records.
 
 More detail: [`hosting/AGENTS.md`](hosting/AGENTS.md) and
-[`docs/engineering/operations/admin-dashboard.md`](docs/engineering/operations/admin-dashboard.md).
+[`docs/old/engineering/operations/admin-dashboard.md`](docs/old/engineering/operations/admin-dashboard.md).
 
 ## System overview
 
@@ -178,7 +178,7 @@ functions/      TypeScript Cloud Functions, tests, and provider integrations
 hosting/        React/Vite public site and admin dashboard
 firestore/      Security rules and composite indexes
 extensions/     Firebase extension configuration
-docs/           Backend, API, operations, and roadmap references
+docs/           New product direction; docs/old/ documents the implemented app
 ```
 
 Codex-oriented repository guidance begins in [`AGENTS.md`](AGENTS.md), with
@@ -207,9 +207,9 @@ on an iPhone simulator or physical device. The command-line build is documented
 in [`ios/README.md`](ios/README.md).
 
 Operational setup, secrets, and external release state are intentionally kept
-out of this overview. They live under [`docs/engineering/operations/`](docs/engineering/operations/).
+out of this overview. They live under [`docs/old/engineering/operations/`](docs/old/engineering/operations/).
 
-Start with the [documentation index](docs/README.md). The
-[current product](docs/product/current.md) summarizes the version described above;
-the [fog-map redesign](docs/product/redesign.md) and its
-[UI brief](docs/product/design-brief.md) describe the next product direction.
+Start with the [documentation index](docs/README.md). This overview describes
+the app as implemented, which the [old-version docs](docs/old/README.md) cover in
+detail. The [vision](docs/vision.md) describes the planned map-first rebrand:
+a home map where unexplored areas are dim and sidequests unlock them.

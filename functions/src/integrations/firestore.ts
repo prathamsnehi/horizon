@@ -40,7 +40,7 @@ export function getDb(): Firestore {
 // One de-identified record per generation: pipeline waterfall, inputs, outputs,
 // and outcome. Doubles as the error log and the evaluation corpus. Carries no
 // stable identity, but retained profile signals can still be identifying in
-// unusual combinations; see docs/engineering/architecture/observability.md.
+// unusual combinations; see docs/old/engineering/architecture/observability.md.
 // ------------------------------
 
 const GENERATION_SAMPLES_COLLECTION = "generation_samples";
@@ -134,7 +134,7 @@ const RATE_LIMITS_COLLECTION = "user_rate_limits";
 
 /**
  * Whether a uid is exempt from the 24h limit (developer accounts — see
- * `rateLimitExemptUids` in config.ts and docs/engineering/operations/secrets.md).
+ * `rateLimitExemptUids` in config.ts and docs/old/engineering/operations/secrets.md).
  * The list lives in Secret Manager, never in source, and is empty when unset.
  *
  * Secrets are only readable while a function is executing, so this is resolved

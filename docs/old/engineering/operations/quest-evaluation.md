@@ -1,6 +1,6 @@
 # Quest quality evaluation
 
-The isolated [evaluation runner](../../functions/evaluation/README.md) compares
+The isolated [evaluation runner](../../../../functions/evaluation/README.md) compares
 native Apple and current Google/cloud components without invoking deployed
 callables or modifying backend state. It uses synthetic Minneapolis scenarios,
 with a ten-scenario tuning split and twenty held-out cases.

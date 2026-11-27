@@ -28,7 +28,7 @@ size. If volume outgrows it, use the compact summary collection described in
 Google sign-in identifies the operator, but Firestore rules authorize access.
 An account is an admin only when `admins/{uid}` exists. The React gate controls
 what is rendered; the rules in
-[`firestore/firestore.rules`](../../../firestore/firestore.rules) are the security
+[`firestore/firestore.rules`](../../../../firestore/firestore.rules) are the security
 boundary for `generation_samples` and `site_metrics`.
 
 To grant access:
@@ -49,7 +49,7 @@ without an application deploy. Never make `generation_samples`, `site_metrics`,
 or the admin allowlist publicly readable to simplify the UI.
 
 The log filters require the composite indexes in
-[`firestore/firestore.indexes.json`](../../../firestore/firestore.indexes.json).
+[`firestore/firestore.indexes.json`](../../../../firestore/firestore.indexes.json).
 New indexes can take a few minutes to build; until ready, Firestore returns an
 error that identifies the missing index.
 

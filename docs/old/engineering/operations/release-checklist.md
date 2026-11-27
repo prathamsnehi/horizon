@@ -77,4 +77,4 @@ when completed; do not turn this back into a dated handoff log.
 Related references: [`secrets.md`](secrets.md),
 [`admin-dashboard.md`](admin-dashboard.md),
 [`../architecture/backend.md`](../architecture/backend.md), and
-[`../../../ios/docs/backlog.md`](../../../ios/docs/backlog.md).
+[`../../ios/backlog.md`](../../ios/backlog.md).

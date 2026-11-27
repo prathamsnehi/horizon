@@ -1,0 +1,29 @@
+# Screens and map states
+
+The screens the [vision](vision.md) needs. Design the map first; everything else
+hangs off it. The [current assignment](todo.md) is the first step.
+
+## Screens
+
+| Screen | What to design |
+| --- | --- |
+| **Home map** | A full-screen map centered on the user. Unlocked areas are clear and everything else is very dim. Include a recenter control and one action that opens the sidequest cards. Show the active sidequest's destination if there is one. Keep Logbook and Settings reachable. |
+| **Sidequest cards** | Reuse the old full-screen swipe deck. Each card shows the place, what to do there, and the area it would unlock, for example as a small map preview. Left passes; right chooses with a confirmation. Returning to the map keeps its position. |
+| **Tap-to-sidequest** | Tapping a dim area offers a sidequest for that area, which the user can take or dismiss. Needs a loading state and a response for when nothing good is nearby. |
+| **Active sidequest** | Adapt the old Quest view: place, short description, directions, and a complete action. The way back to it from the map should be obvious. |
+| **Completion and unlock** | Reuse the old completion form. After it is submitted, return to the map, focus on the area, and brighten it. End with a quiet action to find the next sidequest. |
+| **Unlocked place** | Tapping a completed place shows what you did there and links to its Logbook entry. |
+| **Onboarding** | Short. Explain the loop, ask for location permission, and land on the real map with one clear next action. |
+
+## Map states
+
+1. **First open.** Almost everything is dim. The user can still tell where they
+   are.
+2. **Sidequest chosen.** Its destination is marked on the dim map.
+3. **Unlock.** The camera moves to the destination and the area brightens.
+4. **Returning.** Earlier unlocked areas stay bright.
+5. **Dim area tapped.** The offered sidequest appears without losing map
+   context.
+
+Every state needs readable light and dark appearances, a reduced-motion unlock,
+and large text. Show what happens when unlocked areas or markers overlap.

@@ -3,8 +3,9 @@
 Horizon turns the area around you into a map you uncover by going out and doing
 sidequests.
 
-This is the direction for the Horizon rebrand. It is not built yet. The app as
-implemented today is described in [`old/`](old/README.md).
+The [Chicago demo](design.md#chicago-demo) previews the map on the first tab.
+The live location and saved unlocks below are future work. See [existing
+quest flows](old/README.md) for the current experience.
 
 ## The core loop
 

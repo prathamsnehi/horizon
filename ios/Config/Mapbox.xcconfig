@@ -1,0 +1,2 @@
+HORIZON_MAPBOX_PUBLIC_TOKEN =
+#include? "Mapbox.local.xcconfig"

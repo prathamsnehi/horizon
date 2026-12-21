@@ -2,7 +2,7 @@
 //  EmptyQuestView.swift
 //  horizon
 //
-//  Quest tab empty state — an invitation, not a dead end. Breathing
+//  Quest screen empty state — an invitation, not a dead end. Breathing
 //  compass and a CTA into Explore.
 //
 

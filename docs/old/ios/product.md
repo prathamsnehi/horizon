@@ -66,7 +66,7 @@ cross only advances; the card returns on the next loop.
 
 ### Quest, completion, and logbook
 
-The Quest tab shows the single active quest, including its hero image,
+The bookmark on Map opens Quest, which shows the active quest, its hero image,
 description, comfort-zone receipt, activity estimate, and optional place/map
 information. “Swap Quest” opens Explore without deactivating the current quest;
 only committing another card performs the swap.

@@ -3,6 +3,18 @@
 The screens the [vision](vision.md) needs. Design the map first; everything else
 hangs off it. The [current assignment](todo.md) is the first step.
 
+## Chicago demo
+
+After onboarding, Map opens at State and Washington in Chicago. The 24 map
+quests are simulated. Eight are initially available. Smaller pins indicate
+locked destinations and show the prerequisite when selected. A simulated
+walk moves the blue dot. The whole route and destination unlock together
+on arrival. Reset in the expanded sheet or relaunch to restart the demo.
+
+The bookmark opens the original Quest screen. Accepting a card in Explore
+opens the same screen. Its completion flow saves to Logbook. Demo walks
+never change saved quests, request location, or call quest generation.
+
 ## Screens
 
 | Screen | What to design |

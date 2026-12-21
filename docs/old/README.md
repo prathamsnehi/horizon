@@ -24,9 +24,9 @@ Choosing right opens a confirmation; committing another quest returns the
 previous active quest to the deck.
 
 Completion requires a photo and accepts an optional journal entry. It opens the
-completed story in Logbook. The app opens on the Quest tab, with Explore and
-Logbook as the other tabs. There is no home map and no device-location access;
-place search is centered on the city chosen during onboarding.
+completed story in Logbook. The app opens on the [Chicago demo](../design.md#chicago-demo)
+after onboarding. Map's bookmark opens Quest. Explore and Logbook remain tabs.
+Place search uses the onboarding city and requires no device location.
 
 The visual language is an expedition dossier, with editorial typography,
 layered surfaces, warm accents, physical cards, and restrained motion.

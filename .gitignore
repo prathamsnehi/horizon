@@ -56,3 +56,5 @@ image-originals
 **/xcuserdata/
 *.xcuserstate
 
+# Local Mapbox public token
+/ios/Config/Mapbox.local.xcconfig

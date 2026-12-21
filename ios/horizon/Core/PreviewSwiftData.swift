@@ -58,7 +58,7 @@ enum PreviewSwiftData {
             ),
             locationPhotoData: bundledPhotoData("sunset-sample")
         )
-        // Marked active (not part of the server payload) so Quest tab
+        // Marked active (not part of the server payload) so Quest screen
         // previews have a quest to render.
         coffeeQuest.status = .active
         coffeeQuest.acceptedAt = .now

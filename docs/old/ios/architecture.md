@@ -12,7 +12,7 @@ horizon/
   App/                 app entry point and tab coordination
   Core/
     Models/            SwiftData models, enums, validation, profile vocabulary
-    ViewModels/        onboarding, Explore, Settings, and completion workflows
+    ViewModels/        onboarding, Map, Explore, Settings, and completion workflows
     Services/          Firebase, MapKit search, reset, and image caching
   Views/
     Components/        app-wide reusable UI
@@ -104,13 +104,18 @@ tab and the Logbook navigation path:
 
 ```text
 MainTabView
-  Quest      active quest; completion uses a full-screen cover
+  Map        Chicago demo → Quest screen → full-screen completion
   Explore    base card + looping deck; describe/settings use sheets
   Logbook    completed timeline and typed Quest detail path
 ```
 
-Committing switches to Quest. Swapping switches to Explore without altering the
-active quest. Completing switches to Logbook and pushes the new entry.
+The Map bookmark and committing a card in Explore both open Quest on the
+Map navigation stack. Swapping returns to Explore without altering the active
+quest. Completing switches to Logbook and pushes the new entry.
+
+`MainTabView` owns the session-only `MapScreenModel` and its simulated walk
+task so navigation preserves the [demo](../../design.md#chicago-demo).
+`MapQuest` is separate from the SwiftData `Quest` model.
 
 Onboarding message cards use `MessageCardContent` for their copy and demo choice;
 `MessageCardFace` only renders that content. The welcome card's runtime and

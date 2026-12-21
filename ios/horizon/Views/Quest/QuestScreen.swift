@@ -2,7 +2,7 @@
 //  QuestScreen.swift
 //  horizon
 //
-//  Tab 1 — the single active quest, or an empty state pointing to Explore.
+//  Opened from Map — the single active quest, or an empty state pointing to Explore.
 //
 
 import SwiftUI
@@ -28,6 +28,6 @@ struct QuestScreen: View {
 
 
 #Preview {
-    QuestScreen(selectedTab: .constant(.quest), logbookPath: .constant([]))
+    QuestScreen(selectedTab: .constant(.map), logbookPath: .constant([]))
         .modelContainer(PreviewSwiftData.container)
 }

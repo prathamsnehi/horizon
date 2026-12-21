@@ -10,7 +10,7 @@ import SwiftUI
 import SwiftData
 
 struct ExploreScreen: View {
-    @Binding var selectedTab: MainTabView.AppTab
+    let onQuestActivated: () -> Void
 
     @Environment(\.modelContext) private var modelContext
     @Query private var quests: [Quest]
@@ -269,7 +269,7 @@ struct ExploreScreen: View {
         withTransaction(transaction) {
             dragOffset = .zero
         }
-        selectedTab = .quest
+        onQuestActivated()
     }
 
     // MARK: Generation
@@ -296,6 +296,6 @@ struct ExploreScreen: View {
 }
 
 #Preview {
-    ExploreScreen(selectedTab: .constant(.explore))
+    ExploreScreen(onQuestActivated: {})
         .modelContainer(PreviewSwiftData.container)
 }

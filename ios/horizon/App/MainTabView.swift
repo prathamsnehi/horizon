@@ -8,22 +8,34 @@ import SwiftData
 
 struct MainTabView: View {
     enum AppTab: Hashable {
-        case quest, explore, logbook
+        case map, explore, logbook
     }
 
-    @State private var selectedTab: AppTab = .quest
+    @State private var selectedTab: AppTab = .map
+    @State private var showingQuest = false
+    @State private var mapModel = MapScreenModel()
+    @Environment(\.accessibilityReduceMotion) private var reducedMotion
 
     // Owned here so completing a quest in QuestScreen can deep-link into the Logbook.
     @State private var logbookPath: [Quest] = []
 
     var body: some View {
         TabView(selection: $selectedTab) {
-            Tab("Quest", systemImage: "bookmark.fill", value: AppTab.quest) {
-                QuestScreen(selectedTab: $selectedTab, logbookPath: $logbookPath)
+            Tab("Map", systemImage: "map.fill", value: AppTab.map) {
+                NavigationStack {
+                    MapScreen(model: mapModel, openQuest: openQuest)
+                        .toolbar(.hidden, for: .navigationBar)
+                        .navigationDestination(isPresented: $showingQuest) {
+                            QuestScreen(selectedTab: $selectedTab, logbookPath: $logbookPath)
+                                .navigationBarTitleDisplayMode(.inline)
+                                .toolbar(.visible, for: .navigationBar)
+                                .toolbarBackground(.hidden, for: .navigationBar)
+                        }
+                }
             }
 
             Tab("Explore", systemImage: "globe.americas.fill", value: AppTab.explore) {
-                ExploreScreen(selectedTab: $selectedTab)
+                ExploreScreen(onQuestActivated: openQuest)
             }
 
             Tab("Logbook", systemImage: "book.closed", value: AppTab.logbook) {
@@ -31,6 +43,20 @@ struct MainTabView: View {
             }
         }
         .tint(Color("AppPrimary"))
+        .onChange(of: selectedTab) {
+            if selectedTab != .map { showingQuest = false }
+        }
+        // Keep the simulated walk alive while another screen is visible.
+        .task(id: mapModel.active) {
+            if let quest = mapModel.active {
+                await mapModel.travel(to: quest, reducedMotion: reducedMotion)
+            }
+        }
+    }
+
+    private func openQuest() {
+        selectedTab = .map
+        showingQuest = true
     }
 }
 

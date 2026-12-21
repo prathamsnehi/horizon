@@ -13,12 +13,24 @@ Firebase backend and `../hosting/` contains the public site and admin dashboard.
 - Full Xcode with an iOS 18.6-or-newer SDK/runtime
 - An iPhone simulator or signing access for a physical device
 - Network access the first time Swift Package Manager resolves
-  `firebase-ios-sdk`
+  `firebase-ios-sdk` and `mapbox-maps-ios-binary`
 
 The app target is iPhone-only with a minimum deployment target of iOS 18.6.
 Firebase configuration and CloudKit entitlements are committed for the Horizon
 project; backend secrets are not client configuration and must never be added
 here.
+
+## Configure the Map tab
+
+Create `ios/Config/Mapbox.local.xcconfig` alongside `Mapbox.xcconfig`. Set
+`HORIZON_MAPBOX_PUBLIC_TOKEN = pk.your_public_token` using a public Mapbox
+token and rebuild. Both configurations read this ignored file. The public
+token ships in the app bundle. Never use a secret or download token here.
+
+Without a public token, Map shows a configuration message. The bookmark
+still opens the real Quest screen, and Explore and Logbook remain available.
+See the [Chicago demo](../docs/design.md#chicago-demo) for the distinction
+between simulated walks and saved quests.
 
 ## Run
 
@@ -49,7 +61,7 @@ CI workflow, so meaningful changes also need focused simulator or device QA.
 ## Documentation
 
 - `AGENTS.md` — task routing, conventions, invariants, and verification guidance
-- `../docs/vision.md` — the planned map-first direction (not built yet)
+- `../docs/vision.md` — the map-first direction and remaining work
 - `../docs/old/ios/product.md` — product intent and current user flow
 - `../docs/old/ios/architecture.md` — app structure, persistence, lifecycle, and navigation
 - `../docs/old/ios/design.md` — durable visual and interaction system

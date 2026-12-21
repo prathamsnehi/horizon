@@ -9,8 +9,8 @@ enum MapPerspective: String, CaseIterable {
     var icon: String {
         switch self {
         case .nearby: "location.fill"
-        case .country: "map.fill"
-        case .globe: "globe.americas.fill"
+        case .country: "map"
+        case .globe: "globe"
         }
     }
 }
@@ -100,13 +100,14 @@ struct MapboxView: UIViewRepresentable {
     let topInset: CGFloat
 
     func makeUIView(context: Context) -> MapboxSurface {
-        let surface = MapboxSurface(model: model, token: token)
+        let surface = MapboxSurface(model: model, token: token, dark: context.environment.colorScheme == .dark)
         model.camera.surface = surface
         return surface
     }
 
     func updateUIView(_ view: MapboxSurface, context: Context) {
         view.reducedMotion = reducedMotion
+        view.updateAppearance(dark: context.environment.colorScheme == .dark)
         view.positionAttribution(top: topInset)
         view.updatePins()
     }

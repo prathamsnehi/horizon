@@ -7,8 +7,18 @@ import SwiftUI
 import SwiftData
 
 struct MainTabView: View {
-    enum AppTab: Hashable {
-        case map, explore, logbook
+    enum AppTab: String, CaseIterable {
+        case map = "Map"
+        case explore = "Explore"
+        case logbook = "Logbook"
+
+        var icon: String {
+            switch self {
+            case .map: "map.fill"
+            case .explore: "globe.americas.fill"
+            case .logbook: "book.closed"
+            }
+        }
     }
 
     @State private var selectedTab: AppTab = .map
@@ -21,24 +31,25 @@ struct MainTabView: View {
 
     var body: some View {
         TabView(selection: $selectedTab) {
-            Tab("Map", systemImage: "map.fill", value: AppTab.map) {
+            Tab(AppTab.map.rawValue, systemImage: AppTab.map.icon, value: AppTab.map) {
                 NavigationStack {
-                    MapScreen(model: mapModel, openQuest: openQuest)
+                    MapScreen(model: mapModel, selectedTab: $selectedTab, openQuest: openQuest)
+                        .toolbar(.hidden, for: .tabBar)
                         .toolbar(.hidden, for: .navigationBar)
                         .navigationDestination(isPresented: $showingQuest) {
                             QuestScreen(selectedTab: $selectedTab, logbookPath: $logbookPath)
                                 .navigationBarTitleDisplayMode(.inline)
-                                .toolbar(.visible, for: .navigationBar)
+                                .toolbar(.visible, for: .navigationBar, .tabBar)
                                 .toolbarBackground(.hidden, for: .navigationBar)
                         }
                 }
             }
 
-            Tab("Explore", systemImage: "globe.americas.fill", value: AppTab.explore) {
+            Tab(AppTab.explore.rawValue, systemImage: AppTab.explore.icon, value: AppTab.explore) {
                 ExploreScreen(onQuestActivated: openQuest)
             }
 
-            Tab("Logbook", systemImage: "book.closed", value: AppTab.logbook) {
+            Tab(AppTab.logbook.rawValue, systemImage: AppTab.logbook.icon, value: AppTab.logbook) {
                 LogbookScreen(path: $logbookPath)
             }
         }

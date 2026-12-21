@@ -52,7 +52,7 @@ final class MapScreenModel {
         return ShaderLibrary.discovery(.float2(ground.screen), .float2(ground.meters),
                                        .float2(ground.step), .float(ground.perspective),
                                        .float2(pocket.center), .float(pocket.radius), .float(pocket.seed),
-                                       .float(reveal), .float(expansion))
+                                       .float(reveal), .float(expansion), .color(Color("AppPrimary")))
     }
 
     func prepareShader() async {

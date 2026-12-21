@@ -29,7 +29,6 @@ struct GroundProjection {
 // A non-tiled, overscanned backstop aligned to a native map annotation.
 // The vector polygon remains in place behind it when a view is recycled.
 final class FogGuard: UIView {
-    static let graphite = UIColor(red: 0.086, green: 0.096, blue: 0.11, alpha: 1)
     private let curtain = CAShapeLayer()
     private let rim = CAShapeLayer()
 
@@ -37,10 +36,9 @@ final class FogGuard: UIView {
         super.init(frame: CGRect(x: 0, y: 0, width: 2, height: 2))
         isUserInteractionEnabled = false
         curtain.fillRule = .evenOdd
-        curtain.fillColor = Self.graphite.cgColor
         rim.fillColor = nil
-        rim.strokeColor = UIColor.white.withAlphaComponent(0.44).cgColor
-        rim.shadowColor = UIColor.systemCyan.cgColor
+        rim.strokeColor = UIColor.appPrimary.withAlphaComponent(0.8).cgColor
+        rim.shadowColor = UIColor.appPrimary.cgColor
         rim.shadowOffset = .zero
         rim.shadowOpacity = 0.6
         layer.addSublayer(curtain)
@@ -50,6 +48,13 @@ final class FogGuard: UIView {
     required init?(coder: NSCoder) { fatalError() }
 
     override var intrinsicContentSize: CGSize { CGSize(width: 2, height: 2) }
+
+    func setFogColor(_ color: UIColor) {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        curtain.fillColor = color.cgColor
+        CATransaction.commit()
+    }
 
     func sync(_ footprint: CGPath, anchor: CGPoint, bounds: CGRect) {
         let path = CGMutablePath()

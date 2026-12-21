@@ -4,43 +4,25 @@ struct MapQuestSheet: View {
     let model: MapScreenModel
     let height: CGFloat
     @Environment(\.accessibilityReduceMotion) private var reducedMotion
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    private var compact: Bool {
+        !model.expanded && model.selected == nil && typeSize < .xxLarge
+    }
 
     var body: some View {
-        VStack(spacing: 12) {
-            Button {
-                if model.selected != nil { model.select(nil, reducedMotion: reducedMotion) }
-                else { model.expanded.toggle() }
-            } label: {
-                VStack(spacing: 9) {
-                    Capsule().fill(.white.opacity(0.33)).frame(width: 38, height: 4)
-                    HStack(spacing: 9) {
-                        Image(systemName: model.showingReward ? "checkmark.circle.fill" : "square.stack.3d.up")
-                            .foregroundStyle(Color.mapAccent)
-                        Text(statusTitle)
-                            .font(.headline)
-                            .lineLimit(2)
-                            .fixedSize(horizontal: false, vertical: true)
-                        Spacer()
-                        if model.active != nil {
-                            Text(model.reveal > 0 ? "Arrived" : "\(Int(ceil(model.remaining))) m")
-                                .foregroundStyle(Color.mapAccent)
-                                .monospacedDigit()
-                                .accessibilityLabel(model.reveal > 0 ? "Arrived" : "\(Int(ceil(model.remaining))) meters left")
-                        } else if model.selected == nil {
-                            Text("\(model.completed.count) of \(MapQuest.catalog.count)")
-                                .font(.subheadline.monospacedDigit())
-                                .foregroundStyle(.secondary)
-                        }
-                        Image(systemName: model.expanded || model.selected != nil ? "chevron.down" : "chevron.up")
-                            .font(.caption.bold())
-                            .foregroundStyle(.secondary)
-                    }
+        VStack(spacing: 8) {
+            VStack(spacing: 4) {
+                Capsule()
+                    .fill(Color("AppSecondaryText").opacity(0.4))
+                    .frame(width: 36, height: 4)
+                    .accessibilityHidden(true)
+                HStack(spacing: 8) {
+                    header
+                    if compact { shortcuts }
                 }
-                .padding(.horizontal, 10)
-                .padding(.top, 10)
-                .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .contentShape(Rectangle())
             .simultaneousGesture(DragGesture(minimumDistance: 12).onEnded { drag in
                 if drag.translation.height > 15 {
                     if model.selected != nil { model.select(nil, reducedMotion: reducedMotion) }
@@ -53,24 +35,66 @@ struct MapQuestSheet: View {
             if let active = model.active {
                 ProgressView(value: 1 - model.remaining / active.route(from: model.last).length)
                     .accessibilityLabel("Simulated walk")
-                    .padding(.horizontal, 10)
             }
             if let quest = model.selected {
-                detail(quest)
-            } else {
+                ViewThatFits(in: .vertical) {
+                    detail(quest).fixedSize(horizontal: false, vertical: true)
+                    ScrollView { detail(quest) }
+                        .frame(height: max(100, height - 150))
+                }
+            } else if !compact {
                 shortcuts
             }
             if model.expanded {
-                Divider()
                 ScrollView {
                     log
                 }
-                .frame(height: min(364, max(100, height - 310)))
+                .frame(height: min(364, max(100, height - 215)))
                 .scrollBounceBehavior(.basedOnSize)
             }
         }
-        .padding(.horizontal, 12)
-        .foregroundStyle(.white)
+        .padding(.horizontal, 20)
+        .padding(.vertical, 10)
+    }
+
+    private var header: some View {
+        Button {
+            if model.selected != nil { model.select(nil, reducedMotion: reducedMotion) }
+            else { model.expanded.toggle() }
+        } label: {
+            HStack(spacing: 8) {
+                if model.showingReward && !model.expanded {
+                    Image(systemName: "checkmark.circle.fill")
+                        .foregroundStyle(Color("AppPrimary"))
+                }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(statusTitle)
+                        .font(.headline)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if model.selected == nil {
+                        statusSubtitle
+                            .font(.caption.monospacedDigit())
+                            .foregroundStyle(Color("AppSecondaryText"))
+                    }
+                }
+                if !compact { Spacer(minLength: 0) }
+                Image(systemName: model.expanded || model.selected != nil ? "chevron.down" : "chevron.up")
+                    .font(.caption.bold())
+                    .foregroundStyle(Color("AppSecondaryText"))
+            }
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint(model.expanded || model.selected != nil ? "Collapse quest sheet" : "Show all quests")
+    }
+
+    @ViewBuilder private var statusSubtitle: some View {
+        if model.active != nil {
+            Text(model.reveal > 0 ? "Arrived" : "\(Int(ceil(model.remaining))) m to go")
+        } else {
+            Text("\(model.completed.count) of \(MapQuest.catalog.count) completed")
+        }
     }
 
     private var statusTitle: String {
@@ -82,41 +106,49 @@ struct MapQuestSheet: View {
     }
 
     private var shortcuts: some View {
-        HStack(spacing: 5) {
+        HStack(spacing: 0) {
             ForEach(MapPerspective.allCases, id: \.self) { level in
                 let selected = level == model.camera.pose.perspective
                 Button {
                     model.navigate(level, reducedMotion: reducedMotion)
                 } label: {
-                    VStack(spacing: 6) {
+                    HStack(spacing: 5) {
                         Image(systemName: level.icon)
-                            .font(.system(size: 19, weight: .medium))
-                            .frame(height: 22)
-                        Text(level.rawValue).font(.caption.weight(.semibold))
+                        if !compact { Text(level.rawValue) }
                     }
-                    .foregroundStyle(selected ? Color.mapAccent : .white)
-                    .frame(maxWidth: .infinity, minHeight: 63)
-                    .background(selected ? Color.mapAccent.opacity(0.17) : .clear, in: .rect(cornerRadius: 19))
+                    .font(compact ? .body : .caption.weight(.semibold))
+                    .foregroundStyle(selected ? Color.black : Color("AppPrimaryText"))
+                    .frame(minWidth: 44, maxWidth: compact ? 48 : .infinity, minHeight: 36)
+                    .background {
+                        if selected { Capsule().fill(.primaryCTA) }
+                    }
+                    .frame(minHeight: 44)
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PressableButtonStyle())
+                .accessibilityLabel(level.rawValue)
                 .accessibilityAddTraits(selected ? .isSelected : [])
             }
         }
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+        .padding(.horizontal, 4)
+        .background(Color("AppBackground"), in: Capsule())
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Map views")
     }
 
     private func detail(_ quest: MapQuest) -> some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text(quest.place + " · " + quest.district.rawValue)
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(Color.mapAccent)
+            MicroLabel(text: quest.district.rawValue)
+            Text(quest.place)
+                .font(.headline)
             if let requirement = quest.prerequisite, !model.completed.contains(requirement) {
                 Label("Finish “\(requirement.title)” to unlock this quest.", systemImage: "lock.fill")
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color("AppSecondaryText"))
                     .padding(.bottom, 6)
             } else {
-                Text(quest.clue).font(.subheadline).foregroundStyle(.white.opacity(0.83))
+                Text(quest.clue).font(.subheadline).foregroundStyle(Color("AppSecondaryText"))
                 Button {
                     model.start(quest, reducedMotion: reducedMotion)
                 } label: {
@@ -132,7 +164,7 @@ struct MapQuestSheet: View {
                 .buttonStyle(PressableButtonStyle())
             }
         }
-        .padding(.horizontal, 8)
+        .padding(.bottom, 4)
     }
 
     private var log: some View {
@@ -145,23 +177,24 @@ struct MapQuestSheet: View {
             Button("Reset demo exploration", systemImage: "arrow.counterclockwise") {
                 model.reset(reducedMotion: reducedMotion)
             }
+            .buttonStyle(.plain)
             Text("Simulated walks only. Demo progress resets when you close the app and stays separate from your Logbook.")
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.caption).foregroundStyle(Color("AppSecondaryText"))
         }
         .font(.subheadline)
-        .padding(.horizontal, 10)
+        .padding(.top, 10)
         .padding(.bottom, 14)
     }
 
     @ViewBuilder private func questSection(_ title: String, quests: [MapQuest]) -> some View {
         if !quests.isEmpty {
             HStack {
-                Text(title)
+                Eyebrow(text: title)
                 Spacer()
                 Text(quests.count, format: .number).monospacedDigit()
             }
             .font(.caption.bold())
-            .foregroundStyle(.secondary)
+            .foregroundStyle(Color("AppSecondaryText"))
             ForEach(quests) { quest in
                 let available = quest.available(in: model.completed)
                 let done = model.completed.contains(quest)
@@ -170,15 +203,15 @@ struct MapQuestSheet: View {
                 } label: {
                     HStack(spacing: 13) {
                         Image(systemName: done ? "checkmark.circle.fill" : available ? "mappin" : "lock.fill")
-                            .foregroundStyle(available || done ? Color.mapAccent : Color.gray)
+                            .foregroundStyle(available || done ? Color("AppPrimary") : Color("AppSecondaryText"))
                             .frame(width: 24)
                         VStack(alignment: .leading, spacing: 3) {
                             Text(quest.title).font(.subheadline.bold())
                             Text(quest.place + " · " + quest.district.rawValue)
-                                .font(.caption).foregroundStyle(.secondary)
+                                .font(.caption).foregroundStyle(Color("AppSecondaryText"))
                             if !available && !done, let requirement = quest.prerequisite {
                                 Text("Finish “\(requirement.title)” to unlock")
-                                    .font(.caption).foregroundStyle(.secondary)
+                                    .font(.caption).foregroundStyle(Color("AppSecondaryText"))
                             }
                         }
                         Spacer()

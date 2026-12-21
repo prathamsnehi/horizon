@@ -1,10 +1,5 @@
 import SwiftUI
 
-extension Color {
-    static let mapAccent = Color(red: 0.38, green: 0.76, blue: 1)
-    static let mapGraphite = Color(uiColor: FogGuard.graphite)
-}
-
 struct DiscoveryLayer: View {
     let model: MapScreenModel
     @Environment(\.accessibilityReduceMotion) private var reducedMotion
@@ -15,7 +10,8 @@ struct DiscoveryLayer: View {
             if pose.fog > 0 {
                 let projection = model.camera.projection
                 let terrain = ShaderLibrary.contours(.float2(projection.screen), .float2(projection.meters),
-                                                     .float2(projection.step), .float(projection.perspective))
+                                                     .float2(projection.step), .float(projection.perspective),
+                                                     .color(Color("AppSecondaryText")))
                 Path { path in
                     path.addRect(CGRect(origin: .zero, size: proxy.size))
                     path.addPath(Path(model.camera.footprint))
@@ -41,7 +37,7 @@ struct DiscoveryLayer: View {
         if model.shaderReady && !reducedMotion {
             unlocked.fill(model.shader(for: pocket))
         } else {
-            unlocked.fill(Color.mapAccent.opacity(0.36 * sin(Double.pi * Double(model.reveal))))
+            unlocked.fill(Color("AppPrimary").opacity(0.36 * sin(Double.pi * Double(model.reveal))))
         }
     }
 }

@@ -8,8 +8,14 @@ hangs off it. The [current assignment](todo.md) is the first step.
 After onboarding, Map opens at State and Washington in Chicago. The 24 map
 quests are simulated. Eight are initially available. Smaller pins indicate
 locked destinations and show the prerequisite when selected. A simulated
-walk moves the blue dot. The whole route and destination unlock together
+walk moves the peach dot. The whole route and destination unlock together
 on arrival. Reset in the expanded sheet or relaunch to restart the demo.
+
+Map follows the system appearance, including the terrain lines, pins,
+basemap lighting and discovery effect. One bottom sheet holds the quest
+count, Nearby, Country and Globe shortcuts, and the three app tabs. Tap
+the quest heading or drag up to reveal the labeled views and quest list.
+Tapping Map again recenters on the simulated player.
 
 The bookmark opens the original Quest screen. Accepting a card in Explore
 opens the same screen. Its completion flow saves to Logbook. Demo walks

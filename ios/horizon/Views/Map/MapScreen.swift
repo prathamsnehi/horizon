@@ -2,6 +2,7 @@ import SwiftUI
 
 struct MapScreen: View {
     let model: MapScreenModel
+    @Binding var selectedTab: MainTabView.AppTab
     let openQuest: () -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reducedMotion
@@ -30,28 +31,73 @@ struct MapScreen: View {
                         .padding(.horizontal, 20)
                         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { headingHeight = $0 }
                     Spacer(minLength: 10)
-                    if mapAvailable {
-                        MapQuestSheet(model: model, height: proxy.size.height)
-                            .padding(.horizontal, 8)
-                            .padding(.bottom, 12)
-                            .liquidGlass(in: RoundedRectangle(cornerRadius: 30), tint: .black.opacity(0.4))
-                            .padding(.horizontal, 12)
-                            .padding(.bottom, 8)
-                            .animation(motion, value: model.selected)
-                            .animation(motion, value: model.active)
-                            .animation(motion, value: model.expanded)
+                    VStack(spacing: 0) {
+                        if mapAvailable {
+                            MapQuestSheet(model: model, height: proxy.size.height - headingHeight - 100)
+                            Divider().padding(.horizontal, 20)
+                        }
+                        tabs
                     }
+                    .background {
+                        UnevenRoundedRectangle(topLeadingRadius: 30, topTrailingRadius: 30)
+                            .fill(Color("AppSurface"))
+                            .ignoresSafeArea(edges: .bottom)
+                            .shadow(color: .black.opacity(0.14), radius: 18, y: -4)
+                    }
+                    .animation(motion, value: model.selected)
+                    .animation(motion, value: model.active)
+                    .animation(motion, value: model.expanded)
                 }
                 .padding(.top, 8)
             }
         }
-        .background(Color.mapGraphite.ignoresSafeArea())
-        .environment(\.colorScheme, .dark)
-        .tint(Color.mapAccent)
+        .background { AmbientBackground() }
+        .foregroundStyle(Color("AppPrimaryText"))
         .task { await model.prepareShader() }
     }
 
     private var motion: Animation? { reducedMotion ? nil : .snappy(duration: 0.34) }
+
+    // Only the map root folds navigation into the sheet. The other screens
+    // keep the system tab bar and the same TabView selection.
+    private var tabs: some View {
+        HStack(spacing: 4) {
+            ForEach(MainTabView.AppTab.allCases, id: \.self) { tab in
+                let selected = tab == selectedTab
+                Button {
+                    if tab == .map {
+                        model.navigate(.nearby, reducedMotion: reducedMotion)
+                    } else {
+                        selectedTab = tab
+                    }
+                } label: {
+                    VStack(spacing: 4) {
+                        Image(systemName: tab.icon)
+                            .font(.title3)
+                            .frame(height: 24)
+                        Text(tab.rawValue)
+                            .font(.caption.weight(.semibold))
+                    }
+                    .foregroundStyle(selected ? Color("AppPrimaryText") : Color("AppSecondaryText"))
+                    .frame(maxWidth: .infinity, minHeight: 50)
+                    .background {
+                        if selected {
+                            Capsule().fill(Color("AppPrimary").opacity(0.25))
+                        }
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(PressableButtonStyle())
+                .accessibilityLabel(tab.rawValue)
+                .accessibilityAddTraits(selected ? .isSelected : [])
+            }
+        }
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+        .padding(.horizontal, 20)
+        .padding(.vertical, 8)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Tabs")
+    }
 
     private var unavailable: some View {
         ContentUnavailableView {

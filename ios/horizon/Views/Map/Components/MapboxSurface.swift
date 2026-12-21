@@ -19,12 +19,18 @@ final class MapboxSurface: UIView {
     private let veil = "horizon-fog"
     private let area = "horizon-explored"
 
-    init(model: MapScreenModel, token: String) {
+    private var dark: Bool
+    private var fogColor: UIColor {
+        UIColor.appBackground.resolvedColor(with: UITraitCollection(userInterfaceStyle: dark ? .dark : .light))
+    }
+
+    init(model: MapScreenModel, token: String, dark: Bool) {
+        self.dark = dark
         self.model = model
         MapboxOptions.accessToken = token
         let pose = model.camera.pose
         let style = MapboxMaps.MapStyle.standard(
-            lightPreset: .dusk, showPointOfInterestLabels: false, showTransitLabels: false,
+            lightPreset: dark ? .dusk : .day, showPointOfInterestLabels: false, showTransitLabels: false,
             showPlaceLabels: false, showRoadLabels: false, show3dObjects: true,
             show3dBuildings: true, show3dFacades: true, show3dLandmarks: true, show3dTrees: true,
             showIndoorLabels: false, showLandmarkIconLabels: false, showLandmarkIcons: false)
@@ -33,7 +39,8 @@ final class MapboxSurface: UIView {
         map = MapboxMaps.MapView(frame: .zero, mapInitOptions: options)
         super.init(frame: .zero)
         clipsToBounds = true
-        backgroundColor = FogGuard.graphite
+        backgroundColor = .appBackground
+        shield.setFogColor(fogColor)
         addSubview(map)
         map.alpha = 0
         map.presentationTransactionMode = .sync
@@ -52,6 +59,26 @@ final class MapboxSurface: UIView {
     }
 
     required init?(coder: NSCoder) { fatalError() }
+
+    func updateAppearance(dark: Bool) {
+        guard self.dark != dark else { return }
+        self.dark = dark
+        shield.setFogColor(fogColor)
+        guard ready else { return }
+        try? map.mapboxMap.setLayerProperty(for: veil, property: "fill-color", value: StyleColor(fogColor).rawValue)
+        updateLighting()
+    }
+
+    // Change the imported basemap in place so the camera and fog layers stay intact.
+    private func updateLighting() {
+        try? map.mapboxMap.setStyleImportConfigProperty(for: "basemap", config: "lightPreset",
+                                                       value: dark ? "dusk" : "day")
+        try? map.mapboxMap.setAtmosphere(properties: [
+            "color": "#99c7f5", "high-color": dark ? "#254e8b" : "#aac5df",
+            "space-color": StyleColor(fogColor).rawValue,
+            "star-intensity": dark ? 0.22 : 0, "horizon-blend": 0.05
+        ])
+    }
 
     func positionAttribution(top: CGFloat) {
         let y = max(8, top - map.safeAreaInsets.top)
@@ -85,10 +112,7 @@ final class MapboxSurface: UIView {
         do {
             let style = map.mapboxMap!
             try style.setProjection(StyleProjection(name: .globe))
-            try? style.setAtmosphere(properties: [
-                "color": "#99c7f5", "high-color": "#254e8b", "space-color": "#060a12",
-                "star-intensity": 0.22, "horizon-blend": 0.05
-            ])
+            updateLighting()
             var elevation = RasterDemSource(id: "horizon-elevation")
             elevation.url = "mapbox://mapbox.mapbox-terrain-dem-v1"
             elevation.tileSize = 512
@@ -117,11 +141,11 @@ final class MapboxSurface: UIView {
             ], layerPosition: nil)
             try style.addLayer(with: [
                 "id": area, "type": "fill", "source": area,
-                "paint": ["fill-color": "#4ac4ff", "fill-opacity": ramp(0.6, 0)] as [String: Any]
+                "paint": ["fill-color": StyleColor(UIColor.appPrimary).rawValue, "fill-opacity": ramp(0.6, 0)] as [String: Any]
             ], layerPosition: nil)
             try style.addLayer(with: [
                 "id": veil, "type": "fill", "source": veil,
-                "paint": ["fill-color": "#16191c", "fill-opacity": ramp(0, 1)] as [String: Any]
+                "paint": ["fill-color": StyleColor(fogColor).rawValue, "fill-opacity": ramp(0, 1)] as [String: Any]
             ], layerPosition: nil)
 
             let anchor = ViewAnnotation(coordinate: camera.pose.center, view: shield)

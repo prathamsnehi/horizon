@@ -15,7 +15,7 @@ static float2 groundMeters(float2 position, float2 screen, float2 meters, float2
     return meters + delta * stepSize / max(0.1, 1.0 + delta.y * perspective);
 }
 
-[[ stitchable ]] half4 contours(float2 position, float2 screen, float2 meters, float2 stepSize, float perspective) {
+[[ stitchable ]] half4 contours(float2 position, float2 screen, float2 meters, float2 stepSize, float perspective, half4 ink) {
     float2 p = groundMeters(position, screen, meters, stepSize, perspective);
     float height = terrainHeight(p);
     // Convert distance to the nearest level into points for a fine, even stroke.
@@ -24,8 +24,8 @@ static float2 groundMeters(float2 position, float2 screen, float2 meters, float2
     float2 slope = float2(terrainHeight(east), terrainHeight(south)) - height;
     float spacing = 1.0 / max(length(slope), 0.0001);
     float distance = abs(height - round(height)) * spacing;
-    float mapGraphite = (1.0 - smoothstep(0.08, 0.65, distance)) * smoothstep(2.0, 5.0, spacing);
-    return half4(0.55, 0.66, 0.68, 1.0) * half(0.16 * mapGraphite);
+    float contour = (1.0 - smoothstep(0.08, 0.65, distance)) * smoothstep(2.0, 5.0, spacing);
+    return ink * half(0.19 * contour);
 }
 
 static float hash21(float2 p) {
@@ -37,7 +37,7 @@ static float hash21(float2 p) {
 // Coordinates are local to the reward, with no sampling of the underlying map.
 [[ stitchable ]] half4 discovery(float2 position, float2 screen, float2 meters, float2 stepSize,
                                 float perspective, float2 center, float radius, float seed,
-                                float progress, float expansion) {
+                                float progress, float expansion, half4 accent) {
     float2 p = (groundMeters(position, screen, meters, stepSize, perspective) - center) / radius;
     float r = length(p);
     float a = atan2(p.y, p.x) + seed;
@@ -55,6 +55,6 @@ static float hash21(float2 p) {
                  * smoothstep(0.36, 0.58, progress) * (1 - smoothstep(0.03, 0.38, distance));
     float opacity = saturate(flash + rim * smoothstep(0.21, 0.34, progress) + flecks)
                   * smoothstep(0.07, 0.16, progress) * (1 - smoothstep(0.72, 1.0, progress));
-    half3 light = mix(half3(0.21, 0.63, 1), half3(0.88, 0.98, 1), half(saturate(rim + flecks)));
+    half3 light = mix(accent.rgb, half3(1), half(saturate(rim + flecks)));
     return half4(light, 1) * half(opacity);
 }

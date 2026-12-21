@@ -40,29 +40,32 @@ final class MapPin: UIButton {
             tick.addLine(to: CGPoint(x: 8.4, y: 12.2))
             tick.addLine(to: CGPoint(x: 13.6, y: 6.8))
             check.path = tick.cgPath
-            check.strokeColor = UIColor.white.cgColor
+            check.strokeColor = UIColor.black.cgColor
             check.fillColor = nil
             check.lineWidth = 2
             check.lineJoin = .round
             check.lineCap = .round
             marker.addSublayer(check)
+            registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (pin: MapPin, _) in
+                if let status = pin.status { pin.updateColor(status) }
+            }
         case .player, .overview:
             let diameter: CGFloat = pin == .player ? 20 : 32
             let dot = UIView(frame: CGRect(x: 0, y: 0, width: diameter, height: diameter))
             dot.center = CGPoint(x: 22, y: 22)
             dot.isUserInteractionEnabled = false
-            dot.backgroundColor = .systemBlue
+            dot.backgroundColor = .appPrimary
             dot.layer.cornerRadius = diameter / 2
             dot.layer.borderWidth = 2.5
             dot.layer.borderColor = UIColor.white.cgColor
-            dot.layer.shadowColor = UIColor.systemBlue.cgColor
+            dot.layer.shadowColor = UIColor.appPrimary.cgColor
             dot.layer.shadowOffset = .zero
             dot.layer.shadowOpacity = 0.8
             dot.layer.shadowRadius = 7
             addSubview(dot)
             if pin == .overview {
                 let icon = UIImageView(image: UIImage(systemName: "location.fill"))
-                icon.tintColor = .white
+                icon.tintColor = .black
                 icon.center = CGPoint(x: diameter / 2, y: diameter / 2)
                 dot.addSubview(icon)
             } else {
@@ -89,6 +92,17 @@ final class MapPin: UIButton {
         return path.cgPath
     }
 
+    private func updateColor(_ status: Status) {
+        let color: UIColor = switch status {
+        case .available: .appPrimaryText
+        case .locked: .appSecondaryText
+        case .selected, .completed: .appPrimary
+        }
+        marker.fillColor = color.resolvedColor(with: traitCollection).cgColor
+        marker.strokeColor = UIColor.appSurface.resolvedColor(with: traitCollection).cgColor
+        marker.shadowColor = (status == .selected ? UIColor.appPrimary : .black).cgColor
+    }
+
     func style(_ next: Status, progress: CGFloat, reducedMotion: Bool) {
         let changed = status != next
         guard changed || next == .selected else { return }
@@ -96,18 +110,9 @@ final class MapPin: UIButton {
         CATransaction.setDisableActions(reducedMotion || status == nil || !changed)
         CATransaction.setAnimationDuration(0.2)
         if changed {
-            let color: UIColor
-            switch next {
-            case .available: color = .white
-            case .locked: color = UIColor(white: 0.66, alpha: 0.84)
-            case .completed: color = UIColor(red: 0.22, green: 0.51, blue: 0.78, alpha: 1)
-            case .selected: color = .systemBlue
-            }
             marker.path = Self.shape(completed: next == .completed)
             check.isHidden = next != .completed
-            marker.fillColor = color.cgColor
-            marker.strokeColor = (next == .selected ? UIColor.white : UIColor.black.withAlphaComponent(0.25)).cgColor
-            marker.shadowColor = (next == .selected ? UIColor.systemBlue : UIColor.black).cgColor
+            updateColor(next)
             marker.shadowRadius = next == .selected ? 7 : 2
             marker.shadowOpacity = next == .selected ? 0.9 : 0.45
             accessibilityValue = switch next {

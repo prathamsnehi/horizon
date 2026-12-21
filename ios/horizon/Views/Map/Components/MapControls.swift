@@ -10,26 +10,20 @@ struct MapControls: View {
         let perspective = model.camera.pose.perspective
         return HStack {
             VStack(alignment: .leading, spacing: 4) {
-                Label("Horizon · Demo", systemImage: "circle.hexagongrid.fill")
-                    .font(.subheadline.weight(.medium))
-                    .foregroundStyle(.white.opacity(0.82))
+                Eyebrow(text: "Horizon · Demo", color: Color("AppPrimary"))
                 Text(perspective == .globe ? "Earth" : perspective == .country ? "Overview" : "Chicago")
-                    .font(.title.bold())
-                    .tracking(-0.8)
+                    .font(.largeTitle.bold())
                     .contentTransition(.opacity)
             }
             .lineLimit(1)
             .minimumScaleFactor(0.65)
-            .foregroundStyle(.white)
-            .shadow(color: .black.opacity(0.8), radius: 5)
             Spacer(minLength: 4)
             Button(action: openQuest) {
                 Image(systemName: "bookmark.fill")
                     .font(.title3)
-                    .foregroundStyle(.white)
                     .frame(width: 46, height: 46)
             }
-            .liquidGlass(in: Circle(), tint: .black.opacity(0.24))
+            .liquidGlass(in: Circle())
             .accessibilityLabel("My quest")
             if mapAvailable {
                 if model.camera.pose.zoom > 12.3 {
@@ -38,10 +32,9 @@ struct MapControls: View {
                     } label: {
                         Text(model.camera.is3D ? "2D" : "3D")
                             .font(.headline.bold())
-                            .foregroundStyle(.white)
                             .frame(width: 46, height: 46)
                     }
-                    .liquidGlass(in: Circle(), tint: .black.opacity(0.24))
+                    .liquidGlass(in: Circle())
                     .accessibilityLabel(model.camera.is3D ? "Switch to 2D" : "Switch to 3D")
                 }
                 Button {
@@ -51,13 +44,27 @@ struct MapControls: View {
                 } label: {
                     Image(systemName: "viewfinder")
                         .font(.title2.weight(.medium))
-                        .foregroundStyle(.white)
                         .frame(width: 46, height: 46)
                 }
-                .liquidGlass(in: Circle(), tint: .black.opacity(0.24))
+                .liquidGlass(in: Circle())
                 .accessibilityLabel("Show explored area")
             }
         }
         .buttonStyle(PressableButtonStyle())
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+        .foregroundStyle(Color("AppPrimaryText"))
+        .background {
+            LinearGradient(stops: [
+                .init(color: Color("AppBackground"), location: 0),
+                .init(color: Color("AppBackground").opacity(0.9), location: 0.78),
+                .init(color: .clear, location: 1)
+            ], startPoint: .top, endPoint: .bottom)
+                .padding(.horizontal, -20)
+                .padding(.bottom, -12)
+                .padding(.top, -8)
+                .ignoresSafeArea(edges: .top)
+                .opacity(mapAvailable ? 0.95 : 0)
+                .allowsHitTesting(false)
+        }
     }
 }

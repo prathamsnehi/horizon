@@ -4,21 +4,18 @@ iOS screens from Mobbin, saved as JPEGs under `apps/`. This file is the list of 
 
 Status is `queued`, `done`, or `rejected`. Horizon tags are only the ones a saved screen actually shows: `home-map`, `dim-unexplored`, `pins`, `sheet`, `3d`, `route`.
 
-25 apps are done, with 92 screens. Four apps were opened and rejected because Mobbin did not have a second strong full-bleed map.
+30 apps are done, with 111 screens. Four apps were opened and rejected because Mobbin did not have a second strong full-bleed map.
 
-A second pass is open for maps whose drawing is designed: custom terrain, radar, particles, or editorial cartography. Rideshare, delivery, and trip-planning apps are out of this pass. Five of those apps are saved, with 15 screens. Five are still queued.
-
-## Queued
-
-- **AllTrails** — queued — Topo, 3D terrain, a community heatmap, and satellite trails. — [apps/alltrails](apps/alltrails/)
-- **Sunlitt** — queued — Satellite terrain with a sun path and landform shadow. — [apps/sunlitt](apps/sunlitt/)
-- **Weather** — queued — Precipitation radar, wind particles, and AQI and temperature heatmaps. — [apps/weather](apps/weather/)
-- **CARROT Weather** — queued — Soft radar blobs on light and dark basemaps. — [apps/carrot-weather](apps/carrot-weather/)
-- **FocusFlight** — queued — Dark cartography with airport badges and a range ring. — [apps/focusflight](apps/focusflight/)
+A second pass keeps maps whose drawing is designed: custom terrain, radar, particles, or editorial cartography. Rideshare, delivery, and trip-planning apps are out of this pass. Ten of those apps are saved, with 34 screens.
 
 ## Done
 
+- **AllTrails** — done — 5 screens — Topo, tilted 3D terrain, a coastal recording, white 3D navigation, and trail pins. — tags: home-map, pins, route, sheet, 3d — [apps/alltrails](apps/alltrails/)
 - **Any Distance** — done — 2 screens — Dark editorial city route and a terrain home map. — tags: home-map, route — [apps/any-distance](apps/any-distance/)
+- **CARROT Weather** — done — 2 screens — Soft green radar cells over Singapore, close and wide. — tags: home-map — [apps/carrot-weather](apps/carrot-weather/)
+- **FocusFlight** — done — 3 screens — Dark cartography with airport badges, a range ring, and flight routes. — tags: home-map, pins, route, sheet — [apps/focusflight](apps/focusflight/)
+- **Sunlitt** — done — 4 screens — Satellite terrain with a sun path, a region view, and Apple Park in 2D and satellite. — tags: home-map, pins, route, sheet, 3d — [apps/sunlitt](apps/sunlitt/)
+- **Weather** — done — 5 screens — Precipitation, wind particles, temperature, and an AQI heatmap. — tags: home-map — [apps/weather](apps/weather/)
 - **DICE** — done — 2 screens — Muted custom basemap with yellow venue markers, regional and street. — tags: home-map, pins, sheet — [apps/dice](apps/dice/)
 - **Runna** — done — 3 screens — Contour cartography with white, red, and teal routes. — tags: route, sheet — [apps/runna](apps/runna/)
 - **The Weather Channel** — done — 4 screens — Full-bleed radar with rain, fire, fog, and a dark basemap. — tags: home-map, pins — [apps/the-weather-channel](apps/the-weather-channel/)

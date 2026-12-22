@@ -30,7 +30,9 @@ token ships in the app bundle. Never use a secret or download token here.
 Without a public token, Map shows a configuration message. The bookmark
 still opens the real Quest screen, and Explore and Logbook remain available.
 See the [Chicago demo](../docs/design.md#chicago-demo) for the distinction
-between simulated walks and saved quests.
+between map discoveries and saved quests. Tap the Mapbox wordmark for
+attribution and the SDK's telemetry preference. The map opens immediately
+and respects the SDK's saved choice.
 
 ## Run
 

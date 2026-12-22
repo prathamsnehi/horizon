@@ -1,17 +1,21 @@
 import CoreGraphics
 import CoreLocation
-import Foundation
 
-// Every walk joins its destination to the existing footprint. The largest
-// ring encloses the connected area. Smaller rings are still-fogged blocks.
 final class MapCoverage {
+    typealias Ring = [CLLocationCoordinate2D]
+
     let path: CGPath
-    let rings: [[CLLocationCoordinate2D]]
+    let polygons: [[Ring]]
 
     init(path: CGPath) {
         self.path = path
+        // Each disconnected discovery has its own exterior and any holes inside it.
+        polygons = path.componentsSeparated(using: .evenOdd).map { Self.rings(of: $0) }
+    }
+
+    private static func rings(of component: CGPath) -> [Ring] {
         var loops: [[CGPoint]] = []
-        path.applyWithBlock { element in
+        component.applyWithBlock { element in
             let item = element.pointee
             switch item.type {
             case .moveToPoint: loops.append([item.points[0]])
@@ -30,23 +34,12 @@ final class MapCoverage {
         }
         let ordered = loops.filter { $0.count > 2 }.map { (points: $0, area: signedArea($0)) }
             .sorted { abs($0.area) > abs($1.area) }
-        rings = ordered.enumerated().map { index, loop in
-            // Long street edges can cross the entire viewport while both
-            // endpoints are offscreen. Keep intermediate samples for projection.
-            var samples: [CLLocationCoordinate2D] = []
-            var previous = loop.points.last!
-            for point in loop.points {
-                let dx = point.x - previous.x, dy = point.y - previous.y
-                let count = max(1, Int(ceil(hypot(dx, dy) / 20)))
-                for i in 1...count {
-                    let t = CGFloat(i) / CGFloat(count)
-                    samples.append(MapAtlas.coordinate(CGPoint(x: previous.x + dx * t, y: previous.y + dy * t)))
-                }
-                previous = point
-            }
+        return ordered.enumerated().map { index, loop in
+            var ring = loop.points.map { MapAtlas.coordinate($0) }
             // Local y points south. GeoJSON exterior rings run counterclockwise.
-            if (loop.area > 0) == (index == 0) { samples.reverse() }
-            return samples
+            if (loop.area > 0) == (index == 0) { ring.reverse() }
+            ring.append(ring[0])
+            return ring
         }
     }
 }

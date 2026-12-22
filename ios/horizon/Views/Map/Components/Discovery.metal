@@ -37,7 +37,8 @@ static float hash21(float2 p) {
 // Coordinates are local to the reward, with no sampling of the underlying map.
 [[ stitchable ]] half4 discovery(float2 position, float2 screen, float2 meters, float2 stepSize,
                                 float perspective, float2 center, float radius, float seed,
-                                float progress, float expansion, half4 accent) {
+                                float progress, half4 accent, half4 background, half4 ink) {
+    float expansion = smoothstep(0.25, 0.79, progress);
     float2 p = (groundMeters(position, screen, meters, stepSize, perspective) - center) / radius;
     float r = length(p);
     float a = atan2(p.y, p.x) + seed;
@@ -56,5 +57,11 @@ static float hash21(float2 p) {
     float opacity = saturate(flash + rim * smoothstep(0.21, 0.34, progress) + flecks)
                   * smoothstep(0.07, 0.16, progress) * (1 - smoothstep(0.72, 1.0, progress));
     half3 light = mix(accent.rgb, half3(1), half(saturate(rim + flecks)));
-    return half4(light, 1) * half(opacity);
+
+    // Cover only the newly discovered ground until the moving front reaches it.
+    half4 lines = contours(position, screen, meters, stepSize, perspective, ink);
+    half4 fog = lines + background * (1 - lines.a);
+    half hidden = half(smoothstep(-0.03, 0.03, r - edge * expansion)
+                       * (1 - smoothstep(0.72, 0.86, progress)));
+    return mix(fog * hidden, half4(light, 1), half(opacity));
 }

@@ -39,7 +39,7 @@ nonisolated struct MapPocket: Equatable, Sendable {
         return CGRect(x: center.x - r, y: center.y - r, width: 2*r, height: 2*r)
     }
 
-    // A stable shoreline shared by the geographic mask and the animated light.
+    // Use a stable outline for each quest area.
     func edge(_ angle: CGFloat) -> CGPoint {
         let a = angle + seed
         let ripple = 0.11 * sin(3*a + 0.6) + 0.08 * cos(5*a) + 0.045 * sin(9*a)
@@ -53,38 +53,5 @@ nonisolated struct MapPocket: Equatable, Sendable {
         path.addLines(between: (0..<180).map { edge(CGFloat($0) * .pi / 90) })
         path.closeSubpath()
         return path
-    }
-}
-
-struct MapWalk {
-    let points: [CGPoint]
-    let length: CGFloat
-
-    init(points: [CGPoint]) {
-        self.points = points
-        length = zip(points, points.dropFirst()).reduce(0) {
-            $0 + hypot($1.1.x - $1.0.x, $1.1.y - $1.0.y)
-        }
-    }
-
-    // Use straight edges so the fog polygon and the screen mask have the
-    // same vertices, including at street corners.
-    var trail: CGPath {
-        let path = CGMutablePath()
-        path.addLines(between: points)
-        return path.copy(strokingWithWidth: 58, lineCap: .square, lineJoin: .bevel, miterLimit: 2)
-    }
-
-    func position(at fraction: CGFloat) -> CGPoint {
-        var remaining = fraction * length
-        for (a, b) in zip(points, points.dropFirst()) {
-            let dx = b.x - a.x, dy = b.y - a.y
-            let distance = hypot(dx, dy)
-            if remaining < distance {
-                return CGPoint(x: a.x + dx * remaining / distance, y: a.y + dy * remaining / distance)
-            }
-            remaining -= distance
-        }
-        return points.last ?? .zero
     }
 }

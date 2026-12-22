@@ -3,6 +3,7 @@ import SwiftUI
 struct MapQuestSheet: View {
     let model: MapScreenModel
     let height: CGFloat
+    let complete: (MapQuest) -> Void
     @Environment(\.accessibilityReduceMotion) private var reducedMotion
     @Environment(\.dynamicTypeSize) private var typeSize
 
@@ -32,10 +33,6 @@ struct MapQuestSheet: View {
                 }
             })
 
-            if let active = model.active {
-                ProgressView(value: 1 - model.remaining / active.route(from: model.last).length)
-                    .accessibilityLabel("Simulated walk")
-            }
             if let quest = model.selected {
                 ViewThatFits(in: .vertical) {
                     detail(quest).fixedSize(horizontal: false, vertical: true)
@@ -72,7 +69,7 @@ struct MapQuestSheet: View {
                         .font(.headline)
                         .fixedSize(horizontal: false, vertical: true)
                     if model.selected == nil {
-                        statusSubtitle
+                        Text("\(model.completed.count) of \(MapQuest.catalog.count) completed")
                             .font(.caption.monospacedDigit())
                             .foregroundStyle(Color("AppSecondaryText"))
                     }
@@ -89,17 +86,9 @@ struct MapQuestSheet: View {
         .accessibilityHint(model.expanded || model.selected != nil ? "Collapse quest sheet" : "Show all quests")
     }
 
-    @ViewBuilder private var statusSubtitle: some View {
-        if model.active != nil {
-            Text(model.reveal > 0 ? "Arrived" : "\(Int(ceil(model.remaining))) m to go")
-        } else {
-            Text("\(model.completed.count) of \(MapQuest.catalog.count) completed")
-        }
-    }
-
     private var statusTitle: String {
-        if let quest = model.active ?? model.selected { return quest.title }
-        if model.showingReward && !model.expanded, let last = model.last {
+        if let quest = model.selected { return quest.title }
+        if model.showingReward && !model.expanded, let last = model.completed.first {
             return last.place
         }
         return "Quests"
@@ -142,43 +131,27 @@ struct MapQuestSheet: View {
             MicroLabel(text: quest.district.rawValue)
             Text(quest.place)
                 .font(.headline)
-            if let requirement = quest.prerequisite, !model.completed.contains(requirement) {
-                Label("Finish “\(requirement.title)” to unlock this quest.", systemImage: "lock.fill")
-                    .font(.subheadline)
-                    .foregroundStyle(Color("AppSecondaryText"))
-                    .padding(.bottom, 6)
-            } else {
-                Text(quest.clue).font(.subheadline).foregroundStyle(Color("AppSecondaryText"))
-                Button {
-                    model.start(quest, reducedMotion: reducedMotion)
-                } label: {
-                    HStack {
-                        Text("Start quest")
-                        Spacer()
-                        Label("\(Int(quest.route(from: model.last).length.rounded())) m", systemImage: "figure.walk")
-                    }
-                    .font(.headline)
-                    .padding(.horizontal, 20)
-                    .primaryCapsule()
-                }
-                .buttonStyle(PressableButtonStyle())
+            Text(quest.clue).font(.subheadline).foregroundStyle(Color("AppSecondaryText"))
+            Button {
+                complete(quest)
+            } label: {
+                Text("Complete quest").primaryCapsule()
             }
+            .buttonStyle(PressableButtonStyle())
         }
         .padding(.bottom, 4)
     }
 
     private var log: some View {
-        let completed = model.completed
-        return LazyVStack(alignment: .leading, spacing: 18) {
-            questSection("Available", quests: MapQuest.catalog.filter { $0.available(in: completed) })
-            questSection("Locked", quests: MapQuest.catalog.filter { !completed.contains($0) && !$0.available(in: completed) })
-            questSection("Completed", quests: MapQuest.catalog.filter { completed.contains($0) })
+        LazyVStack(alignment: .leading, spacing: 18) {
+            questSection("Available", quests: model.choices)
+            questSection("Completed", quests: model.completed)
             Divider()
             Button("Reset demo exploration", systemImage: "arrow.counterclockwise") {
                 model.reset(reducedMotion: reducedMotion)
             }
             .buttonStyle(.plain)
-            Text("Simulated walks only. Demo progress resets when you close the app and stays separate from your Logbook.")
+            Text("Demo progress resets when you close the app and stays separate from your Logbook.")
                 .font(.caption).foregroundStyle(Color("AppSecondaryText"))
         }
         .font(.subheadline)
@@ -196,23 +169,18 @@ struct MapQuestSheet: View {
             .font(.caption.bold())
             .foregroundStyle(Color("AppSecondaryText"))
             ForEach(quests) { quest in
-                let available = quest.available(in: model.completed)
                 let done = model.completed.contains(quest)
                 Button {
                     model.select(quest, reducedMotion: reducedMotion)
                 } label: {
                     HStack(spacing: 13) {
-                        Image(systemName: done ? "checkmark.circle.fill" : available ? "mappin" : "lock.fill")
-                            .foregroundStyle(available || done ? Color("AppPrimary") : Color("AppSecondaryText"))
+                        Image(systemName: done ? "checkmark.circle.fill" : "mappin")
+                            .foregroundStyle(Color("AppPrimary"))
                             .frame(width: 24)
                         VStack(alignment: .leading, spacing: 3) {
                             Text(quest.title).font(.subheadline.bold())
                             Text(quest.place + " · " + quest.district.rawValue)
                                 .font(.caption).foregroundStyle(Color("AppSecondaryText"))
-                            if !available && !done, let requirement = quest.prerequisite {
-                                Text("Finish “\(requirement.title)” to unlock")
-                                    .font(.caption).foregroundStyle(Color("AppSecondaryText"))
-                            }
                         }
                         Spacer()
                         if !done { Image(systemName: "chevron.right").font(.caption) }
@@ -221,7 +189,7 @@ struct MapQuestSheet: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .disabled(done || model.active != nil)
+                .disabled(done)
             }
         }
     }

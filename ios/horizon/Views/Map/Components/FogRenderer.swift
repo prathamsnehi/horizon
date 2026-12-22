@@ -30,19 +30,12 @@ struct GroundProjection {
 // The vector polygon remains in place behind it when a view is recycled.
 final class FogGuard: UIView {
     private let curtain = CAShapeLayer()
-    private let rim = CAShapeLayer()
 
     init() {
         super.init(frame: CGRect(x: 0, y: 0, width: 2, height: 2))
         isUserInteractionEnabled = false
         curtain.fillRule = .evenOdd
-        rim.fillColor = nil
-        rim.strokeColor = UIColor.appPrimary.withAlphaComponent(0.8).cgColor
-        rim.shadowColor = UIColor.appPrimary.cgColor
-        rim.shadowOffset = .zero
-        rim.shadowOpacity = 0.6
         layer.addSublayer(curtain)
-        layer.addSublayer(rim)
     }
 
     required init?(coder: NSCoder) { fatalError() }
@@ -65,10 +58,6 @@ final class FogGuard: UIView {
         let offset = CGPoint(x: 1 - anchor.x, y: 1 - anchor.y)
         curtain.position = offset
         curtain.path = path
-        rim.position = offset
-        rim.path = footprint
-        rim.lineWidth = 1.25
-        rim.shadowRadius = 5
         CATransaction.commit()
     }
 }

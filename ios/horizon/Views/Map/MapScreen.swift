@@ -6,7 +6,7 @@ struct MapScreen: View {
     let openQuest: () -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reducedMotion
-    @State private var headingHeight: CGFloat = 62
+    @State private var headingHeight: CGFloat = 46
     @State private var mapRevision = 0
     private let token = Bundle.main.object(forInfoDictionaryKey: "HorizonMapboxPublicToken") as? String ?? ""
 
@@ -33,7 +33,9 @@ struct MapScreen: View {
                     Spacer(minLength: 10)
                     VStack(spacing: 0) {
                         if mapAvailable {
-                            MapQuestSheet(model: model, height: proxy.size.height - headingHeight - 100)
+                            MapQuestSheet(model: model, height: proxy.size.height - headingHeight - 100,
+                                          complete: complete)
+                                .disabled(model.pendingReveal != nil)
                             Divider().padding(.horizontal, 20)
                         }
                         tabs
@@ -45,7 +47,6 @@ struct MapScreen: View {
                             .shadow(color: .black.opacity(0.14), radius: 18, y: -4)
                     }
                     .animation(motion, value: model.selected)
-                    .animation(motion, value: model.active)
                     .animation(motion, value: model.expanded)
                 }
                 .padding(.top, 8)
@@ -53,10 +54,18 @@ struct MapScreen: View {
         }
         .background { AmbientBackground() }
         .foregroundStyle(Color("AppPrimaryText"))
-        .task { await model.prepareShader() }
+        .onDisappear { model.finishAnimations() }
     }
 
     private var motion: Animation? { reducedMotion ? nil : .snappy(duration: 0.34) }
+
+    private func complete(_ quest: MapQuest) {
+        withAnimation(motion, completionCriteria: .removed) {
+            model.complete(quest)
+        } completion: {
+            model.reveal(quest, animated: !reducedMotion)
+        }
+    }
 
     // Only the map root folds navigation into the sheet. The other screens
     // keep the system tab bar and the same TabView selection.

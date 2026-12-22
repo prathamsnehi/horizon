@@ -9,14 +9,11 @@ struct MapControls: View {
     var body: some View {
         let perspective = model.camera.pose.perspective
         return HStack {
-            VStack(alignment: .leading, spacing: 4) {
-                Eyebrow(text: "Horizon · Demo", color: Color("AppPrimary"))
-                Text(perspective == .globe ? "Earth" : perspective == .country ? "Overview" : "Chicago")
-                    .font(.largeTitle.bold())
-                    .contentTransition(.opacity)
-            }
-            .lineLimit(1)
-            .minimumScaleFactor(0.65)
+            Text(perspective == .globe ? "Earth" : perspective == .country ? "Overview" : "Chicago")
+                .font(.largeTitle.bold())
+                .contentTransition(.opacity)
+                .lineLimit(1)
+                .minimumScaleFactor(0.65)
             Spacer(minLength: 4)
             Button(action: openQuest) {
                 Image(systemName: "bookmark.fill")
@@ -25,29 +22,16 @@ struct MapControls: View {
             }
             .liquidGlass(in: Circle())
             .accessibilityLabel("My quest")
-            if mapAvailable {
-                if model.camera.pose.zoom > 12.3 {
-                    Button {
-                        model.camera.toggle3D(animated: !reducedMotion)
-                    } label: {
-                        Text(model.camera.is3D ? "2D" : "3D")
-                            .font(.headline.bold())
-                            .frame(width: 46, height: 46)
-                    }
-                    .liquidGlass(in: Circle())
-                    .accessibilityLabel(model.camera.is3D ? "Switch to 2D" : "Switch to 3D")
-                }
+            if mapAvailable && model.camera.pose.zoom > 12.3 {
                 Button {
-                    model.expanded = false
-                    model.camera.frame(model.explored.boundingBoxOfPath.insetBy(dx: -65, dy: -104),
-                                       showingCard: model.selected != nil, animated: !reducedMotion)
+                    model.camera.toggle3D(animated: !reducedMotion)
                 } label: {
-                    Image(systemName: "viewfinder")
-                        .font(.title2.weight(.medium))
+                    Text(model.camera.is3D ? "2D" : "3D")
+                        .font(.headline.bold())
                         .frame(width: 46, height: 46)
                 }
                 .liquidGlass(in: Circle())
-                .accessibilityLabel("Show explored area")
+                .accessibilityLabel(model.camera.is3D ? "Switch to 2D" : "Switch to 3D")
             }
         }
         .buttonStyle(PressableButtonStyle())

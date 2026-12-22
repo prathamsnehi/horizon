@@ -113,8 +113,8 @@ The Map bookmark and committing a card in Explore both open Quest on the
 Map navigation stack. Swapping returns to Explore without altering the active
 quest. Completing switches to Logbook and pushes the new entry.
 
-`MainTabView` owns the session-only `MapScreenModel` and its simulated walk
-task so navigation preserves the [demo](../../design.md#chicago-demo).
+`MainTabView` owns the session-only `MapScreenModel` so navigation preserves
+the [demo](../../design.md#chicago-demo) choices and revealed areas.
 `MapQuest` is separate from the SwiftData `Quest` model.
 
 Onboarding message cards use `MessageCardContent` for their copy and demo choice;

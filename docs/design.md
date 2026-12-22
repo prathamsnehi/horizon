@@ -5,20 +5,23 @@ hangs off it. The [current assignment](todo.md) is the first step.
 
 ## Chicago demo
 
-After onboarding, Map opens at State and Washington in Chicago. The 24 map
-quests are simulated. Eight are initially available. Smaller pins indicate
-locked destinations and show the prerequisite when selected. A simulated
-walk moves the peach dot. The whole route and destination unlock together
-on arrival. Reset in the expanded sheet or relaunch to restart the demo.
+After onboarding, Map opens at State and Washington in Chicago. The peach
+dot stays there. The map and sheet offer three of the 24 destinations at a
+time, starting with Chicago Theatre, Daley Plaza and Chicago Cultural Center.
+Select a destination and tap **Complete quest**. The sheet collapses first,
+then a wave of light reveals the new ground around the destination.
+Reduce Motion skips the wave. Previously explored ground stays visible.
+Only that pin is replaced, in catalog order, until no more quests remain.
+The sheet lists completed places newest first. Reset there or relaunch to start over.
 
 Map follows the system appearance, including the terrain lines, pins,
-basemap lighting and discovery effect. One bottom sheet holds the quest
-count, Nearby, Country and Globe shortcuts, and the three app tabs. Tap
-the quest heading or drag up to reveal the labeled views and quest list.
-Tapping Map again recenters on the simulated player.
+and basemap lighting. Unexplored areas have contours without a border.
+One bottom sheet holds the quest count, Nearby, Country and Globe shortcuts,
+and the three app tabs. Tap the quest heading or drag up to reveal the
+labeled views and quest list. Tap Nearby or the Map tab to recenter on the dot.
 
 The bookmark opens the original Quest screen. Accepting a card in Explore
-opens the same screen. Its completion flow saves to Logbook. Demo walks
+opens the same screen. Its completion flow saves to Logbook. Map completions
 never change saved quests, request location, or call quest generation.
 
 ## Screens

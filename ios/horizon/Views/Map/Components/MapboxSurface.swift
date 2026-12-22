@@ -1,4 +1,4 @@
-import MapboxMaps
+@_spi(Experimental) import MapboxMaps
 import CoreLocation
 import UIKit
 
@@ -7,7 +7,6 @@ final class MapboxSurface: UIView {
     private let shield = FogGuard()
     private var camera: MapCameraModel { model.camera }
     private var installed: MapCoverage?
-    private var lastPlayer: CGPoint?
     private var ready = false
     var reducedMotion = false
     private let map: MapboxMaps.MapView
@@ -82,10 +81,9 @@ final class MapboxSurface: UIView {
 
     func positionAttribution(top: CGFloat) {
         let y = max(8, top - map.safeAreaInsets.top)
-        guard map.ornaments.options.logo.margins.y != y else { return }
-        map.ornaments.options.logo = LogoViewOptions(position: .topLeading, margins: CGPoint(x: 22, y: y))
-        map.ornaments.options.attributionButton = AttributionButtonOptions(
-            position: .topLeading, margins: CGPoint(x: 112, y: y))
+        guard map.ornaments.options.consolidatedAttribution?.margins.y != y else { return }
+        map.ornaments.options.consolidatedAttribution = .init(
+            position: .topLeading, margins: CGPoint(x: 22, y: y), collapsedStyle: .iconAndWordmark)
     }
 
     override func layoutSubviews() {
@@ -163,16 +161,24 @@ final class MapboxSurface: UIView {
     }
 
     private func geometry(_ coverage: MapCoverage, inverse: Bool) -> GeoJSONSourceData {
-        let rings = coverage.rings.map { $0 + [$0[0]] }
-        guard inverse else { return .geometry(.polygon(Polygon(rings))) }
+        guard inverse else {
+            return .geometry(.multiPolygon(MultiPolygon(coverage.polygons.map { Polygon($0) })))
+        }
 
         let edge = 85.05112878
         let outer = [(-edge, -180.0), (-edge, 180.0), (edge, 180.0), (edge, -180.0), (-edge, -180.0)]
         let world = outer.map { CLLocationCoordinate2D(latitude: $0.0, longitude: $0.1) }
-        // A loop around a block leaves an island of fog inside the revealed area.
-        let inverted = rings.map { Array($0.reversed()) }
-        var fog = [Polygon([world] + Array(inverted.prefix(1)))]
-        fog += inverted.dropFirst().map { Polygon([$0]) }
+        // Cut every exterior out of the world and fill any enclosed gaps back in.
+        var mask = [world]
+        var fog: [Polygon] = []
+        for rings in coverage.polygons {
+            guard let exterior = rings.first else { continue }
+            mask.append(Array(exterior.reversed()))
+            for hole in rings.dropFirst() {
+                fog.append(Polygon([Array(hole.reversed())]))
+            }
+        }
+        fog.append(Polygon(mask))
         return .geometry(.multiPolygon(MultiPolygon(fog)))
     }
 
@@ -184,9 +190,8 @@ final class MapboxSurface: UIView {
 
     func updatePins() {
         let coverage = model.coverage
-        let active = model.active, selected = model.selected
-        let player = model.player, completed = model.completed
-        let progress = model.reveal, pose = camera.pose
+        let choices = model.choices, selected = model.selected
+        let pose = camera.pose
         guard ready, camera.surface === self else { return }
         if installed !== coverage {
             installed = coverage
@@ -194,56 +199,31 @@ final class MapboxSurface: UIView {
         }
 
         var wanted = Set<MapMarker>()
-        func show(_ pin: MapMarker, at coordinate: CLLocationCoordinate2D, priority: Int,
-                  status: MapPin.Status? = nil, reveal: CGFloat = 0) {
+        func show(_ pin: MapMarker, at coordinate: CLLocationCoordinate2D, priority: Int, selected: Bool = false) {
             wanted.insert(pin)
-            let isNew = annotations[pin] == nil
-            let annotation: ViewAnnotation
-            let view: MapPin
-            if let existing = annotations[pin], let button = existing.view as? MapPin {
-                annotation = existing
-                view = button
-                if pin == .player, lastPlayer != player {
-                    annotation.annotatedFeature = .geometry(Point(coordinate))
-                }
-            } else {
-                view = MapPin(pin)
-                view.addAction(UIAction { [weak self] _ in self?.tap(pin) }, for: .touchUpInside)
-                annotation = ViewAnnotation(coordinate: coordinate, view: view)
-                if case .quest = pin {
-                    annotation.variableAnchors = [.init(anchor: .bottom, offsetY: -9)]
-                }
-                annotations[pin] = annotation
+            if let existing = annotations[pin] {
+                if existing.priority != priority { existing.priority = priority }
+                (existing.view as? MapPin)?.setSelected(selected, reducedMotion: reducedMotion)
+                return
             }
-            let overlap = status == nil || status == .selected
-            if annotation.allowOverlap != overlap { annotation.allowOverlap = overlap }
-            if annotation.priority != priority { annotation.priority = priority }
-            if let status {
-                view.isUserInteractionEnabled = active == nil && status != .completed
-                view.style(status, progress: reveal, reducedMotion: reducedMotion)
+
+            let view = MapPin(pin, selected: selected)
+            view.addAction(UIAction { [weak self] _ in self?.tap(pin) }, for: .touchUpInside)
+            let annotation = ViewAnnotation(coordinate: coordinate, view: view)
+            // Touch targets can overlap even when their visible markers are separate.
+            annotation.allowOverlap = true
+            annotation.priority = priority
+            if case .quest = pin {
+                annotation.variableAnchors = [.init(anchor: .bottom, offsetY: -9)]
             }
-            if isNew {
-                map.viewAnnotations.add(annotation)
-            }
+            annotations[pin] = annotation
+            map.viewAnnotations.add(annotation)
         }
         if pose.fog > 0.5 {
-            show(.player, at: MapAtlas.coordinate(player), priority: 500)
-            lastPlayer = player
-            for quest in MapQuest.catalog {
-                let key = MapMarker.quest(quest)
-                let rank = quest.id.rawValue
-                if active == quest || selected == quest {
-                    show(key, at: quest.coordinate, priority: 400, status: .selected,
-                         reveal: active == quest ? progress : 0)
-                } else if completed.contains(quest) {
-                    if pose.zoom >= 13.5 {
-                        show(key, at: quest.coordinate, priority: 200 - rank, status: .completed)
-                    }
-                } else if quest.available(in: completed) {
-                    show(key, at: quest.coordinate, priority: 300 - rank, status: .available)
-                } else if pose.zoom >= 14 {
-                    show(key, at: quest.coordinate, priority: 100 - rank, status: .locked)
-                }
+            show(.player, at: MapAtlas.origin, priority: 500)
+            for (index, quest) in choices.enumerated() {
+                let isSelected = quest == selected
+                show(.quest(quest), at: quest.coordinate, priority: isSelected ? 400 : 300 - index, selected: isSelected)
             }
         } else {
             show(.overview, at: MapAtlas.origin, priority: 500)
@@ -286,7 +266,7 @@ final class MapboxSurface: UIView {
         func projected(_ coverage: MapCoverage) -> CGPath {
             let path = CGMutablePath()
             guard max(abs(ground.meters.x), abs(ground.meters.y)) < 20_000 else { return path }
-            for ring in coverage.rings {
+            for ring in coverage.polygons.joined() {
                 var locations = ring
                 if camera.pose.pitch > 0 {
                     for i in locations.indices where locations[i].latitude < limit {
@@ -312,7 +292,7 @@ final class MapboxSurface: UIView {
         let footprint = projected(model.coverage)
         camera.projection = ground
         camera.footprint = footprint
-        camera.previousFootprint = model.previousCoverage.map(projected)
+        camera.revealFootprint = model.revealArea.map(projected)
         shield.sync(footprint, anchor: anchor, bounds: bounds)
     }
 
@@ -356,7 +336,7 @@ final class MapboxSurface: UIView {
 private extension GroundProjection {
     // With north up, perspective scales both axes by the same factor.
     // Keep the projected direction and intersect a rectangle just outside
-    // the viewport, so neither the cutout nor its glowing rim points inward.
+    // the viewport so the cutout doesn't point inward.
     func offscreenPoint(for coordinate: CLLocationCoordinate2D) -> CGPoint? {
         guard screen.x > 0, screen.y > 0 else { return nil }
         let point = MapAtlas.local(coordinate)

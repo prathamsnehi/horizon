@@ -24,7 +24,6 @@ struct MainTabView: View {
     @State private var selectedTab: AppTab = .map
     @State private var showingQuest = false
     @State private var mapModel = MapScreenModel()
-    @Environment(\.accessibilityReduceMotion) private var reducedMotion
 
     // Owned here so completing a quest in QuestScreen can deep-link into the Logbook.
     @State private var logbookPath: [Quest] = []
@@ -56,12 +55,6 @@ struct MainTabView: View {
         .tint(Color("AppPrimary"))
         .onChange(of: selectedTab) {
             if selectedTab != .map { showingQuest = false }
-        }
-        // Keep the simulated walk alive while another screen is visible.
-        .task(id: mapModel.active) {
-            if let quest = mapModel.active {
-                await mapModel.travel(to: quest, reducedMotion: reducedMotion)
-            }
         }
     }
 

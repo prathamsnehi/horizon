@@ -6,7 +6,7 @@ stage when it becomes active and update its status as work is reviewed.
 
 | Stage | Outcome | Status |
 | --- | --- | --- |
-| 1. Map look | A home map of real surroundings where unexplored areas are very dim and one unlocked area is clear. | Chicago demo has a shared sheet for controls and tabs. Live location pending. |
+| 1. Map look | A home map of real surroundings where unexplored areas are very dim and one unlocked area is clear. | Chicago has three rotating quest offers and animated area unlocks. Live location pending. |
 | 2. Unlocking | Decide what an area is and how big a vicinity is. Save unlocked areas so they persist and sync. | Upcoming |
 | 3. Cards unlock the map | Cards offer sidequests near the user. Completing one unlocks its area. This is the first full loop on an iPhone. | Upcoming |
 | 4. Tap the map | Tapping a dim area returns a sidequest there. | Upcoming |

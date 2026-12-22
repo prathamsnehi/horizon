@@ -52,7 +52,7 @@ struct MapPose {
     var pose = MapPose()
     var projection = GroundProjection()
     var footprint = CGPath(rect: .zero, transform: nil)
-    var previousFootprint: CGPath?
+    var revealFootprint: CGPath?
     private var preferredPitch = MapPose.defaultPitch
     var is3D: Bool { preferredPitch > 0 }
     var failure: String?
@@ -78,18 +78,14 @@ struct MapPose {
         surface.fly(to: target, animated: animated)
     }
 
-    func frame(_ rect: CGRect, showingCard: Bool = false, animated: Bool) {
+    func frameQuest(_ rect: CGRect, animated: Bool) {
         let size = surface?.bounds.size ?? CGSize(width: 390, height: 844)
-        let availableHeight = max(120, size.height - (showingCard ? 440 : 340))
+        let availableHeight = max(120, size.height - 440)
         let meters = max(rect.width / 0.88, rect.height * size.width / availableHeight)
-        let offset = (showingCard ? 60.0 : 8.0) * meters / max(size.width, 1)
+        let offset = 60 * meters / max(size.width, 1)
         let center = MapAtlas.coordinate(CGPoint(x: rect.midX, y: rect.midY + offset))
         let zoom = log2(MapAtlas.metersPerPoint * 390 / meters)
         fly(to: MapPose(center: center, zoom: min(18, zoom)), animated: animated)
-    }
-
-    func focus(_ location: CGPoint, animated: Bool) {
-        fly(to: MapPose(center: MapAtlas.coordinate(location)), animated: animated)
     }
 }
 

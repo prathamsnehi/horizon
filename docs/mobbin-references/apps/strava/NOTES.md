@@ -18,8 +18,8 @@ Tags: home-map, route, sheet
 Mobbin: https://mobbin.com/screens/2beaf9fe-79fd-47d7-af98-18b94aee1930?utm_source=cursor&utm_medium=ai-assistant&utm_source_platform=mcp
 
 ## 04-weekly-heatmap.jpg
-What it shows: A recording screen with a weekly heatmap and a start sheet.
-Tags: sheet
+What it shows: A recording screen with a weekly heatmap across the map and a start sheet.
+Tags: home-map, sheet
 Mobbin: https://mobbin.com/screens/616b1ae8-492e-4133-b49f-af7f942873b4?utm_source=cursor&utm_medium=ai-assistant&utm_source_platform=mcp
 
 ## 05-live-split.jpg

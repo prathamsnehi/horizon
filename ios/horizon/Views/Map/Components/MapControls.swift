@@ -7,14 +7,15 @@ struct MapControls: View {
     @Environment(\.accessibilityReduceMotion) private var reducedMotion
 
     var body: some View {
-        let perspective = model.camera.pose.perspective
+        let perspective = model.camera.perspective
+        let distant = perspective != .nearby
         return HStack {
             Text(perspective == .globe ? "Earth" : perspective == .country ? "Overview" : "Chicago")
                 .font(.largeTitle.bold())
                 .contentTransition(.opacity)
                 .lineLimit(1)
                 .minimumScaleFactor(0.65)
-                .shadow(color: Color("AppBackground").opacity(0.55), radius: 3)
+                .shadow(color: (distant ? Color.black : Color("AppBackground")).opacity(0.75), radius: 3)
             Spacer(minLength: 4)
             Button(action: openQuest) {
                 Image(systemName: "bookmark.fill")
@@ -23,7 +24,7 @@ struct MapControls: View {
             }
             .liquidGlass(in: Circle())
             .accessibilityLabel("My quest")
-            if mapAvailable && model.camera.pose.zoom > 12.3 {
+            if mapAvailable && model.camera.canTilt {
                 Button {
                     model.camera.toggle3D(animated: !reducedMotion)
                 } label: {
@@ -37,6 +38,6 @@ struct MapControls: View {
         }
         .buttonStyle(PressableButtonStyle())
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-        .foregroundStyle(Color("AppPrimaryText"))
+        .foregroundStyle(distant ? Color.white : Color("AppPrimaryText"))
     }
 }

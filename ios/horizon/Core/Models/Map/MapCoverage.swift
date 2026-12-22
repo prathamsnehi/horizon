@@ -1,19 +1,18 @@
 import CoreGraphics
-import CoreLocation
+import MapKit
 
 final class MapCoverage {
-    typealias Ring = [CLLocationCoordinate2D]
-
     let path: CGPath
-    let polygons: [[Ring]]
+    // Build the distant highlight only when the camera first leaves street level.
+    private(set) lazy var overlay = MKMultiPolygon(
+        path.componentsSeparated(using: .evenOdd).compactMap { Self.polygon(for: $0) }
+    )
 
     init(path: CGPath) {
         self.path = path
-        // Each disconnected discovery has its own exterior and any holes inside it.
-        polygons = path.componentsSeparated(using: .evenOdd).map { Self.rings(of: $0) }
     }
 
-    private static func rings(of component: CGPath) -> [Ring] {
+    private static func polygon(for component: CGPath) -> MKPolygon? {
         var loops: [[CGPoint]] = []
         component.applyWithBlock { element in
             let item = element.pointee
@@ -32,14 +31,12 @@ final class MapCoverage {
             }
             return sum
         }
-        let ordered = loops.filter { $0.count > 2 }.map { (points: $0, area: signedArea($0)) }
-            .sorted { abs($0.area) > abs($1.area) }
-        return ordered.enumerated().map { index, loop in
-            var ring = loop.points.map { MapAtlas.coordinate($0) }
-            // Local y points south. GeoJSON exterior rings run counterclockwise.
-            if (loop.area > 0) == (index == 0) { ring.reverse() }
-            ring.append(ring[0])
-            return ring
-        }
+        // Within each connected component the largest ring encloses all holes.
+        let rings = loops.filter { $0.count > 2 }
+            .sorted { abs(signedArea($0)) > abs(signedArea($1)) }
+            .map { $0.map { MapAtlas.coordinate($0) } }
+        guard let exterior = rings.first else { return nil }
+        let holes = rings.dropFirst().map { MKPolygon(coordinates: $0, count: $0.count) }
+        return MKPolygon(coordinates: exterior, count: exterior.count, interiorPolygons: holes)
     }
 }

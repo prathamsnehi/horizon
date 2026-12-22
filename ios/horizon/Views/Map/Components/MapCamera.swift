@@ -15,41 +15,73 @@ enum MapPerspective: String, CaseIterable {
     }
 }
 
-// Mapbox zoom normalized to a 390-point viewport.
+// MapKit measures the line of sight to the center of the map in meters.
 struct MapPose {
     var center = MapAtlas.origin
-    var zoom = 14.85
+    var distance = 2_350.0
     static let defaultPitch = 48.0
     var pitch = Self.defaultPitch
 
-    static let country = MapPose(center: .init(latitude: 38.5, longitude: -97.5), zoom: 1.91, pitch: 0)
-    static let globe = MapPose(center: .init(latitude: 32, longitude: -87.63), zoom: 1, pitch: 0)
+    static let country = MapPose(center: .init(latitude: 38.5, longitude: -97.5), distance: 18_500_000, pitch: 0)
+    static let globe = MapPose(center: .init(latitude: 32, longitude: -87.63), distance: 34_000_000, pitch: 0)
 
-    static func tiltFraction(at zoom: Double) -> Double {
-        let t = min(1, max(0, (zoom - 12.3) / 2.55))
-        return t * t * (3 - 2 * t)
+    var canTilt: Bool { distance < 10_000 }
+    var fog: Double { min(1, max(0, log2(40_000 / distance) / 2)) }
+
+    // MapKit reports a shorter camera distance at higher latitudes even
+    // when a drag has not changed the scale of the globe.
+    var scaleDistance: Double {
+        distance / max(0.05, cos(center.latitude * .pi / 180))
     }
 
-    var fog: Double { min(1, max(0, (zoom - 10.3) / 2)) }
     var perspective: MapPerspective {
-        zoom < 1.55 ? .globe : zoom < 10.3 ? .country : .nearby
+        scaleDistance > 32_000_000 ? .globe : distance >= 40_000 ? .country : .nearby
     }
 
-    static func distance(_ from: CLLocationCoordinate2D, _ to: CLLocationCoordinate2D) -> Double {
-        let longitude = (to.longitude - from.longitude).remainder(dividingBy: 360)
-        return hypot(longitude, to.latitude - from.latitude)
+    // At continental distances the center can travel thousands of kilometers.
+    // Do most of that travel high above the map to avoid a sideways rush at street level.
+    func interpolated(to end: MapPose, fraction: Double) -> MapPose {
+        let t = fraction * fraction * (3 - 2 * fraction)
+        let height = distance * pow(end.distance / distance, t)
+        let range = end.distance - distance
+        let travel = abs(range) < 1 ? t : (height - distance) / range
+        let pan = travel * travel * (3 - 2 * travel)
+        let longitude = (end.center.longitude - center.longitude).remainder(dividingBy: 360)
+        let point = CLLocationCoordinate2D(
+            latitude: center.latitude + (end.center.latitude - center.latitude) * pan,
+            longitude: (center.longitude + longitude * pan).remainder(dividingBy: 360))
+        let tilt = min(1, max(0, log2(height / min(distance, end.distance)) / 1.8))
+        let angle = abs(log2(end.distance / distance)) > 2
+            ? (distance < end.distance ? pitch : end.pitch) * (1 - tilt * tilt * (3 - 2 * tilt))
+            : pitch + (end.pitch - pitch) * t
+        return MapPose(center: point, distance: height, pitch: angle)
+    }
+
+    func isLongFlight(to end: MapPose) -> Bool {
+        abs(log2(end.distance / distance)) > 7
     }
 
     func duration(to end: MapPose) -> Double {
-        let delta = abs(end.zoom - zoom)
-        if delta > 12 { return end.zoom < 1.55 || zoom < 1.55 ? 4 : 3.25 }
-        if delta > 3 || Self.distance(center, end.center) > 5 { return 1.6 }
-        return 0.65
+        if isLongFlight(to: end) { return min(1.55, 0.65 + 0.06 * abs(log2(end.distance / distance))) }
+        let longitude = (end.center.longitude - center.longitude).remainder(dividingBy: 360)
+        if abs(log2(end.distance / distance)) > 2 || abs(longitude) > 60 { return 0.85 }
+        return perspective == end.perspective ? 0.38 : 0.55
     }
 }
 
 @Observable final class MapCameraModel {
-    var pose = MapPose()
+    // A pan changes the ground projection, but the header and sheet only
+    // need invalidation when their controls actually change.
+    @ObservationIgnored var pose = MapPose() {
+        didSet {
+            if pose.perspective != perspective { perspective = pose.perspective }
+            if pose.canTilt != canTilt { canTilt = pose.canTilt }
+            if pose.fog != fog { fog = pose.fog }
+        }
+    }
+    private(set) var perspective = MapPerspective.nearby
+    private(set) var canTilt = true
+    private(set) var fog = 1.0
     var animateFog = false
     var projection = GroundProjection()
     var footprint = CGPath(rect: .zero, transform: nil)
@@ -57,11 +89,7 @@ struct MapPose {
     private var preferredPitch = MapPose.defaultPitch
     var is3D: Bool { preferredPitch > 0 }
     var failure: String?
-    @ObservationIgnored weak var surface: MapboxSurface?
-
-    func pitch(at zoom: Double) -> Double {
-        preferredPitch * MapPose.tiltFraction(at: zoom)
-    }
+    @ObservationIgnored weak var surface: MapSurface?
 
     func setManualPitch(_ degrees: Double) {
         preferredPitch = degrees > 0.5 ? min(60, degrees) : 0
@@ -74,7 +102,7 @@ struct MapPose {
 
     func fly(to destination: MapPose, animated: Bool) {
         var target = destination
-        target.pitch = pitch(at: target.zoom)
+        target.pitch = target.canTilt ? preferredPitch : 0
         guard let surface else { pose = target; return }
         surface.fly(to: target, animated: animated)
     }
@@ -83,33 +111,45 @@ struct MapPose {
         let size = surface?.bounds.size ?? CGSize(width: 390, height: 844)
         let availableHeight = max(120, size.height - 440)
         let meters = max(rect.width / 0.88, rect.height * size.width / availableHeight)
-        let offset = 60 * meters / max(size.width, 1)
+        let offset = -35 * meters / max(size.width, 1)
         let center = MapAtlas.coordinate(CGPoint(x: rect.midX, y: rect.midY + offset))
-        let zoom = log2(MapAtlas.metersPerPoint * 390 / meters)
-        fly(to: MapPose(center: center, zoom: min(18, zoom)), animated: animated)
+        let distance = meters * max(1.8, (size.height - 175) / size.width * 2.1)
+        fly(to: MapPose(center: center, distance: distance), animated: animated)
     }
 }
 
-struct MapboxView: UIViewRepresentable {
+struct SatelliteMap: View, Animatable {
     let model: MapScreenModel
-    let token: String
     let reducedMotion: Bool
-    let topInset: CGFloat
+    var bottomInset: CGFloat
 
-    func makeUIView(context: Context) -> MapboxSurface {
-        let surface = MapboxSurface(model: model, token: token, dark: context.environment.colorScheme == .dark)
+    // Keep the bottom of the live imagery against the moving edge of the sheet.
+    var animatableData: CGFloat {
+        get { bottomInset }
+        set { bottomInset = newValue }
+    }
+
+    var body: some View {
+        NativeMap(model: model, reducedMotion: reducedMotion, bottomInset: bottomInset)
+    }
+}
+
+private struct NativeMap: UIViewRepresentable {
+    let model: MapScreenModel
+    let reducedMotion: Bool
+    let bottomInset: CGFloat
+
+    func makeUIView(context: Context) -> MapSurface {
+        let surface = MapSurface(model: model)
         model.camera.surface = surface
         return surface
     }
 
-    func updateUIView(_ view: MapboxSurface, context: Context) {
-        view.reducedMotion = reducedMotion
-        view.updateAppearance(dark: context.environment.colorScheme == .dark)
-        view.positionAttribution(top: topInset)
-        view.updatePins()
+    func updateUIView(_ view: MapSurface, context: Context) {
+        view.update(bottomInset: bottomInset, reducedMotion: reducedMotion)
     }
 
-    static func dismantleUIView(_ view: MapboxSurface, coordinator: ()) {
+    static func dismantleUIView(_ view: MapSurface, coordinator: ()) {
         view.stop()
     }
 }

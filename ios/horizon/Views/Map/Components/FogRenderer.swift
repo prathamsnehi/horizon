@@ -1,5 +1,5 @@
 import SwiftUI
-import UIKit
+import MapKit
 
 // The map stays north-up. Use one ground plane for both the paths and
 // Metal's inverse projection, independent of terrain tiles and building heights.
@@ -11,14 +11,26 @@ struct GroundProjection {
 
     init() {}
 
-    init(bounds: CGRect, pose: MapPose, zoom: Double) {
-        let pitch = pose.pitch * .pi / 180
-        let scale = MapAtlas.metersPerPoint / exp2(zoom)
-        screen = CGPoint(x: bounds.midX, y: bounds.midY)
-        meters = MapAtlas.local(pose.center)
-        step = CGPoint(x: scale, y: scale / cos(pitch))
-        // Mapbox's default vertical field of view is 2 * atan(1/3).
-        perspective = tan(pitch) / (1.5 * bounds.height)
+    // Project known ground coordinates forward. The inverse screen hit test can
+    // land on a roof instead of the ground and change scale during a flat pan.
+    init?(map: MKMapView) {
+        let camera = map.camera
+        let origin = MapAtlas.local(camera.centerCoordinate)
+        let d = camera.centerCoordinateDistance * 0.06
+        guard d > 0, d.isFinite else { return nil }
+        func project(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
+            let coordinate = MapAtlas.coordinate(CGPoint(x: origin.x + x, y: origin.y + y))
+            return map.convert(coordinate, toPointTo: map)
+        }
+        let center = project(0, 0)
+        let width = project(d, 0).x - project(-d, 0).x
+        let north = center.y - project(0, -d).y
+        let south = project(0, d).y - center.y
+        guard width > 0, north > 0, south > 0, (width + north + south).isFinite else { return nil }
+        screen = center
+        meters = origin
+        step = CGPoint(x: 2 * d / width, y: d * (1 / north + 1 / south) / 2)
+        perspective = (1 / north - 1 / south) / 2
     }
 
     func project(_ path: CGPath) -> CGPath {
@@ -44,36 +56,5 @@ struct GroundProjection {
             }
         }
         return result
-    }
-}
-
-// The annotation supplies the stacking order beneath the pins. Cancel its
-// actual screen offset so Mapbox cannot translate the projected mask twice.
-final class FogGuard: UIView {
-    private let clouds: UIView
-
-    init(model: MapScreenModel) {
-        clouds = UIHostingConfiguration {
-            DiscoveryLayer(model: model).ignoresSafeArea()
-        }
-        .margins(.all, 0)
-        .makeContentView()
-        super.init(frame: CGRect(x: 0, y: 0, width: 2, height: 2))
-        isUserInteractionEnabled = false
-        accessibilityElementsHidden = true
-        clouds.traitOverrides.displayScale = 1
-        clouds.contentScaleFactor = 1
-        clouds.backgroundColor = .clear
-        addSubview(clouds)
-    }
-
-    required init?(coder: NSCoder) { fatalError() }
-
-    override var intrinsicContentSize: CGSize { CGSize(width: 2, height: 2) }
-
-    func align(frame: CGRect, size: CGSize) {
-        let rect = CGRect(x: -frame.minX, y: -frame.minY, width: size.width, height: size.height)
-        guard clouds.frame != rect else { return }
-        UIView.performWithoutAnimation { clouds.frame = rect }
     }
 }

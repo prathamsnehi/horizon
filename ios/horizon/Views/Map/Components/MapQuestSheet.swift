@@ -7,6 +7,8 @@ struct MapQuestSheet: View {
     @Environment(\.accessibilityReduceMotion) private var reducedMotion
     @Environment(\.dynamicTypeSize) private var typeSize
 
+    @State private var detailHeight: CGFloat = 190
+
     private var compact: Bool {
         !model.expanded && model.selected == nil && typeSize < .xxLarge
     }
@@ -34,11 +36,12 @@ struct MapQuestSheet: View {
             })
 
             if let quest = model.selected {
-                ViewThatFits(in: .vertical) {
-                    detail(quest).fixedSize(horizontal: false, vertical: true)
-                    ScrollView { detail(quest) }
-                        .frame(height: max(100, height - 150))
+                ScrollView {
+                    detail(quest)
+                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { detailHeight = $0 }
                 }
+                .frame(height: min(detailHeight, max(100, height - 150)))
+                .scrollBounceBehavior(.basedOnSize)
             } else if !compact {
                 shortcuts
             }
@@ -97,7 +100,7 @@ struct MapQuestSheet: View {
     private var shortcuts: some View {
         HStack(spacing: 0) {
             ForEach(MapPerspective.allCases, id: \.self) { level in
-                let selected = level == model.camera.pose.perspective
+                let selected = level == model.camera.perspective
                 Button {
                     model.navigate(level, reducedMotion: reducedMotion)
                 } label: {

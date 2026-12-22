@@ -1,5 +1,5 @@
 {
-  "originHash" : "2e0cb68f9aebabbe0f7655bdf9811a2bdd50f9a43c99ffa4e637ac507dd52dba",
+  "originHash" : "cdb3d3325a8429c5e421157ca93538abccc88b9835521014e616f109fef06c3c",
   "pins" : [
     {
       "identity" : "abseil-cpp-binary",
@@ -110,33 +110,6 @@
       }
     },
     {
-      "identity" : "mapbox-common-ios",
-      "kind" : "remoteSourceControl",
-      "location" : "https://github.com/mapbox/mapbox-common-ios.git",
-      "state" : {
-        "revision" : "17475d08319cb6fd1630328ea1752ddd6116f610",
-        "version" : "24.37.1"
-      }
-    },
-    {
-      "identity" : "mapbox-core-maps-ios",
-      "kind" : "remoteSourceControl",
-      "location" : "https://github.com/mapbox/mapbox-core-maps-ios.git",
-      "state" : {
-        "revision" : "4d6668fc3d1a0bc86cc4226bcd81ec76eb9f5ec2",
-        "version" : "11.37.1"
-      }
-    },
-    {
-      "identity" : "mapbox-maps-ios-binary",
-      "kind" : "remoteSourceControl",
-      "location" : "https://github.com/mapbox/mapbox-maps-ios-binary.git",
-      "state" : {
-        "revision" : "226bbd5b0d9af31f8f42545fed2123e57549aa91",
-        "version" : "11.37.1"
-      }
-    },
-    {
       "identity" : "nanopb",
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/firebase/nanopb.git",
@@ -152,15 +125,6 @@
       "state" : {
         "revision" : "f4a19a3c313dc2616c70bb49d29a799fb16be837",
         "version" : "2.4.1"
-      }
-    },
-    {
-      "identity" : "turf-swift",
-      "kind" : "remoteSourceControl",
-      "location" : "https://github.com/mapbox/turf-swift.git",
-      "state" : {
-        "revision" : "bede176c40528de69aef7ee3beb4c4f0177c8a31",
-        "version" : "4.1.0"
       }
     }
   ],

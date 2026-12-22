@@ -10,7 +10,6 @@
 		476947E73005BC4F0098AE9F /* FirebaseAuth in Frameworks */ = {isa = PBXBuildFile; productRef = 476947E63005BC4F0098AE9F /* FirebaseAuth */; };
 		47CCF3B22FF8DD0F001B7F63 /* FirebaseAppCheck in Frameworks */ = {isa = PBXBuildFile; productRef = 47CCF3B12FF8DD0F001B7F63 /* FirebaseAppCheck */; };
 		47CCF3B42FF8DD0F001B7F63 /* FirebaseFunctions in Frameworks */ = {isa = PBXBuildFile; productRef = 47CCF3B32FF8DD0F001B7F63 /* FirebaseFunctions */; };
-		B54F3B006DD46FF808C14200 /* MapboxMaps in Frameworks */ = {isa = PBXBuildFile; productRef = B54F3B006DD46FF808C14201 /* MapboxMaps */; };
 		D4E9CFD4309D9037007E6BF7 /* Inject in Frameworks */ = {isa = PBXBuildFile; productRef = D4E9CFD3309D9037007E6BF7 /* Inject */; };
 /* End PBXBuildFile section */
 
@@ -18,7 +17,6 @@
 		476939E82FE338FB00F74127 /* AGENTS.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = AGENTS.md; sourceTree = "<group>"; };
 		476939ED2FE338FB00F74127 /* README.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = README.md; sourceTree = "<group>"; };
 		47F8868A2FD7ACB3006F2DB6 /* horizon.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = horizon.app; sourceTree = BUILT_PRODUCTS_DIR; };
-		B54F3B006DD46FF808C14203 /* Config/Mapbox.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Config/Mapbox.xcconfig; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -48,7 +46,6 @@
 			buildActionMask = 2147483647;
 			files = (
 				47CCF3B42FF8DD0F001B7F63 /* FirebaseFunctions in Frameworks */,
-				B54F3B006DD46FF808C14200 /* MapboxMaps in Frameworks */,
 				47CCF3B22FF8DD0F001B7F63 /* FirebaseAppCheck in Frameworks */,
 				476947E73005BC4F0098AE9F /* FirebaseAuth in Frameworks */,
 				D4E9CFD4309D9037007E6BF7 /* Inject in Frameworks */,
@@ -70,7 +67,6 @@
 			children = (
 				476939E82FE338FB00F74127 /* AGENTS.md */,
 				476939ED2FE338FB00F74127 /* README.md */,
-				B54F3B006DD46FF808C14203 /* Config/Mapbox.xcconfig */,
 				47F8868C2FD7ACB3006F2DB6 /* horizon */,
 				476947E53005BC4F0098AE9F /* Frameworks */,
 				47F8868B2FD7ACB3006F2DB6 /* Products */,
@@ -105,7 +101,6 @@
 			);
 			name = horizon;
 			packageProductDependencies = (
-				B54F3B006DD46FF808C14201 /* MapboxMaps */,
 				47CCF3B12FF8DD0F001B7F63 /* FirebaseAppCheck */,
 				47CCF3B32FF8DD0F001B7F63 /* FirebaseFunctions */,
 				476947E63005BC4F0098AE9F /* FirebaseAuth */,
@@ -140,7 +135,6 @@
 			mainGroup = 47F886812FD7ACB3006F2DB6;
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
-				B54F3B006DD46FF808C14202 /* XCRemoteSwiftPackageReference "mapbox-maps-ios-binary" */,
 				47CCF3B02FF8DD0F001B7F63 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */,
 				D4E9CFD2309D9037007E6BF7 /* XCRemoteSwiftPackageReference "Inject" */,
 			);
@@ -177,7 +171,6 @@
 /* Begin XCBuildConfiguration section */
 		47F886992FD7ACB3006F2DB6 /* Debug */ = {
 			isa = XCBuildConfiguration;
-			baseConfigurationReference = B54F3B006DD46FF808C14203 /* Config/Mapbox.xcconfig */;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
@@ -218,7 +211,6 @@
 		};
 		47F8869A2FD7ACB3006F2DB6 /* Release */ = {
 			isa = XCBuildConfiguration;
-			baseConfigurationReference = B54F3B006DD46FF808C14203 /* Config/Mapbox.xcconfig */;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
@@ -412,14 +404,6 @@
 				minimumVersion = 12.15.0;
 			};
 		};
-		B54F3B006DD46FF808C14202 /* XCRemoteSwiftPackageReference "mapbox-maps-ios-binary" */ = {
-			isa = XCRemoteSwiftPackageReference;
-			repositoryURL = "https://github.com/mapbox/mapbox-maps-ios-binary.git";
-			requirement = {
-				kind = exactVersion;
-				version = 11.37.1;
-			};
-		};
 		D4E9CFD2309D9037007E6BF7 /* XCRemoteSwiftPackageReference "Inject" */ = {
 			isa = XCRemoteSwiftPackageReference;
 			repositoryURL = "https://github.com/krzysztofzablocki/Inject";
@@ -445,11 +429,6 @@
 			isa = XCSwiftPackageProductDependency;
 			package = 47CCF3B02FF8DD0F001B7F63 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;
 			productName = FirebaseFunctions;
-		};
-		B54F3B006DD46FF808C14201 /* MapboxMaps */ = {
-			isa = XCSwiftPackageProductDependency;
-			package = B54F3B006DD46FF808C14202 /* XCRemoteSwiftPackageReference "mapbox-maps-ios-binary" */;
-			productName = MapboxMaps;
 		};
 		D4E9CFD3309D9037007E6BF7 /* Inject */ = {
 			isa = XCSwiftPackageProductDependency;

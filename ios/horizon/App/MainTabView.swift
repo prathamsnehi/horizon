@@ -15,7 +15,7 @@ struct MainTabView: View {
         var icon: String {
             switch self {
             case .map: "map.fill"
-            case .explore: "globe.americas.fill"
+            case .explore: "globe.americas.fill"    
             case .logbook: "book.closed"
             }
         }

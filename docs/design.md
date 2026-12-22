@@ -14,15 +14,30 @@ Reduce Motion skips the wave. Previously explored ground stays visible.
 Only that pin is replaced, in catalog order, until no more quests remain.
 The sheet lists completed places newest first. Reset there or relaunch to start over.
 
-In the quest-map variant, the street grid and buildings are faintly visible
-through pale or blue-gray fog. Unlocked blocks are fully clear. The soft
-transition lies outside the unlocked area, and the reveal wave moves it
-outward without covering streets that were already clear. Pins and the
-location dot stay above the fog. The mask and Metal texture share one
-ground projection so they stay aligned when panning, zooming and tilting.
-Wind moves the clouds slowly even while the map is still.
+The Map tab uses one native MapKit satellite view at every scale. Nearby
+starts tilted, with a 2D/3D toggle at street level. Country frames the
+contiguous US. Globe fits the whole Earth above the sheet. Drag to spin it
+or tap the Chicago marker to fly back. Globe framing uses zoom corrected
+for latitude so spinning Earth doesn't resize the map.
+
+Flights to or from Chicago take about 1.5 seconds. The map uses small
+in-memory MapKit satellite snapshots of Chicago and the surrounding region
+to fill intermediate scales as tiles load. Country to Globe takes about
+half a second in either direction. Touching the map interrupts a flight.
+Reduce Motion jumps directly to the destination.
+
+Streets and buildings are faintly visible through pale or blue-gray fog.
+Unlocked blocks are fully clear. The soft transition lies outside the
+unlocked area, and the reveal wave moves it outward without covering
+streets that were already clear. Pins and the location dot stay above the
+fog. The mask and Metal texture share a projection calculated from known
+ground coordinates. Sampling screen points can hit rooftops and distort
+the mask during a drag. Wind moves the clouds even while the map is still.
+Low Power Mode reduces the wind refresh rate from 30 to 15 Hz.
 Reduce Motion and serious thermal pressure pause the wind. Country and
-Globe fade out the fog and highlight explored areas.
+Globe fade out the fog. A native polygon highlights explored ground as the
+camera rises, with a single Chicago marker when individual blocks become
+too small to see.
 
 The title sits directly on the map, with glass backgrounds confined to
 the circular bookmark and 2D/3D controls.

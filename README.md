@@ -36,7 +36,7 @@ following through.
 
 | Domain | Technologies | Responsibility in Horizon |
 | --- | --- | --- |
-| Native iOS | Swift, SwiftUI, SwiftData, CloudKit, MapKit, Mapbox | Onboarding, quest discovery, lifecycle state, offline content, photos, journaling, and native platform integration |
+| Native iOS | Swift, SwiftUI, SwiftData, CloudKit, MapKit | Onboarding, quest discovery, lifecycle state, offline content, photos, journaling, and native platform integration |
 | Backend and AI | TypeScript, Firebase Cloud Functions, Firestore, Cloud Tasks, Vercel AI SDK, Zod, Google Places | Authenticated generation APIs, place resolution, model routing, pre-generation, rate limiting, and observability |
 | Web frontend | React, Vite, Tailwind CSS, Motion | Public product showcase, privacy policy, responsive interactions, and aggregate website analytics |
 | Internal tooling and delivery | Firebase Auth, App Check, Secret Manager, Firestore Rules, GitHub Actions | Admin authorization, operational dashboards, secret binding, deployment, and environment safeguards |

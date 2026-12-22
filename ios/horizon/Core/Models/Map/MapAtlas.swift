@@ -1,24 +1,21 @@
 import Foundation
-import MapboxMaps
+import MapKit
 import CoreLocation
 import CoreGraphics
 
 // Local ground meters east and south of State & Washington in Chicago.
 enum MapAtlas {
     static let origin = CLLocationCoordinate2D(latitude: 41.88322, longitude: -87.62785)
-    private static let reference = Projection.projectedMeters(for: origin)
-    private static let scale = cos(origin.latitude * .pi / 180)
-    static let metersPerPoint = Projection.metersPerPoint(for: origin.latitude, zoom: 0)
+    private static let reference = MKMapPoint(origin)
+    private static let scale = MKMetersPerMapPointAtLatitude(origin.latitude)
 
     static func local(_ coordinate: CLLocationCoordinate2D) -> CGPoint {
-        let p = Projection.projectedMeters(for: coordinate)
-        return CGPoint(x: (p.easting - reference.easting) * scale,
-                       y: (reference.northing - p.northing) * scale)
+        let p = MKMapPoint(coordinate)
+        return CGPoint(x: (p.x - reference.x) * scale, y: (p.y - reference.y) * scale)
     }
 
     static func coordinate(_ point: CGPoint) -> CLLocationCoordinate2D {
-        Projection.coordinate(for: ProjectedMeters(northing: reference.northing - point.y / scale,
-                                                    easting: reference.easting + point.x / scale))
+        MKMapPoint(x: reference.x + point.x / scale, y: reference.y + point.y / scale).coordinate
     }
 
     static let start = MapPocket(center: .zero, radius: 143, seed: 0)

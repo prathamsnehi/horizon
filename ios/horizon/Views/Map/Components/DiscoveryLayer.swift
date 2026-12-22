@@ -11,30 +11,28 @@ struct DiscoveryLayer: View {
     var body: some View {
         let camera = model.camera
         let projection = camera.projection
-        let fog = camera.pose.fog
+        let fog = camera.fog
         let previous = model.coverageBeforeReveal
         let pocket = model.completed.first?.pocket ?? MapAtlas.start
         let moving = camera.animateFog && thermalState.rawValue < ProcessInfo.ThermalState.serious.rawValue
         let mask = FogMask(footprint: camera.footprint, previous: previous == nil ? nil : camera.previousFootprint,
                            fringe: min(24, 43 / projection.step.x))
 
-        // Camera changes still update the projection immediately. Only wind
-        // needs a slow clock, with a brief faster interval for a quest reveal.
-        let interval = previous == nil ? 1.0 / 15 : 1.0 / 30
+        // Wind runs independently of camera updates. Keep reveals at 30 Hz in Low Power Mode.
+        let interval = previous == nil && ProcessInfo.processInfo.isLowPowerModeEnabled ? 1.0 / 15 : 1.0 / 30
         let paused = !shaderReady || fog == 0 || (!moving && previous == nil)
         TimelineView(.animation(minimumInterval: interval, paused: paused)) { _ in
             let now = ContinuousClock.now
-            let time = windStart.duration(to: pausedAt ?? now) / .seconds(1)
+            let time = windStart.duration(to: pausedAt ?? now) / .seconds(1) * 2.4
             let progress = revealStart.map { min(1, $0.duration(to: now) / .seconds(1.2)) } ?? 0
             if fog > 0 && shaderReady {
                 mask.equatable()
                     .colorEffect(projection.clouds(time: time, pocket: pocket, progress: progress))
-                    .opacity(fog)
                     .onChange(of: progress >= 1, initial: true) {
                         if progress >= 1, let previous, model.coverageBeforeReveal === previous { model.finishAnimations() }
                     }
             } else if fog > 0 {
-                Color("CloudShadow").mask(mask).opacity(fog * 0.8)
+                Color("CloudShadow").mask(mask).opacity(0.8)
             }
         }
         .onChange(of: previous.map(ObjectIdentifier.init), initial: true) {

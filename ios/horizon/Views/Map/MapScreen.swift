@@ -10,16 +10,17 @@ struct MapScreen: View {
     @State private var visible = false
     @State private var headingHeight: CGFloat = 46
     @State private var mapRevision = 0
-    private let token = Bundle.main.object(forInfoDictionaryKey: "HorizonMapboxPublicToken") as? String ?? ""
+    @State private var sheetHeight: CGFloat = 142
 
-    private var mapAvailable: Bool { token.hasPrefix("pk.") && model.camera.failure == nil }
+    private var mapAvailable: Bool { model.camera.failure == nil }
 
     var body: some View {
         GeometryReader { proxy in
             ZStack {
                 if mapAvailable {
-                    MapboxView(model: model, token: token, reducedMotion: reducedMotion,
-                               topInset: proxy.safeAreaInsets.top + headingHeight + 12)
+                    SatelliteMap(model: model, reducedMotion: reducedMotion,
+                                 bottomInset: proxy.safeAreaInsets.bottom + sheetHeight)
+                        .animation(motion, value: sheetHeight)
                         .id(mapRevision)
                         .ignoresSafeArea()
                 } else {
@@ -39,6 +40,7 @@ struct MapScreen: View {
                         }
                         tabs
                     }
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { sheetHeight = $0 }
                     .background {
                         UnevenRoundedRectangle(topLeadingRadius: 30, topTrailingRadius: 30)
                             .fill(Color("AppSurface"))
@@ -120,15 +122,13 @@ struct MapScreen: View {
         ContentUnavailableView {
             Label("Map unavailable", systemImage: "map")
         } description: {
-            Text(model.camera.failure ?? "Mapbox is not configured for this build. You can still use My quest, Explore, and Logbook.")
+            Text(model.camera.failure ?? "Check your connection and try again.")
         } actions: {
-            if token.hasPrefix("pk.") {
-                Button("Retry") {
-                    model.camera.failure = nil
-                    mapRevision += 1
-                }
-                .buttonStyle(.borderedProminent)
+            Button("Retry") {
+                model.camera.failure = nil
+                mapRevision += 1
             }
+            .buttonStyle(.borderedProminent)
         }
     }
 }

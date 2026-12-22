@@ -2,12 +2,27 @@
 
 iOS screens from Mobbin, saved as JPEGs under `apps/`. This file is the list of apps already opened, so a later pass does not study the same app again.
 
-Status is `done` or `rejected`. Horizon tags are only the ones a saved screen actually shows: `home-map`, `dim-unexplored`, `pins`, `sheet`, `3d`, `route`.
+Status is `queued`, `done`, or `rejected`. Horizon tags are only the ones a saved screen actually shows: `home-map`, `dim-unexplored`, `pins`, `sheet`, `3d`, `route`.
 
-20 apps are done, with 77 screens. Four apps were opened and rejected because Mobbin did not have a second strong full-bleed map.
+25 apps are done, with 92 screens. Four apps were opened and rejected because Mobbin did not have a second strong full-bleed map.
+
+A second pass is open for maps whose drawing is designed: custom terrain, radar, particles, or editorial cartography. Rideshare, delivery, and trip-planning apps are out of this pass. Five of those apps are saved, with 15 screens. Five are still queued.
+
+## Queued
+
+- **AllTrails** — queued — Topo, 3D terrain, a community heatmap, and satellite trails. — [apps/alltrails](apps/alltrails/)
+- **Sunlitt** — queued — Satellite terrain with a sun path and landform shadow. — [apps/sunlitt](apps/sunlitt/)
+- **Weather** — queued — Precipitation radar, wind particles, and AQI and temperature heatmaps. — [apps/weather](apps/weather/)
+- **CARROT Weather** — queued — Soft radar blobs on light and dark basemaps. — [apps/carrot-weather](apps/carrot-weather/)
+- **FocusFlight** — queued — Dark cartography with airport badges and a range ring. — [apps/focusflight](apps/focusflight/)
 
 ## Done
 
+- **Any Distance** — done — 2 screens — Dark editorial city route and a terrain home map. — tags: home-map, route — [apps/any-distance](apps/any-distance/)
+- **DICE** — done — 2 screens — Muted custom basemap with yellow venue markers, regional and street. — tags: home-map, pins, sheet — [apps/dice](apps/dice/)
+- **Runna** — done — 3 screens — Contour cartography with white, red, and teal routes. — tags: route, sheet — [apps/runna](apps/runna/)
+- **The Weather Channel** — done — 4 screens — Full-bleed radar with rain, fire, fog, and a dark basemap. — tags: home-map, pins — [apps/the-weather-channel](apps/the-weather-channel/)
+- **zenly** — done — 4 screens — Custom 3D buildings, a purple home, a gradient city, and a chat sheet. — tags: home-map, pins, sheet, 3d — [apps/zenly](apps/zenly/)
 - **adidas Running** — done — 4 screens — Pace-colored, satellite, and live routes, plus a trace sheet. — tags: route, sheet — [apps/adidas-running](apps/adidas-running/)
 - **Agoda** — done — 4 screens — Stay price pins and selected-location maps at street and region scale. — tags: pins, sheet — [apps/agoda](apps/agoda/)
 - **Airbnb** — done — 3 screens — Price pins over a search map, a stay pin, and a satellite radius. — tags: home-map, pins, sheet — [apps/airbnb](apps/airbnb/)

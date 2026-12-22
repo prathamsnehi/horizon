@@ -22,9 +22,9 @@ here.
 
 ## Map tab
 
-The [Chicago demo](../docs/design.md#chicago-demo) uses Apple MapKit satellite
+The [six-city demo](../docs/design.md#map-demo) uses Apple MapKit satellite
 imagery at every scale. MapKit loads imagery over the network and needs no
-app-specific token. The starting point is fixed. Map discoveries stay in memory
+app-specific token. Each city has a fixed starting point. Discoveries stay in memory
 and are separate from saved quests. The bookmark opens the original Quest screen.
 
 ## Run

@@ -3,7 +3,7 @@
 Horizon turns the area around you into a map you uncover by going out and doing
 sidequests.
 
-The [Chicago demo](design.md#chicago-demo) previews the map on the first tab.
+The [map demo](design.md#map-demo) previews the map on the first tab.
 The live location and saved unlocks below are future work. See [existing
 quest flows](old/README.md) for the current experience.
 

@@ -23,7 +23,7 @@ struct MainTabView: View {
 
     @State private var selectedTab: AppTab = .map
     @State private var showingQuest = false
-    @State private var mapModel = MapScreenModel()
+    @State private var mapDemo = MapDemo()
 
     // Owned here so completing a quest in QuestScreen can deep-link into the Logbook.
     @State private var logbookPath: [Quest] = []
@@ -32,7 +32,9 @@ struct MainTabView: View {
         TabView(selection: $selectedTab) {
             Tab(AppTab.map.rawValue, systemImage: AppTab.map.icon, value: AppTab.map) {
                 NavigationStack {
-                    MapScreen(model: mapModel, selectedTab: $selectedTab, openQuest: openQuest)
+                    MapScreen(model: mapDemo.current, selectedTab: $selectedTab, openQuest: openQuest,
+                              chooseCity: mapDemo.choose)
+                        .id(mapDemo.current.city.id)
                         .toolbar(.hidden, for: .tabBar)
                         .toolbar(.hidden, for: .navigationBar)
                         .navigationDestination(isPresented: $showingQuest) {

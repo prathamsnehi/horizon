@@ -24,7 +24,7 @@ Choosing right opens a confirmation; committing another quest returns the
 previous active quest to the deck.
 
 Completion requires a photo and accepts an optional journal entry. It opens the
-completed story in Logbook. The app opens on the [Chicago demo](../design.md#chicago-demo)
+completed story in Logbook. The app opens on the [map demo](../design.md#map-demo)
 after onboarding. Map's bookmark opens Quest. Explore and Logbook remain tabs.
 Place search uses the onboarding city and requires no device location.
 

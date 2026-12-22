@@ -7,7 +7,7 @@ enum MapMarker: Hashable {
         switch self {
         case .quest(let quest): quest.place
         case .player: "Your position"
-        case .overview: "Explore Chicago"
+        case .overview: "Explore city"
         }
     }
 }

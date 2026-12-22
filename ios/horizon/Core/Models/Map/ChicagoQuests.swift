@@ -1,7 +1,7 @@
 import CoreGraphics
 
 extension MapQuest {
-    static let catalog: [MapQuest] = [
+    static let chicago: [MapQuest] = [
         .init(.theatre, .loop, "In the Marquee Light", "Chicago Theatre",
               "Look up for seven red letters stacked above State Street.",
               41.88528, -87.62778),

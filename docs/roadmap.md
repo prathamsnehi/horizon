@@ -6,7 +6,7 @@ stage when it becomes active and update its status as work is reviewed.
 
 | Stage | Outcome | Status |
 | --- | --- | --- |
-| 1. Map look | A home map of real surroundings where unexplored areas are very dim and one unlocked area is clear. | The Chicago demo has three rotating offers, animated unlocks, ground-anchored fog and satellite flights to Country and Globe. Live location pending. |
+| 1. Map look | A home map of real surroundings where unexplored areas are very dim and one unlocked area is clear. | The six-city map demo has three rotating offers, animated unlocks, ground-anchored fog and satellite flights to Country and Globe. Live location pending. |
 | 2. Unlocking | Decide what an area is and how big a vicinity is. Save unlocked areas so they persist and sync. | Upcoming |
 | 3. Cards unlock the map | Cards offer sidequests near the user. Completing one unlocks its area. This is the first full loop on an iPhone. | Upcoming |
 | 4. Tap the map | Tapping a dim area returns a sidequest there. | Upcoming |
@@ -17,7 +17,7 @@ stage when it becomes active and update its status as work is reviewed.
 These are what each stage changes in the [old implementation](old/README.md):
 
 - **Stages 1 and 3** need device location. The app requests no location access
-  today. MapKit powers the Chicago demo, the city picker and quest place maps.
+  today. MapKit powers the map demo, the city picker and quest place maps.
 - **Stage 2** adds a new persisted record of unlocked areas. It must follow the
   old SwiftData/CloudKit rules in
   [iOS architecture](old/ios/architecture.md#persistence-and-identity).

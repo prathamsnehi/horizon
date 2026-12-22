@@ -211,5 +211,5 @@ out of this overview. They live under [`docs/old/engineering/operations/`](docs/
 
 Start with the [documentation index](docs/README.md). This overview describes
 the app as implemented, which the [old-version docs](docs/old/README.md) cover in
-detail. Map opens with a [Chicago demo](docs/design.md#chicago-demo).
+detail. Map opens with a [six-city demo](docs/design.md#map-demo).
 The [vision](docs/vision.md) covers the next steps for live exploration.

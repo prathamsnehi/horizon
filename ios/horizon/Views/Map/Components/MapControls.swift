@@ -10,7 +10,7 @@ struct MapControls: View {
         let perspective = model.camera.perspective
         let distant = perspective != .nearby
         return HStack {
-            Text(perspective == .globe ? "Earth" : perspective == .country ? "Overview" : "Chicago")
+            Text(perspective == .globe ? "Earth" : perspective == .country ? model.city.country : model.city.name)
                 .font(.largeTitle.bold())
                 .contentTransition(.opacity)
                 .lineLimit(1)

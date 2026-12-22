@@ -2,7 +2,7 @@
 
 Docs are split into the new direction and the old app.
 
-- **New** (`docs/`): the map-first rebrand and the [Chicago demo](design.md#chicago-demo).
+- **New** (`docs/`): the map-first rebrand and the [map demo](design.md#map-demo).
 - **Old** (`docs/old/`): the app, backend, and operations as the code
   implements them today. These stay accurate until new work replaces them.
 

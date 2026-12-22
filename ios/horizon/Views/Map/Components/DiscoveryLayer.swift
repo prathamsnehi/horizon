@@ -13,7 +13,7 @@ struct DiscoveryLayer: View {
         let projection = camera.projection
         let fog = camera.fog
         let previous = model.coverageBeforeReveal
-        let pocket = model.completed.first?.pocket ?? MapAtlas.start
+        let pocket = model.completed.first?.pocket(in: model.city.atlas) ?? MapAtlas.start
         let moving = camera.animateFog && thermalState.rawValue < ProcessInfo.ThermalState.serious.rawValue
         let mask = FogMask(footprint: camera.footprint, previous: previous == nil ? nil : camera.previousFootprint,
                            fringe: min(24, 43 / projection.step.x))

@@ -3,18 +3,24 @@ import MapKit
 import CoreLocation
 import CoreGraphics
 
-// Local ground meters east and south of State & Washington in Chicago.
-enum MapAtlas {
-    static let origin = CLLocationCoordinate2D(latitude: 41.88322, longitude: -87.62785)
-    private static let reference = MKMapPoint(origin)
-    private static let scale = MKMetersPerMapPointAtLatitude(origin.latitude)
+// Local ground meters east and south of the selected city's starting point.
+struct MapAtlas {
+    let origin: CLLocationCoordinate2D
+    private let reference: MKMapPoint
+    private let scale: Double
 
-    static func local(_ coordinate: CLLocationCoordinate2D) -> CGPoint {
+    init(_ latitude: Double, _ longitude: Double) {
+        origin = CLLocationCoordinate2D(latitude: latitude, longitude: longitude)
+        reference = MKMapPoint(origin)
+        scale = MKMetersPerMapPointAtLatitude(latitude)
+    }
+
+    func local(_ coordinate: CLLocationCoordinate2D) -> CGPoint {
         let p = MKMapPoint(coordinate)
         return CGPoint(x: (p.x - reference.x) * scale, y: (p.y - reference.y) * scale)
     }
 
-    static func coordinate(_ point: CGPoint) -> CLLocationCoordinate2D {
+    func coordinate(_ point: CGPoint) -> CLLocationCoordinate2D {
         MKMapPoint(x: reference.x + point.x / scale, y: reference.y + point.y / scale).coordinate
     }
 

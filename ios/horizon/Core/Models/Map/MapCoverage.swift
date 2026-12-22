@@ -3,16 +3,18 @@ import MapKit
 
 final class MapCoverage {
     let path: CGPath
+    private let atlas: MapAtlas
     // Build the distant highlight only when the camera first leaves street level.
     private(set) lazy var overlay = MKMultiPolygon(
-        path.componentsSeparated(using: .evenOdd).compactMap { Self.polygon(for: $0) }
+        path.componentsSeparated(using: .evenOdd).compactMap { polygon(for: $0) }
     )
 
-    init(path: CGPath) {
+    init(path: CGPath, atlas: MapAtlas) {
+        self.atlas = atlas
         self.path = path
     }
 
-    private static func polygon(for component: CGPath) -> MKPolygon? {
+    private func polygon(for component: CGPath) -> MKPolygon? {
         var loops: [[CGPoint]] = []
         component.applyWithBlock { element in
             let item = element.pointee
@@ -34,7 +36,7 @@ final class MapCoverage {
         // Within each connected component the largest ring encloses all holes.
         let rings = loops.filter { $0.count > 2 }
             .sorted { abs(signedArea($0)) > abs(signedArea($1)) }
-            .map { $0.map { MapAtlas.coordinate($0) } }
+            .map { $0.map { atlas.coordinate($0) } }
         guard let exterior = rings.first else { return nil }
         let holes = rings.dropFirst().map { MKPolygon(coordinates: $0, count: $0.count) }
         return MKPolygon(coordinates: exterior, count: exterior.count, interiorPolygons: holes)

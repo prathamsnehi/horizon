@@ -3,28 +3,45 @@
 The screens the [vision](vision.md) needs. Design the map first; everything else
 hangs off it. The [current assignment](todo.md) is the first step.
 
-## Chicago demo
+## Map demo
 
-After onboarding, Map opens at State and Washington in Chicago. The peach
-dot stays there. The map and sheet offer three of the 24 destinations at a
-time, starting with Chicago Theatre, Daley Plaza and Chicago Cultural Center.
+After onboarding, Map opens at State and Washington in Chicago. Tap the
+city name in the bottom sheet to compare locations at the same view level.
+Each city has its own fixed starting dot, quest list and explored areas.
+
+| City | Country view | Quests |
+| --- | --- | ---: |
+| Chicago | Contiguous United States | 24 |
+| Singapore | Singapore | 6 |
+| Lisbon | Mainland Portugal | 6 |
+| Kyoto | Japan | 6 |
+| Cape Town | South Africa | 6 |
+| Sydney | Australia | 6 |
+
+The map and sheet offer up to three destinations at a time. Chicago starts
+with Chicago Theatre, Daley Plaza and Chicago Cultural Center.
 Select a destination and tap **Complete quest**. The sheet collapses first,
 then a wave of light reveals the new ground around the destination.
 Reduce Motion skips the wave. Previously explored ground stays visible.
 Only that pin is replaced, in catalog order, until no more quests remain.
-The sheet lists completed places newest first. Reset there or relaunch to start over.
+The sheet lists completed places newest first. Reset clears only the
+selected city. Relaunching returns to Chicago and clears all demo progress.
 
 The Map tab uses one native MapKit satellite view at every scale. Nearby
 starts tilted, with a 2D/3D toggle at street level. Country frames the
-contiguous US. Globe fits the whole Earth above the sheet. Drag to spin it
-or tap the Chicago marker to fly back. Globe framing uses zoom corrected
+selected country. Globe fits the whole Earth above the sheet. Drag to spin it
+or tap the city marker to fly back. Globe framing uses zoom corrected
 for latitude so spinning Earth doesn't resize the map.
 
-Flights to or from Chicago take about 1.5 seconds. The map uses small
-in-memory MapKit satellite snapshots of Chicago and the surrounding region
-to fill intermediate scales as tiles load. Country to Globe takes about
-half a second in either direction. Touching the map interrupts a flight.
-Reduce Motion jumps directly to the destination.
+Flights to or from a city take up to about 1.5 seconds. In-memory MapKit
+satellite snapshots of the selected city and its surroundings fill
+intermediate scales as tiles load. Country and Globe share a geographic
+center. Their zoom duration depends on the distance between the presets.
+At continental scales both use a fixed MapKit viewport anchored to the
+sheet. The sky continues behind the header so the whole globe fits without
+moving the Maps credit away from the sheet. Flights request the display's highest
+refresh rate. Touching the map interrupts a flight. Reduce Motion jumps
+directly to the destination.
 
 Streets and buildings are faintly visible through pale or blue-gray fog.
 Unlocked blocks are fully clear. The soft transition lies outside the
@@ -36,13 +53,13 @@ the mask during a drag. Wind moves the clouds even while the map is still.
 Low Power Mode reduces the wind refresh rate from 30 to 15 Hz.
 Reduce Motion and serious thermal pressure pause the wind. Country and
 Globe fade out the fog. A native polygon highlights explored ground as the
-camera rises, with a single Chicago marker when individual blocks become
+camera rises, with a single city marker when individual blocks become
 too small to see.
 
 The title sits directly on the map, with glass backgrounds confined to
 the circular bookmark and 2D/3D controls.
 
-One bottom sheet holds the quest count, Nearby, Country and Globe shortcuts,
+One bottom sheet holds the quest count, city selector, Nearby, Country and Globe shortcuts,
 and the three app tabs. Tap the quest heading or drag up to reveal the
 labeled views and quest list. Tap Nearby or the Map tab to recenter on the dot.
 

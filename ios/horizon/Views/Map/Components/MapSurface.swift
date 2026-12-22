@@ -4,10 +4,10 @@ import SwiftUI
 final class MapSurface: UIView, MKMapViewDelegate {
     private let model: MapScreenModel
     private var camera: MapCameraModel { model.camera }
-    private let map = MKMapView()
+    private let map = EarthMapView()
     private let fog: UIView
-    private let imagery = FlightImagery()
-    private let chicago = MKPointAnnotation()
+    private let imagery: FlightImagery
+    private let cityMarker = MKPointAnnotation()
     private var pins: [MapMarker: MapPin] = [:]
     private var highlight: MKMultiPolygon?
     private var coverage: MapCoverage?
@@ -15,11 +15,12 @@ final class MapSurface: UIView, MKMapViewDelegate {
     private var reducedMotion = false
     private var applyingCamera = false
     private var viewportDistance = 0.0
-    private var flight: (from: MapPose, to: MapPose, start: CFTimeInterval, duration: Double)?
+    private var flight: (from: MapPose, to: MapPose, start: CFTimeInterval?, duration: Double)?
     private var displayLink: CADisplayLink?
 
     init(model: MapScreenModel) {
         self.model = model
+        imagery = FlightImagery(city: model.city)
         fog = UIHostingConfiguration {
             DiscoveryLayer(model: model)
                 .overlay(alignment: .bottom) {
@@ -34,17 +35,19 @@ final class MapSurface: UIView, MKMapViewDelegate {
         .makeContentView()
         super.init(frame: .zero)
         clipsToBounds = true
+        contentMode = .redraw
         backgroundColor = .black
         map.preferredConfiguration = MKImageryMapConfiguration(elevationStyle: .realistic)
         map.backgroundColor = .black
-        map.clipsToBounds = true
+        // Let flight imagery extend into the sky until the curved horizon clears it.
+        map.clipsToBounds = false
         map.showsCompass = false
         map.showsScale = false
         map.isRotateEnabled = false
         map.delegate = self
         addSubview(map)
-        chicago.coordinate = MapAtlas.origin
-        chicago.title = MapMarker.overview.label
+        cityMarker.coordinate = model.city.atlas.origin
+        cityMarker.title = "Explore \(model.city.name)"
         fog.traitOverrides.displayScale = 1
         fog.contentScaleFactor = 1
         fog.backgroundColor = .clear
@@ -57,6 +60,24 @@ final class MapSurface: UIView, MKMapViewDelegate {
     }
 
     required init?(coder: NSCoder) { fatalError() }
+
+    // Continue MapKit's sky under the header without enlarging the planet.
+    // The backing is static and only drawn when the surface needs display.
+    override func draw(_ rect: CGRect) {
+        UIColor.black.setFill()
+        UIRectFill(rect)
+        var seed: UInt32 = 90210
+        func unit() -> CGFloat {
+            seed = seed &* 1664525 &+ 1013904223
+            return CGFloat(seed) / CGFloat(UInt32.max)
+        }
+        for _ in 0..<84 {
+            let x = unit() * bounds.width, y = unit() * bounds.height * 0.35
+            let radius = 0.2 + unit() * 0.4
+            UIColor.white.withAlphaComponent(0.15 + unit() * 0.5).setFill()
+            UIBezierPath(ovalIn: CGRect(x: x, y: y, width: radius * 2, height: radius * 2)).fill()
+        }
+    }
 
     func update(bottomInset: CGFloat, reducedMotion: Bool) {
         if self.reducedMotion != reducedMotion {
@@ -85,14 +106,17 @@ final class MapSurface: UIView, MKMapViewDelegate {
         }
     }
 
-    // The maximum native camera distance still crops the sides of Earth in a
-    // tall portrait viewport. Give the live map a shorter viewport in space.
+    // Give both overview cameras the same drawing surface. Resizing the
+    // native renderer on each zoom step makes MapKit skip or repeat frames.
     private func viewport(for distance: Double) -> CGRect {
         let height = max(1, bounds.height - sheetInset + 4)
-        let globeHeight = min(height, bounds.width * 1.35)
-        let t = min(1, max(0, (distance - 24_000_000) / 15_000_000))
-        let shrink = (height - globeHeight) * t * t * (3 - 2 * t)
-        return CGRect(x: 0, y: (shrink * 0.72).rounded(), width: bounds.width, height: height - shrink.rounded())
+        let top = min(safeAreaInsets.top, height - 1)
+        let overviewHeight = min(height - top, bounds.width * 1.42)
+        // Leave the full map behind the title on closer country views.
+        let t = min(1, max(0, (distance - 17_000_000) / 8_250_000))
+        let progress = t * t * (3 - 2 * t)
+        let inset = ((height - overviewHeight) * progress).rounded()
+        return CGRect(x: 0, y: inset, width: bounds.width, height: height - inset)
     }
 
     private func apply(_ pose: MapPose) {
@@ -117,34 +141,41 @@ final class MapSurface: UIView, MKMapViewDelegate {
             return
         }
         let from = camera.pose
-        flight = (from, destination, CACurrentMediaTime(), from.duration(to: destination))
+        flight = (from, destination, nil, from.duration(to: destination))
         let link = CADisplayLink(target: self, selector: #selector(advance(_:)))
+        if let screen = window?.windowScene?.screen {
+            let fps = Float(screen.maximumFramesPerSecond)
+            link.preferredFrameRateRange = CAFrameRateRange(minimum: min(60, fps), maximum: fps, preferred: fps)
+        }
         link.add(to: .main, forMode: .common)
         displayLink = link
     }
 
     @objc private func advance(_ link: CADisplayLink) {
-        guard let flight else { return }
-        let fraction = (link.targetTimestamp - flight.start) / flight.duration
+        // Start on the first display refresh, even when the map was idle.
+        if flight?.start == nil { flight?.start = link.timestamp }
+        guard let flight, let start = flight.start else { return }
+        let fraction = max(0, (link.targetTimestamp - start) / flight.duration)
+        let pose = fraction >= 1 ? flight.to : flight.from.interpolated(to: flight.to, fraction: fraction)
+        apply(pose)
+        if flight.from.isLongFlight(to: flight.to) {
+            imagery.show(on: map, distance: pose.distance, from: flight.from, destination: flight.to, fraction: fraction)
+        }
         if fraction >= 1 {
-            apply(flight.to)
-            cancelFlight()
-        } else {
-            let pose = flight.from.interpolated(to: flight.to, fraction: max(0, fraction))
-            apply(pose)
-            if flight.from.isLongFlight(to: flight.to) ||
-                (flight.from.perspective == .country && flight.to.perspective == .globe) {
-                imagery.show(on: map, distance: pose.distance,
-                             ascending: flight.to.distance > flight.from.distance, fraction: fraction)
-            }
+            stopFlight()
+            imagery.finish()
         }
     }
 
-    private func cancelFlight() {
+    private func stopFlight() {
         displayLink?.invalidate()
         displayLink = nil
         flight = nil
-        imagery.isHidden = true
+    }
+
+    private func cancelFlight() {
+        stopFlight()
+        imagery.hide()
     }
 
     override func didMoveToWindow() {
@@ -214,7 +245,7 @@ final class MapSurface: UIView, MKMapViewDelegate {
     private func refreshFog() {
         fog.isHidden = camera.fog == 0
         fog.alpha = camera.fog
-        guard !fog.isHidden, let ground = GroundProjection(map: map) else { return }
+        guard !fog.isHidden, let ground = GroundProjection(map: map, atlas: model.city.atlas) else { return }
         camera.projection = ground
         camera.footprint = ground.project(model.coverage.path)
         camera.previousFootprint = model.coverageBeforeReveal.map { ground.project($0.path) }
@@ -225,9 +256,9 @@ final class MapSurface: UIView, MKMapViewDelegate {
     private func updatePins() {
         guard !map.bounds.isEmpty else { return }
         let nearby = camera.fog > 0.5
-        let showingOverview = map.annotations.contains(where: { $0 === chicago })
-        if nearby && showingOverview { map.removeAnnotation(chicago) }
-        if !nearby && !showingOverview { map.addAnnotation(chicago) }
+        let showingOverview = map.annotations.contains(where: { $0 === cityMarker })
+        if nearby && showingOverview { map.removeAnnotation(cityMarker) }
+        if !nearby && !showingOverview { map.addAnnotation(cityMarker) }
         var wanted: Set<MapMarker> = []
         if nearby {
             for quest in model.choices.reversed() {
@@ -238,7 +269,7 @@ final class MapSurface: UIView, MKMapViewDelegate {
                 pin.layer.zPosition = model.selected == quest ? 2 : 1
             }
             wanted.insert(.player)
-            place(.player, at: MapAtlas.origin).layer.zPosition = 3
+            place(.player, at: model.city.atlas.origin).layer.zPosition = 3
         }
         for key in Array(pins.keys) where !wanted.contains(key) {
             pins.removeValue(forKey: key)?.removeFromSuperview()
@@ -267,9 +298,10 @@ final class MapSurface: UIView, MKMapViewDelegate {
     }
 
     func mapView(_ mapView: MKMapView, viewFor annotation: MKAnnotation) -> MKAnnotationView? {
-        guard annotation === chicago else { return nil }
+        guard annotation === cityMarker else { return nil }
         let view = MKAnnotationView(annotation: annotation, reuseIdentifier: nil)
         let pin = MapPin(.overview, selected: false)
+        pin.accessibilityLabel = cityMarker.title
         view.bounds = pin.bounds
         view.displayPriority = .required
         view.addSubview(pin)
@@ -283,6 +315,16 @@ final class MapSurface: UIView, MKMapViewDelegate {
     func mapViewDidFailLoadingMap(_ mapView: MKMapView, withError error: Error) {
         guard window != nil, (error as? URLError)?.code != .cancelled else { return }
         camera.failure = "Satellite imagery couldn’t load. Check your connection and try again."
+    }
+}
+
+// Keep drags and pinches above the globe on MapKit's gesture recognizers.
+private final class EarthMapView: MKMapView {
+    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        // Hit the map content at the top edge. UIKit still delivers gestures
+        // with their original coordinates and velocity.
+        let location = CGPoint(x: point.x, y: max(point.y, bounds.minY + 1))
+        return super.hitTest(location, with: event)
     }
 }
 

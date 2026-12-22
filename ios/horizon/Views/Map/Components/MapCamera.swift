@@ -15,15 +15,24 @@ enum MapPerspective: String, CaseIterable {
     }
 }
 
+extension MapCity {
+    var nearbyPose: MapPose { MapPose(center: atlas.origin) }
+    var countryPose: MapPose { MapPose(center: countryCenter, distance: countryDistance, pitch: 0) }
+
+    // Keep the same axis through both overview levels. MapKit's distance
+    // for a full globe depends on the latitude facing the camera.
+    var globePose: MapPose {
+        let distance = 39_800_000 * cos(countryCenter.latitude * .pi / 180)
+        return MapPose(center: countryCenter, distance: distance, pitch: 0)
+    }
+}
+
 // MapKit measures the line of sight to the center of the map in meters.
 struct MapPose {
-    var center = MapAtlas.origin
+    var center: CLLocationCoordinate2D
     var distance = 2_350.0
     static let defaultPitch = 48.0
     var pitch = Self.defaultPitch
-
-    static let country = MapPose(center: .init(latitude: 38.5, longitude: -97.5), distance: 18_500_000, pitch: 0)
-    static let globe = MapPose(center: .init(latitude: 32, longitude: -87.63), distance: 34_000_000, pitch: 0)
 
     var canTilt: Bool { distance < 10_000 }
     var fog: Double { min(1, max(0, log2(40_000 / distance) / 2)) }
@@ -58,7 +67,7 @@ struct MapPose {
     }
 
     func isLongFlight(to end: MapPose) -> Bool {
-        abs(log2(end.distance / distance)) > 7
+        abs(log2(end.distance / distance)) > 6
     }
 
     func duration(to end: MapPose) -> Double {
@@ -72,7 +81,7 @@ struct MapPose {
 @Observable final class MapCameraModel {
     // A pan changes the ground projection, but the header and sheet only
     // need invalidation when their controls actually change.
-    @ObservationIgnored var pose = MapPose() {
+    @ObservationIgnored var pose: MapPose {
         didSet {
             if pose.perspective != perspective { perspective = pose.perspective }
             if pose.canTilt != canTilt { canTilt = pose.canTilt }
@@ -90,6 +99,13 @@ struct MapPose {
     var is3D: Bool { preferredPitch > 0 }
     var failure: String?
     @ObservationIgnored weak var surface: MapSurface?
+
+    private let atlas: MapAtlas
+
+    init(city: MapCity) {
+        atlas = city.atlas
+        pose = city.nearbyPose
+    }
 
     func setManualPitch(_ degrees: Double) {
         preferredPitch = degrees > 0.5 ? min(60, degrees) : 0
@@ -112,7 +128,7 @@ struct MapPose {
         let availableHeight = max(120, size.height - 440)
         let meters = max(rect.width / 0.88, rect.height * size.width / availableHeight)
         let offset = -35 * meters / max(size.width, 1)
-        let center = MapAtlas.coordinate(CGPoint(x: rect.midX, y: rect.midY + offset))
+        let center = atlas.coordinate(CGPoint(x: rect.midX, y: rect.midY + offset))
         let distance = meters * max(1.8, (size.height - 175) / size.width * 2.1)
         fly(to: MapPose(center: center, distance: distance), animated: animated)
     }

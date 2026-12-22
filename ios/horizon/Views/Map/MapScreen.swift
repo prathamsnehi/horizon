@@ -4,6 +4,7 @@ struct MapScreen: View {
     let model: MapScreenModel
     @Binding var selectedTab: MainTabView.AppTab
     let openQuest: () -> Void
+    let chooseCity: (MapCity) -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reducedMotion
     @Environment(\.scenePhase) private var scenePhase
@@ -34,7 +35,7 @@ struct MapScreen: View {
                     VStack(spacing: 0) {
                         if mapAvailable {
                             MapQuestSheet(model: model, height: proxy.size.height - headingHeight - 100,
-                                          complete: complete)
+                                          complete: complete, chooseCity: chooseCity)
                                 .disabled(model.pendingReveal != nil)
                             Divider().padding(.horizontal, 20)
                         }

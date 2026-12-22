@@ -104,7 +104,7 @@ tab and the Logbook navigation path:
 
 ```text
 MainTabView
-  Map        Chicago demo → Quest screen → full-screen completion
+  Map        Map demo → Quest screen → full-screen completion
   Explore    base card + looping deck; describe/settings use sheets
   Logbook    completed timeline and typed Quest detail path
 ```
@@ -113,8 +113,9 @@ The Map bookmark and committing a card in Explore both open Quest on the
 Map navigation stack. Swapping returns to Explore without altering the active
 quest. Completing switches to Logbook and pushes the new entry.
 
-`MainTabView` owns the session-only `MapScreenModel` so navigation preserves
-the [demo](../../design.md#chicago-demo) choices and revealed areas.
+`MainTabView` owns the session-only `MapDemo`. A `MapScreenModel` per
+visited city preserves [demo](../../design.md#map-demo) choices and
+revealed areas. Only the active map builds satellite flight imagery.
 `MapQuest` is separate from the SwiftData `Quest` model.
 
 Onboarding message cards use `MessageCardContent` for their copy and demo choice;

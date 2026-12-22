@@ -4,6 +4,7 @@ struct MapQuestSheet: View {
     let model: MapScreenModel
     let height: CGFloat
     let complete: (MapQuest) -> Void
+    let chooseCity: (MapCity) -> Void
     @Environment(\.accessibilityReduceMotion) private var reducedMotion
     @Environment(\.dynamicTypeSize) private var typeSize
 
@@ -22,7 +23,8 @@ struct MapQuestSheet: View {
                     .accessibilityHidden(true)
                 HStack(spacing: 8) {
                     header
-                    if compact { shortcuts }
+                    if model.selected == nil { locationMenu }
+                    if compact { shortcuts.layoutPriority(1) }
                 }
             }
             .contentShape(Rectangle())
@@ -63,18 +65,26 @@ struct MapQuestSheet: View {
             else { model.expanded.toggle() }
         } label: {
             HStack(spacing: 8) {
-                if model.showingReward && !model.expanded {
+                if model.showingReward && !model.expanded && !compact {
                     Image(systemName: "checkmark.circle.fill")
                         .foregroundStyle(Color("AppPrimary"))
                 }
                 VStack(alignment: .leading, spacing: 2) {
                     Text(statusTitle)
                         .font(.headline)
+                        .lineLimit(compact ? 2 : nil)
+                        .minimumScaleFactor(0.85)
                         .fixedSize(horizontal: false, vertical: true)
                     if model.selected == nil {
-                        Text("\(model.completed.count) of \(MapQuest.catalog.count) completed")
-                            .font(.caption.monospacedDigit())
-                            .foregroundStyle(Color("AppSecondaryText"))
+                        HStack(spacing: 4) {
+                            if compact && model.showingReward {
+                                Image(systemName: "checkmark.circle.fill")
+                                    .foregroundStyle(Color("AppPrimary"))
+                            }
+                            Text("\(model.completed.count) of \(model.city.quests.count)")
+                        }
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(Color("AppSecondaryText"))
                     }
                 }
                 if !compact { Spacer(minLength: 0) }
@@ -89,9 +99,44 @@ struct MapQuestSheet: View {
         .accessibilityHint(model.expanded || model.selected != nil ? "Collapse quest sheet" : "Show all quests")
     }
 
+    private var locationMenu: some View {
+        Menu {
+            ForEach(MapCity.all) { city in
+                Button {
+                    chooseCity(city)
+                } label: {
+                    Text(city.name)
+                    if city.name != city.country { Text(city.country) }
+                    if city.id == model.city.id { Image(systemName: "checkmark") }
+                }
+            }
+        } label: {
+            HStack(spacing: 5) {
+                Text(model.city.name)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                Image(systemName: "chevron.down")
+                    .font(.caption2.bold())
+            }
+            .font(.footnote.weight(.semibold))
+            .foregroundStyle(Color("AppPrimaryText"))
+            .padding(.horizontal, 9)
+            .frame(minWidth: 44, minHeight: 36)
+            .background(Color("AppBackground"), in: Capsule())
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .menuOrder(.fixed)
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+        .layoutPriority(1)
+        .accessibilityLabel("Change city")
+        .accessibilityValue(model.city.name)
+        .disabled(model.pendingReveal != nil)
+    }
+
     private var statusTitle: String {
         if let quest = model.selected { return quest.title }
-        if model.showingReward && !model.expanded, let last = model.completed.first {
+        if model.showingReward && !model.expanded && !compact, let last = model.completed.first {
             return last.place
         }
         return "Quests"
@@ -110,7 +155,7 @@ struct MapQuestSheet: View {
                     }
                     .font(compact ? .body : .caption.weight(.semibold))
                     .foregroundStyle(selected ? Color.black : Color("AppPrimaryText"))
-                    .frame(minWidth: 44, maxWidth: compact ? 48 : .infinity, minHeight: 36)
+                    .frame(minWidth: 44, maxWidth: compact ? 44 : .infinity, minHeight: 36)
                     .background {
                         if selected { Capsule().fill(.primaryCTA) }
                     }
@@ -150,11 +195,11 @@ struct MapQuestSheet: View {
             questSection("Available", quests: model.choices)
             questSection("Completed", quests: model.completed)
             Divider()
-            Button("Reset demo exploration", systemImage: "arrow.counterclockwise") {
+            Button("Reset \(model.city.name) exploration", systemImage: "arrow.counterclockwise") {
                 model.reset(reducedMotion: reducedMotion)
             }
             .buttonStyle(.plain)
-            Text("Demo progress resets when you close the app and stays separate from your Logbook.")
+            Text("Each city keeps its own progress until you close the app. Demo quests stay out of your Logbook.")
                 .font(.caption).foregroundStyle(Color("AppSecondaryText"))
         }
         .font(.subheadline)

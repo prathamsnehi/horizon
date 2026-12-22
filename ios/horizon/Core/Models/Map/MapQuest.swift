@@ -9,11 +9,20 @@ struct MapQuest: Identifiable, Hashable {
         case sullivan, federal, rookery, willis
         case lions, southGarden, fountain, agora
         case marina, blues, murdoch, mart
+        case merlion, gallery, civilisations, cavenagh, victoria, anderson
+        case rossio, figueira, carmo, station, arch, comercio
+        case pagoda, kodai, sannen, yasaka, ninen, kiyomizu
+        case garden, museum, cathedral, greenmarket, nationalGallery, cityHall
+        case customs, cadmans, contemporary, government, opera, cenotaph
     }
 
     enum District: String {
         case loop = "The Loop", millennium = "Millennium Park", river = "Riverwalk"
         case architecture = "Architecture", grant = "Grant Park", north = "River North"
+        case civic = "Civic District", bay = "Marina Bay"
+        case baixa = "Baixa", chiado = "Chiado", higashiyama = "Higashiyama"
+        case gardens = "Company’s Garden", cityBowl = "City Bowl"
+        case quay = "Circular Quay", rocks = "The Rocks", martin = "Martin Place"
     }
 
     let id: ID
@@ -22,7 +31,11 @@ struct MapQuest: Identifiable, Hashable {
     let place: String
     let clue: String
     let coordinate: CLLocationCoordinate2D
-    let pocket: MapPocket
+    private let radius: CGFloat
+
+    func pocket(in atlas: MapAtlas) -> MapPocket {
+        MapPocket(center: atlas.local(coordinate), radius: radius, seed: CGFloat(id.rawValue) * 1.37)
+    }
 
     static func == (lhs: MapQuest, rhs: MapQuest) -> Bool { lhs.id == rhs.id }
     func hash(into hasher: inout Hasher) { hasher.combine(id) }
@@ -35,7 +48,6 @@ struct MapQuest: Identifiable, Hashable {
         self.place = place
         self.clue = clue
         coordinate = CLLocationCoordinate2D(latitude: latitude, longitude: longitude)
-        let center = MapAtlas.local(coordinate)
-        pocket = MapPocket(center: center, radius: radius, seed: CGFloat(id.rawValue) * 1.37)
+        self.radius = radius
     }
 }

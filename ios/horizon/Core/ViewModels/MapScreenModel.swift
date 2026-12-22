@@ -1,19 +1,45 @@
 import SwiftUI
 
+// Retain exploration per city for this session. Only the active screen owns
+// a MapKit view and its flight imagery.
+@Observable
+@MainActor
+final class MapDemo {
+    private(set) var current = MapScreenModel(city: .chicago)
+    @ObservationIgnored private var visits: [MapCity.ID: MapScreenModel] = [:]
+
+    func choose(_ city: MapCity) {
+        guard city.id != current.city.id else { return }
+        let perspective = current.camera.perspective
+        current.finishAnimations()
+        visits[current.city.id] = current
+        let next = visits[city.id] ?? MapScreenModel(city: city)
+        next.camera.failure = nil
+        next.navigate(perspective, reducedMotion: true)
+        current = next
+    }
+}
+
 @Observable
 @MainActor
 final class MapScreenModel {
-    private static let initialChoices = Array(MapQuest.catalog.prefix(3))
-
-    let camera = MapCameraModel()
+    let city: MapCity
+    let camera: MapCameraModel
     private(set) var selected: MapQuest?
     var expanded = false
-    private(set) var choices = MapScreenModel.initialChoices
+    private(set) var choices: [MapQuest]
     private(set) var completed: [MapQuest] = []
-    private(set) var coverage = MapCoverage(path: MapAtlas.initialPath)
+    private(set) var coverage: MapCoverage
     private(set) var showingReward = false
     private(set) var pendingReveal: MapQuest?
     private(set) var coverageBeforeReveal: MapCoverage?
+
+    init(city: MapCity) {
+        self.city = city
+        camera = MapCameraModel(city: city)
+        choices = Array(city.quests.prefix(3))
+        coverage = MapCoverage(path: MapAtlas.initialPath, atlas: city.atlas)
+    }
 
     func select(_ quest: MapQuest?, reducedMotion: Bool) {
         guard pendingReveal == nil else { return }
@@ -23,9 +49,9 @@ final class MapScreenModel {
         showingReward = false
         selected = quest
         if let quest {
-            camera.frameQuest(quest.pocket.bounds.insetBy(dx: -90, dy: -110), animated: !reducedMotion)
+            camera.frameQuest(quest.pocket(in: city.atlas).bounds.insetBy(dx: -90, dy: -110), animated: !reducedMotion)
         } else {
-            camera.fly(to: MapPose(), animated: !reducedMotion)
+            camera.fly(to: city.nearbyPose, animated: !reducedMotion)
         }
     }
 
@@ -35,18 +61,18 @@ final class MapScreenModel {
         selected = nil
         showingReward = false
         switch perspective {
-        case .nearby: camera.fly(to: MapPose(), animated: !reducedMotion)
-        case .country: camera.fly(to: .country, animated: !reducedMotion)
-        case .globe: camera.fly(to: .globe, animated: !reducedMotion)
+        case .nearby: camera.fly(to: city.nearbyPose, animated: !reducedMotion)
+        case .country: camera.fly(to: city.countryPose, animated: !reducedMotion)
+        case .globe: camera.fly(to: city.globePose, animated: !reducedMotion)
         }
     }
 
     func complete(_ quest: MapQuest) {
         guard selected == quest, let slot = choices.firstIndex(of: quest) else { return }
 
-        let next = Self.initialChoices.count + completed.count
-        if next < MapQuest.catalog.count {
-            choices[slot] = MapQuest.catalog[next]
+        let next = choices.count + completed.count
+        if next < city.quests.count {
+            choices[slot] = city.quests[next]
         } else {
             choices.remove(at: slot)
         }
@@ -62,9 +88,9 @@ final class MapScreenModel {
     func reveal(_ quest: MapQuest, animated: Bool) {
         guard pendingReveal == quest else { return }
         pendingReveal = nil
-        let pocket = quest.pocket.path
+        let pocket = quest.pocket(in: city.atlas).path
         coverageBeforeReveal = animated ? coverage : nil
-        coverage = MapCoverage(path: coverage.path.union(pocket))
+        coverage = MapCoverage(path: coverage.path.union(pocket), atlas: city.atlas)
         UINotificationFeedbackGenerator().notificationOccurred(.success)
         UIAccessibility.post(notification: .announcement, argument: "\(quest.place) discovered")
     }
@@ -77,8 +103,8 @@ final class MapScreenModel {
 
     func reset(reducedMotion: Bool) {
         navigate(.nearby, reducedMotion: reducedMotion)
-        choices = Self.initialChoices
+        choices = Array(city.quests.prefix(3))
         completed = []
-        coverage = MapCoverage(path: MapAtlas.initialPath)
+        coverage = MapCoverage(path: MapAtlas.initialPath, atlas: city.atlas)
     }
 }

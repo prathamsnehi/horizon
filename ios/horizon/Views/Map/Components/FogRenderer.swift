@@ -13,13 +13,13 @@ struct GroundProjection {
 
     // Project known ground coordinates forward. The inverse screen hit test can
     // land on a roof instead of the ground and change scale during a flat pan.
-    init?(map: MKMapView) {
+    init?(map: MKMapView, atlas: MapAtlas) {
         let camera = map.camera
-        let origin = MapAtlas.local(camera.centerCoordinate)
+        let origin = atlas.local(camera.centerCoordinate)
         let d = camera.centerCoordinateDistance * 0.06
         guard d > 0, d.isFinite else { return nil }
         func project(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
-            let coordinate = MapAtlas.coordinate(CGPoint(x: origin.x + x, y: origin.y + y))
+            let coordinate = atlas.coordinate(CGPoint(x: origin.x + x, y: origin.y + y))
             return map.convert(coordinate, toPointTo: map)
         }
         let center = project(0, 0)

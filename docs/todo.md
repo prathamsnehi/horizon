@@ -4,7 +4,8 @@ Stage **1. Map look** in the [roadmap](roadmap.md).
 
 ## Home map review
 
-- [x] Integrate the [Chicago demo](design.md#chicago-demo) as the default tab.
+- [x] Integrate the [map demo](design.md#map-demo) as the default tab.
+- [x] Compare five additional cities at Nearby and Country scales and keep demo progress separate.
 - [x] Use MapKit satellite imagery and check the full globe, rotation and return to Chicago in Simulator.
 - [x] Check three rotating offers and destination unlocks through all 24 quests.
 - [x] Check the unlock wave after the sheet collapses in Simulator.
@@ -15,6 +16,9 @@ Stage **1. Map look** in the [roadmap](roadmap.md).
 - [x] Check translucent cloud edges during drags and settling in light and dark mode.
 - [x] Review the fade to Country and Globe and Reduce Motion in both appearances.
 - [x] Check all six flight directions, repeated spins at intermediate zoom and fog stability over buildings.
+- [x] Check the horizon and coastline at the end of Nearby → Country and the start of Country → Globe in Simulator.
+- [x] Track Earth's edge through both overview zooms and the Nearby → Globe landing. Check globe drags above and below Earth.
+- [ ] Check flight frame pacing on a ProMotion iPhone.
 - [ ] Review globe framing and imagery loading on an iPhone running iOS 18.6.
 - [ ] Decide how the live map should handle location permission and unavailable locations.
 

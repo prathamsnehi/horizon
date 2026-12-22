@@ -6,6 +6,8 @@ struct MapScreen: View {
     let openQuest: () -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reducedMotion
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var visible = false
     @State private var headingHeight: CGFloat = 46
     @State private var mapRevision = 0
     private let token = Bundle.main.object(forInfoDictionaryKey: "HorizonMapboxPublicToken") as? String ?? ""
@@ -20,9 +22,6 @@ struct MapScreen: View {
                                topInset: proxy.safeAreaInsets.top + headingHeight + 12)
                         .id(mapRevision)
                         .ignoresSafeArea()
-                    DiscoveryLayer(model: model)
-                        .ignoresSafeArea()
-                        .clipped()
                 } else {
                     unavailable
                 }
@@ -54,7 +53,16 @@ struct MapScreen: View {
         }
         .background { AmbientBackground() }
         .foregroundStyle(Color("AppPrimaryText"))
-        .onDisappear { model.finishAnimations() }
+        .onAppear { visible = true }
+        .onChange(of: visible && selectedTab == .map && scenePhase == .active && !reducedMotion) { _, active in
+            model.camera.animateFog = active
+            if !active { model.finishAnimations() }
+        }
+        .onDisappear {
+            visible = false
+            model.camera.animateFog = false
+            model.finishAnimations()
+        }
     }
 
     private var motion: Animation? { reducedMotion ? nil : .snappy(duration: 0.34) }

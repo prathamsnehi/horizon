@@ -4,7 +4,7 @@ import UIKit
 
 final class MapboxSurface: UIView {
     private let model: MapScreenModel
-    private let shield = FogGuard()
+    private let shield: FogGuard
     private var camera: MapCameraModel { model.camera }
     private var installed: MapCoverage?
     private var ready = false
@@ -15,17 +15,15 @@ final class MapboxSurface: UIView {
     private var guardAnchor: ViewAnnotation?
     private var zoomOffset = 0.0
     private var laidOut = false
-    private let veil = "horizon-fog"
     private let area = "horizon-explored"
 
     private var dark: Bool
-    private var fogColor: UIColor {
-        UIColor.appBackground.resolvedColor(with: UITraitCollection(userInterfaceStyle: dark ? .dark : .light))
-    }
+    private var appearance: UITraitCollection { UITraitCollection(userInterfaceStyle: dark ? .dark : .light) }
 
     init(model: MapScreenModel, token: String, dark: Bool) {
         self.dark = dark
         self.model = model
+        shield = FogGuard(model: model)
         MapboxOptions.accessToken = token
         let pose = model.camera.pose
         let style = MapboxMaps.MapStyle.standard(
@@ -39,7 +37,6 @@ final class MapboxSurface: UIView {
         super.init(frame: .zero)
         clipsToBounds = true
         backgroundColor = .appBackground
-        shield.setFogColor(fogColor)
         addSubview(map)
         map.alpha = 0
         map.presentationTransactionMode = .sync
@@ -50,7 +47,6 @@ final class MapboxSurface: UIView {
         observers = [
             map.mapboxMap.onStyleLoaded.observe { [weak self] _ in self?.installStyle() },
             map.mapboxMap.onCameraChanged.observe { [weak self] _ in self?.sync() },
-            map.mapboxMap.onMapIdle.observe { [weak self] _ in self?.refreshFootprint() },
             map.mapboxMap.onMapLoadingError.observe { [weak self] error in
                 if error.type == .style { self?.unavailable() }
             }
@@ -62,9 +58,7 @@ final class MapboxSurface: UIView {
     func updateAppearance(dark: Bool) {
         guard self.dark != dark else { return }
         self.dark = dark
-        shield.setFogColor(fogColor)
         guard ready else { return }
-        try? map.mapboxMap.setLayerProperty(for: veil, property: "fill-color", value: StyleColor(fogColor).rawValue)
         updateLighting()
     }
 
@@ -74,7 +68,7 @@ final class MapboxSurface: UIView {
                                                        value: dark ? "dusk" : "day")
         try? map.mapboxMap.setAtmosphere(properties: [
             "color": "#99c7f5", "high-color": dark ? "#254e8b" : "#aac5df",
-            "space-color": StyleColor(fogColor).rawValue,
+            "space-color": StyleColor(UIColor.appBackground.resolvedColor(with: appearance)).rawValue,
             "star-intensity": dark ? 0.22 : 0, "horizon-blend": 0.05
         ])
     }
@@ -124,12 +118,10 @@ final class MapboxSurface: UIView {
             try style.addSource(satellite)
 
             let coverage = model.coverage
-            for id in [veil, area] {
-                var source = GeoJSONSource(id: id)
-                source.tolerance = 0
-                source.data = geometry(coverage, inverse: id == veil)
-                try style.addSource(source)
-            }
+            var source = GeoJSONSource(id: area)
+            source.tolerance = 0
+            source.data = geometry(coverage)
+            try style.addSource(source)
             func ramp(_ start: Double, _ end: Double) -> [Any] {
                 ["interpolate", ["linear"], ["zoom"], 10.3 + zoomOffset, start, 12.3 + zoomOffset, end]
             }
@@ -141,14 +133,13 @@ final class MapboxSurface: UIView {
                 "id": area, "type": "fill", "source": area,
                 "paint": ["fill-color": StyleColor(UIColor.appPrimary).rawValue, "fill-opacity": ramp(0.6, 0)] as [String: Any]
             ], layerPosition: nil)
-            try style.addLayer(with: [
-                "id": veil, "type": "fill", "source": veil,
-                "paint": ["fill-color": StyleColor(fogColor).rawValue, "fill-opacity": ramp(0, 1)] as [String: Any]
-            ], layerPosition: nil)
-
             let anchor = ViewAnnotation(coordinate: camera.pose.center, view: shield)
             anchor.priority = 0
             anchor.allowOverlap = true
+            anchor.onFrameChanged = { [weak self] frame in
+                guard let self else { return }
+                self.shield.align(frame: frame, size: self.bounds.size)
+            }
             map.viewAnnotations.add(anchor)
             guardAnchor = anchor
             installed = coverage
@@ -160,31 +151,12 @@ final class MapboxSurface: UIView {
         }
     }
 
-    private func geometry(_ coverage: MapCoverage, inverse: Bool) -> GeoJSONSourceData {
-        guard inverse else {
-            return .geometry(.multiPolygon(MultiPolygon(coverage.polygons.map { Polygon($0) })))
-        }
-
-        let edge = 85.05112878
-        let outer = [(-edge, -180.0), (-edge, 180.0), (edge, 180.0), (edge, -180.0), (-edge, -180.0)]
-        let world = outer.map { CLLocationCoordinate2D(latitude: $0.0, longitude: $0.1) }
-        // Cut every exterior out of the world and fill any enclosed gaps back in.
-        var mask = [world]
-        var fog: [Polygon] = []
-        for rings in coverage.polygons {
-            guard let exterior = rings.first else { continue }
-            mask.append(Array(exterior.reversed()))
-            for hole in rings.dropFirst() {
-                fog.append(Polygon([Array(hole.reversed())]))
-            }
-        }
-        fog.append(Polygon(mask))
-        return .geometry(.multiPolygon(MultiPolygon(fog)))
+    private func geometry(_ coverage: MapCoverage) -> GeoJSONSourceData {
+        .geometry(.multiPolygon(MultiPolygon(coverage.polygons.map { Polygon($0) })))
     }
 
     private func setCoverage(_ coverage: MapCoverage) {
-        map.mapboxMap.updateGeoJSONSource(withId: veil, data: geometry(coverage, inverse: true))
-        map.mapboxMap.updateGeoJSONSource(withId: area, data: geometry(coverage, inverse: false))
+        map.mapboxMap.updateGeoJSONSource(withId: area, data: geometry(coverage))
         refreshFootprint()
     }
 
@@ -245,55 +217,19 @@ final class MapboxSurface: UIView {
 
     private func syncGuard() {
         guard ready, laidOut, camera.surface === self else { return }
-        guardAnchor?.visible = camera.pose.fog == 1
+        guardAnchor?.visible = camera.pose.fog > 0
         guard camera.pose.fog > 0 else { return }
         guardAnchor?.annotatedFeature = .geometry(Point(camera.pose.center))
         refreshFootprint()
     }
 
-    // Elevation tiles can arrive without a camera change. Avoid moving the
-    // annotation again on idle, which would schedule another map frame.
     private func refreshFootprint() {
         guard ready, laidOut, camera.surface === self, camera.pose.fog > 0 else { return }
-        let style = map.mapboxMap!
-        let center = style.point(for: camera.pose.center)
-        let anchor = bounds.contains(center) ? center : CGPoint(x: bounds.midX, y: bounds.midY)
-        let ground = GroundProjection(bounds: bounds, coordinate: style.coordinate(for:))
-        // North stays up. Keep points behind the camera below the viewport.
-        let bottom = style.coordinate(for: CGPoint(x: bounds.midX, y: bounds.maxY - 1)).latitude
-        let limit = bottom - abs(camera.pose.center.latitude - bottom) * 0.2
-
-        func projected(_ coverage: MapCoverage) -> CGPath {
-            let path = CGMutablePath()
-            guard max(abs(ground.meters.x), abs(ground.meters.y)) < 20_000 else { return path }
-            for ring in coverage.polygons.joined() {
-                var locations = ring
-                if camera.pose.pitch > 0 {
-                    for i in locations.indices where locations[i].latitude < limit {
-                        locations[i].latitude = limit
-                    }
-                }
-                var outline = style.points(for: locations)
-                guard outline.count == locations.count else { return CGMutablePath() }
-                // Mapbox reports every offscreen vertex as (-1, -1). Keep
-                // each on its own side of the viewport so the ring stays closed.
-                for i in outline.indices {
-                    if outline[i] == CGPoint(x: -1, y: -1) {
-                        guard let point = ground.offscreenPoint(for: locations[i]) else { return CGMutablePath() }
-                        outline[i] = point
-                    }
-                    guard outline[i].x.isFinite, outline[i].y.isFinite else { return CGMutablePath() }
-                }
-                path.addLines(between: outline)
-                path.closeSubpath()
-            }
-            return path
-        }
-        let footprint = projected(model.coverage)
+        let ground = GroundProjection(bounds: bounds, pose: camera.pose, zoom: camera.pose.zoom + zoomOffset)
         camera.projection = ground
-        camera.footprint = footprint
-        camera.revealFootprint = model.revealArea.map(projected)
-        shield.sync(footprint, anchor: anchor, bounds: bounds)
+        camera.footprint = ground.project(model.coverage.path)
+        camera.previousFootprint = model.coverageBeforeReveal.map { ground.project($0.path) }
+        shield.align(frame: shield.frame, size: bounds.size)
     }
 
     private func sync() {
@@ -331,19 +267,4 @@ final class MapboxSurface: UIView {
     }
 
     func stop() { map.camera.cancelAnimations() }
-}
-
-private extension GroundProjection {
-    // With north up, perspective scales both axes by the same factor.
-    // Keep the projected direction and intersect a rectangle just outside
-    // the viewport so the cutout doesn't point inward.
-    func offscreenPoint(for coordinate: CLLocationCoordinate2D) -> CGPoint? {
-        guard screen.x > 0, screen.y > 0 else { return nil }
-        let point = MapAtlas.local(coordinate)
-        let dx = (point.x - meters.x) / step.x
-        let dy = (point.y - meters.y) / step.y
-        let extent = max(abs(dx) / (screen.x + 12), abs(dy) / (screen.y + 12))
-        guard extent.isFinite, extent > 0 else { return nil }
-        return CGPoint(x: screen.x + dx / extent, y: screen.y + dy / extent)
-    }
 }

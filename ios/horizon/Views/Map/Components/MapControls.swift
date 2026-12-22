@@ -14,6 +14,7 @@ struct MapControls: View {
                 .contentTransition(.opacity)
                 .lineLimit(1)
                 .minimumScaleFactor(0.65)
+                .shadow(color: Color("AppBackground").opacity(0.55), radius: 3)
             Spacer(minLength: 4)
             Button(action: openQuest) {
                 Image(systemName: "bookmark.fill")
@@ -37,18 +38,5 @@ struct MapControls: View {
         .buttonStyle(PressableButtonStyle())
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         .foregroundStyle(Color("AppPrimaryText"))
-        .background {
-            LinearGradient(stops: [
-                .init(color: Color("AppBackground"), location: 0),
-                .init(color: Color("AppBackground").opacity(0.9), location: 0.78),
-                .init(color: .clear, location: 1)
-            ], startPoint: .top, endPoint: .bottom)
-                .padding(.horizontal, -20)
-                .padding(.bottom, -12)
-                .padding(.top, -8)
-                .ignoresSafeArea(edges: .top)
-                .opacity(mapAvailable ? 0.95 : 0)
-                .allowsHitTesting(false)
-        }
     }
 }

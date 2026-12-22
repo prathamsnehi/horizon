@@ -13,7 +13,7 @@ final class MapScreenModel {
     private(set) var coverage = MapCoverage(path: MapAtlas.initialPath)
     private(set) var showingReward = false
     private(set) var pendingReveal: MapQuest?
-    private(set) var revealArea: MapCoverage?
+    private(set) var coverageBeforeReveal: MapCoverage?
 
     func select(_ quest: MapQuest?, reducedMotion: Bool) {
         guard pendingReveal == nil else { return }
@@ -63,7 +63,7 @@ final class MapScreenModel {
         guard pendingReveal == quest else { return }
         pendingReveal = nil
         let pocket = quest.pocket.path
-        revealArea = animated ? MapCoverage(path: pocket.subtracting(coverage.path)) : nil
+        coverageBeforeReveal = animated ? coverage : nil
         coverage = MapCoverage(path: coverage.path.union(pocket))
         UINotificationFeedbackGenerator().notificationOccurred(.success)
         UIAccessibility.post(notification: .announcement, argument: "\(quest.place) discovered")
@@ -71,8 +71,8 @@ final class MapScreenModel {
 
     func finishAnimations() {
         if let pendingReveal { reveal(pendingReveal, animated: false) }
-        revealArea = nil
-        camera.revealFootprint = nil
+        coverageBeforeReveal = nil
+        camera.previousFootprint = nil
     }
 
     func reset(reducedMotion: Bool) {

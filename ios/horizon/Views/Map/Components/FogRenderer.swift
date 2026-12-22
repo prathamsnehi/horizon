@@ -1,8 +1,8 @@
+import SwiftUI
 import UIKit
-import CoreLocation
 
-// Inverse perspective for the north-up Metal effects. Sample Mapbox’s
-// ground plane so the shaders don't need to assume a particular field of view.
+// The map stays north-up. Use one ground plane for both the paths and
+// Metal's inverse projection, independent of terrain tiles and building heights.
 struct GroundProjection {
     var screen = CGPoint.zero
     var meters = CGPoint.zero
@@ -11,53 +11,69 @@ struct GroundProjection {
 
     init() {}
 
-    init(bounds: CGRect, coordinate: (CGPoint) -> CLLocationCoordinate2D) {
-        let center = CGPoint(x: bounds.midX, y: bounds.midY)
-        let d = min(bounds.width, bounds.height) * 0.3
-        let origin = MapAtlas.local(coordinate(center))
-        let east = MapAtlas.local(coordinate(CGPoint(x: center.x + d, y: center.y))).x - origin.x
-        let north = origin.y - MapAtlas.local(coordinate(CGPoint(x: center.x, y: center.y - d))).y
-        let south = MapAtlas.local(coordinate(CGPoint(x: center.x, y: center.y + d))).y - origin.y
-        guard d > 0, east > 0, north > 0, south > 0, (east + north + south).isFinite else { return }
-        screen = center
-        meters = origin
-        step = CGPoint(x: east / d, y: 2 * north * south / ((north + south) * d))
-        perspective = (north - south) / ((north + south) * d)
+    init(bounds: CGRect, pose: MapPose, zoom: Double) {
+        let pitch = pose.pitch * .pi / 180
+        let scale = MapAtlas.metersPerPoint / exp2(zoom)
+        screen = CGPoint(x: bounds.midX, y: bounds.midY)
+        meters = MapAtlas.local(pose.center)
+        step = CGPoint(x: scale, y: scale / cos(pitch))
+        // Mapbox's default vertical field of view is 2 * atan(1/3).
+        perspective = tan(pitch) / (1.5 * bounds.height)
+    }
+
+    func project(_ path: CGPath) -> CGPath {
+        let result = CGMutablePath()
+        guard abs(meters.x) < 20_000, abs(meters.y) < 20_000 else { return result }
+        // Discovery paths contain only straight segments. Keep the full ring
+        // outside the viewport, including vertices behind the camera.
+        path.applyWithBlock { element in
+            let item = element.pointee
+            if item.type == .closeSubpath {
+                result.closeSubpath()
+                return
+            }
+            let point = item.points[0]
+            let dy = (point.y - meters.y) / step.y
+            let depth = max(0.1, 1 - dy * perspective)
+            let p = CGPoint(x: screen.x + (point.x - meters.x) / step.x / depth,
+                            y: screen.y + dy / depth)
+            if item.type == .moveToPoint {
+                result.move(to: p)
+            } else {
+                result.addLine(to: p)
+            }
+        }
+        return result
     }
 }
 
-// A non-tiled, overscanned backstop aligned to a native map annotation.
-// The vector polygon remains in place behind it when a view is recycled.
+// The annotation supplies the stacking order beneath the pins. Cancel its
+// actual screen offset so Mapbox cannot translate the projected mask twice.
 final class FogGuard: UIView {
-    private let curtain = CAShapeLayer()
+    private let clouds: UIView
 
-    init() {
+    init(model: MapScreenModel) {
+        clouds = UIHostingConfiguration {
+            DiscoveryLayer(model: model).ignoresSafeArea()
+        }
+        .margins(.all, 0)
+        .makeContentView()
         super.init(frame: CGRect(x: 0, y: 0, width: 2, height: 2))
         isUserInteractionEnabled = false
-        curtain.fillRule = .evenOdd
-        layer.addSublayer(curtain)
+        accessibilityElementsHidden = true
+        clouds.traitOverrides.displayScale = 1
+        clouds.contentScaleFactor = 1
+        clouds.backgroundColor = .clear
+        addSubview(clouds)
     }
 
     required init?(coder: NSCoder) { fatalError() }
 
     override var intrinsicContentSize: CGSize { CGSize(width: 2, height: 2) }
 
-    func setFogColor(_ color: UIColor) {
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        curtain.fillColor = color.cgColor
-        CATransaction.commit()
-    }
-
-    func sync(_ footprint: CGPath, anchor: CGPoint, bounds: CGRect) {
-        let path = CGMutablePath()
-        path.addRect(bounds.insetBy(dx: -4096, dy: -4096))
-        path.addPath(footprint)
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        let offset = CGPoint(x: 1 - anchor.x, y: 1 - anchor.y)
-        curtain.position = offset
-        curtain.path = path
-        CATransaction.commit()
+    func align(frame: CGRect, size: CGSize) {
+        let rect = CGRect(x: -frame.minX, y: -frame.minY, width: size.width, height: size.height)
+        guard clouds.frame != rect else { return }
+        UIView.performWithoutAnimation { clouds.frame = rect }
     }
 }

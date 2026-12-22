@@ -50,9 +50,10 @@ struct MapPose {
 
 @Observable final class MapCameraModel {
     var pose = MapPose()
+    var animateFog = false
     var projection = GroundProjection()
     var footprint = CGPath(rect: .zero, transform: nil)
-    var revealFootprint: CGPath?
+    var previousFootprint: CGPath?
     private var preferredPitch = MapPose.defaultPitch
     var is3D: Bool { preferredPitch > 0 }
     var failure: String?

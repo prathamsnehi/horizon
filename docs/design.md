@@ -14,8 +14,19 @@ Reduce Motion skips the wave. Previously explored ground stays visible.
 Only that pin is replaced, in catalog order, until no more quests remain.
 The sheet lists completed places newest first. Reset there or relaunch to start over.
 
-Map follows the system appearance, including the terrain lines, pins,
-and basemap lighting. Unexplored areas have contours without a border.
+In the quest-map variant, the street grid and buildings are faintly visible
+through pale or blue-gray fog. Unlocked blocks are fully clear. The soft
+transition lies outside the unlocked area, and the reveal wave moves it
+outward without covering streets that were already clear. Pins and the
+location dot stay above the fog. The mask and Metal texture share one
+ground projection so they stay aligned when panning, zooming and tilting.
+Wind moves the clouds slowly even while the map is still.
+Reduce Motion and serious thermal pressure pause the wind. Country and
+Globe fade out the fog and highlight explored areas.
+
+The title sits directly on the map, with glass backgrounds confined to
+the circular bookmark and 2D/3D controls.
+
 One bottom sheet holds the quest count, Nearby, Country and Globe shortcuts,
 and the three app tabs. Tap the quest heading or drag up to reveal the
 labeled views and quest list. Tap Nearby or the Map tab to recenter on the dot.

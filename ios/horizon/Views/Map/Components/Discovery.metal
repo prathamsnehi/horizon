@@ -1,31 +1,9 @@
 #include <metal_stdlib>
 using namespace metal;
 
-// The original atlas contours, evaluated in local map meters.
-static float terrainHeight(float2 meters) {
-    float u = meters.x / 82.0;
-    float v = meters.y / 82.0;
-    float hills = sin(u + 0.5*cos(1.2*v)) + cos(v - 0.4*sin(u));
-    float ridges = 0.32*sin(2.1*u - v) + 0.19*cos(2.5*v + u);
-    return 5.0 * (hills + ridges + 0.04*sin(4.0*u + 4.0*v));
-}
-
 static float2 groundMeters(float2 position, float2 screen, float2 meters, float2 stepSize, float perspective) {
     float2 delta = position - screen;
     return meters + delta * stepSize / max(0.1, 1.0 + delta.y * perspective);
-}
-
-[[ stitchable ]] half4 contours(float2 position, float2 screen, float2 meters, float2 stepSize, float perspective, half4 ink) {
-    float2 p = groundMeters(position, screen, meters, stepSize, perspective);
-    float height = terrainHeight(p);
-    // Convert distance to the nearest level into points for a fine, even stroke.
-    float2 east = groundMeters(position + float2(1, 0), screen, meters, stepSize, perspective);
-    float2 south = groundMeters(position + float2(0, 1), screen, meters, stepSize, perspective);
-    float2 slope = float2(terrainHeight(east), terrainHeight(south)) - height;
-    float spacing = 1.0 / max(length(slope), 0.0001);
-    float distance = abs(height - round(height)) * spacing;
-    float contour = (1.0 - smoothstep(0.08, 0.65, distance)) * smoothstep(2.0, 5.0, spacing);
-    return ink * half(0.19 * contour);
 }
 
 static float hash21(float2 p) {
@@ -34,12 +12,49 @@ static float hash21(float2 p) {
     return fract((q.x + q.y) * q.z);
 }
 
-// Coordinates are local to the reward, with no sampling of the underlying map.
-[[ stitchable ]] half4 discovery(float2 position, float2 screen, float2 meters, float2 stepSize,
-                                float perspective, float2 center, float radius, float seed,
-                                float progress, half4 accent, half4 background, half4 ink) {
+// The tile stores seamless fractal density in alpha. Sample in ground meters
+// so motion of the camera never becomes motion of the weather.
+static float2 weather(texture2d<half> tile, float2 ground, float time, float resolution) {
+    constexpr sampler linearRepeat(coord::normalized, address::repeat, filter::linear);
+    float2 wind = float2(3.4, 1.2) * time;
+    float2 p = ground - wind;
+    float bank = tile.sample(linearRepeat, p / 1950.0).a;
+    float2 drift = float2x2(0.8, 0.6, -0.6, 0.8) * (ground - float2(6.8, -1.3) * time);
+    float billow = tile.sample(linearRepeat, (drift + 58.0 * bank) / 816.0 + 0.37).a;
+    float wisp = tile.sample(linearRepeat, (p.yx - wind + 31.0 * billow) / 327.0).a;
+    float fine = tile.sample(linearRepeat, (ground - float2(5.5, 0.6) * time) / 126.0 + 0.19).a;
+    float detail = (wisp - 0.5) * (1.0 - smoothstep(3.0, 15.0, resolution));
+    detail += 0.36 * (fine - 0.5) * (1.0 - smoothstep(1.0, 5.0, resolution));
+    float density = 0.52 * bank + 0.48 * billow + 0.24 * detail;
+    float tone = smoothstep(0.045, 0.86, density);
+    return float2(tone, saturate(density + 0.52 * detail));
+}
+
+static half coverageAt(float fringe, float shift) {
+    return half(smoothstep(0.04, 0.98, fringe + shift * 4.0 * fringe * (1.0 - fringe)));
+}
+
+[[ stitchable ]] half4 cloudCover(float2 position, half4 mask, texture2d<half> tile,
+                                 float2 screen, float2 meters, float2 stepSize, float perspective,
+                                 float time, half4 shade, half4 highlight, float2 center,
+                                 float radius, float seed, float progress, half4 accent) {
+    if (mask.a < 0.001h) return half4(0);
+    float2 ground = groundMeters(position, screen, meters, stepSize, perspective);
+    float2 field = weather(tile, ground, time, stepSize.x);
+    half opacityOfFog = mix(0.70h, 0.87h, half(field.x));
+    half4 fog = mix(shade, highlight, half(field.x)) * opacityOfFog;
+    float fringe = float(mask.a - mask.r);
+    float shift = (field.y - 0.5) * 0.55;
+    half coverage = coverageAt(fringe, shift);
+    if (mask.r < 0.001h) return fog * coverage;
+
+    // In premultiplied alpha, white contributes old * (1 - new).
+    float previous = saturate(float(mask.r) / max(0.001, 1.0 - fringe));
+    half delta = coverageAt(previous, shift) - coverage;
+    if (delta < 0.005h) return fog * coverage;
+
     float expansion = smoothstep(0.25, 0.79, progress);
-    float2 p = (groundMeters(position, screen, meters, stepSize, perspective) - center) / radius;
+    float2 p = (ground - center) / radius;
     float r = length(p);
     float a = atan2(p.y, p.x) + seed;
     float edge = 1.0 + 0.11*sin(3*a+0.6) + 0.08*cos(5*a) + 0.045*sin(9*a)
@@ -59,9 +74,7 @@ static float hash21(float2 p) {
     half3 light = mix(accent.rgb, half3(1), half(saturate(rim + flecks)));
 
     // Cover only the newly discovered ground until the moving front reaches it.
-    half4 lines = contours(position, screen, meters, stepSize, perspective, ink);
-    half4 fog = lines + background * (1 - lines.a);
-    half hidden = half(smoothstep(-0.03, 0.03, r - edge * expansion)
+    half hidden = half(smoothstep(-0.06, 0.06, r - mix(-0.06, edge, expansion))
                        * (1 - smoothstep(0.72, 0.86, progress)));
-    return mix(fog * hidden, half4(light, 1), half(opacity));
+    return mix(fog * (coverage + delta * hidden), half4(light, 1), half(opacity) * delta);
 }

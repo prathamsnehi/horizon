@@ -4,7 +4,7 @@ import SwiftUI
 final class MapSurface: UIView, MKMapViewDelegate {
     private let model: MapScreenModel
     private var camera: MapCameraModel { model.camera }
-    private let map = EarthMapView()
+    private let map = MKMapView()
     private let fog: UIView
     private let imagery: FlightImagery
     private let cityMarker = MKPointAnnotation()
@@ -14,7 +14,6 @@ final class MapSurface: UIView, MKMapViewDelegate {
     private var sheetInset: CGFloat = 0
     private var reducedMotion = false
     private var applyingCamera = false
-    private var viewportDistance = 0.0
     private var flight: (from: MapPose, to: MapPose, start: CFTimeInterval?, duration: Double)?
     private var displayLink: CADisplayLink?
 
@@ -25,9 +24,9 @@ final class MapSurface: UIView, MKMapViewDelegate {
             DiscoveryLayer(model: model)
                 .overlay(alignment: .bottom) {
                     // Give the native white attribution contrast over pale clouds.
-                    LinearGradient(colors: [.clear, .black.opacity(0.48)],
+                    LinearGradient(colors: [.clear, .black.opacity(0.48), .black.opacity(0.48)],
                                    startPoint: .top, endPoint: .bottom)
-                        .frame(height: 64)
+                        .frame(height: 96)
                 }
                 .ignoresSafeArea()
         }
@@ -35,12 +34,10 @@ final class MapSurface: UIView, MKMapViewDelegate {
         .makeContentView()
         super.init(frame: .zero)
         clipsToBounds = true
-        contentMode = .redraw
         backgroundColor = .black
         map.preferredConfiguration = MKImageryMapConfiguration(elevationStyle: .realistic)
         map.backgroundColor = .black
-        // Let flight imagery extend into the sky until the curved horizon clears it.
-        map.clipsToBounds = false
+        map.insetsLayoutMarginsFromSafeArea = false
         map.showsCompass = false
         map.showsScale = false
         map.isRotateEnabled = false
@@ -60,24 +57,6 @@ final class MapSurface: UIView, MKMapViewDelegate {
     }
 
     required init?(coder: NSCoder) { fatalError() }
-
-    // Continue MapKit's sky under the header without enlarging the planet.
-    // The backing is static and only drawn when the surface needs display.
-    override func draw(_ rect: CGRect) {
-        UIColor.black.setFill()
-        UIRectFill(rect)
-        var seed: UInt32 = 90210
-        func unit() -> CGFloat {
-            seed = seed &* 1664525 &+ 1013904223
-            return CGFloat(seed) / CGFloat(UInt32.max)
-        }
-        for _ in 0..<84 {
-            let x = unit() * bounds.width, y = unit() * bounds.height * 0.35
-            let radius = 0.2 + unit() * 0.4
-            UIColor.white.withAlphaComponent(0.15 + unit() * 0.5).setFill()
-            UIBezierPath(ovalIn: CGRect(x: x, y: y, width: radius * 2, height: radius * 2)).fill()
-        }
-    }
 
     func update(bottomInset: CGFloat, reducedMotion: Bool) {
         if self.reducedMotion != reducedMotion {
@@ -100,34 +79,25 @@ final class MapSurface: UIView, MKMapViewDelegate {
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        guard !bounds.isEmpty else { return }
-        if !applyingCamera, map.frame != viewport(for: viewportDistance) {
-            apply(camera.pose)
-        }
-    }
-
-    // Give both overview cameras the same drawing surface. Resizing the
-    // native renderer on each zoom step makes MapKit skip or repeat frames.
-    private func viewport(for distance: Double) -> CGRect {
-        let height = max(1, bounds.height - sheetInset + 4)
-        let top = min(safeAreaInsets.top, height - 1)
-        let overviewHeight = min(height - top, bounds.width * 1.42)
-        // Leave the full map behind the title on closer country views.
-        let t = min(1, max(0, (distance - 17_000_000) / 8_250_000))
-        let progress = t * t * (3 - 2 * t)
-        let inset = ((height - overviewHeight) * progress).rounded()
-        return CGRect(x: 0, y: inset, width: bounds.width, height: height - inset)
+        guard !bounds.isEmpty, !applyingCamera else { return }
+        // MapKit owns every pixel, including the sky and the area underneath
+        // the sheet. Only the camera's focus and the Maps credit need insets.
+        let top = window?.safeAreaInsets.top ?? safeAreaInsets.top
+        let bottom = min(sheetInset, max(0, bounds.height - top - 1))
+        let margins = UIEdgeInsets(top: top, left: 0, bottom: bottom, right: 0)
+        guard map.frame != bounds || map.layoutMargins != margins else { return }
+        let pose = camera.pose
+        applyingCamera = true
+        map.frame = bounds
+        map.layoutMargins = margins
+        // Draw through the sheet's rounded corners, skipping the hidden pixels.
+        fog.frame = CGRect(x: 0, y: 0, width: bounds.width, height: bounds.height - max(0, bottom - 30))
+        apply(pose)
     }
 
     private func apply(_ pose: MapPose) {
         guard !bounds.isEmpty else { return }
         applyingCamera = true
-        viewportDistance = pose.scaleDistance
-        let frame = viewport(for: viewportDistance)
-        if map.frame != frame {
-            map.frame = frame
-            fog.frame = map.bounds
-        }
         map.setCamera(MKMapCamera(lookingAtCenter: pose.center, fromDistance: pose.distance,
                                   pitch: pose.pitch, heading: 0), animated: false)
         applyingCamera = false
@@ -202,14 +172,6 @@ final class MapSurface: UIView, MKMapViewDelegate {
         guard !applyingCamera, flight == nil else { return }
         sync()
         if camera.canTilt { camera.setManualPitch(camera.pose.pitch) }
-        // A pure spin can change camera distance by millions of meters. Leave
-        // MapKit in control unless the user has actually changed zoom levels.
-        let scale = camera.pose.scaleDistance
-        if abs(scale - viewportDistance) > 0.02 * viewportDistance,
-           abs(map.frame.height - viewport(for: scale).height) > 2 {
-            viewportDistance = scale
-            setNeedsLayout()
-        }
     }
 
     private func sync() {
@@ -315,16 +277,6 @@ final class MapSurface: UIView, MKMapViewDelegate {
     func mapViewDidFailLoadingMap(_ mapView: MKMapView, withError error: Error) {
         guard window != nil, (error as? URLError)?.code != .cancelled else { return }
         camera.failure = "Satellite imagery couldn’t load. Check your connection and try again."
-    }
-}
-
-// Keep drags and pinches above the globe on MapKit's gesture recognizers.
-private final class EarthMapView: MKMapView {
-    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
-        // Hit the map content at the top edge. UIKit still delivers gestures
-        // with their original coordinates and velocity.
-        let location = CGPoint(x: point.x, y: max(point.y, bounds.minY + 1))
-        return super.hitTest(location, with: event)
     }
 }
 

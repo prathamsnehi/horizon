@@ -20,7 +20,7 @@ extension MapCity {
     var countryPose: MapPose { MapPose(center: countryCenter, distance: countryDistance, pitch: 0) }
 
     // Keep the same axis through both overview levels. MapKit's distance
-    // for a full globe depends on the latitude facing the camera.
+    // at the widest zoom depends on the latitude facing the camera.
     var globePose: MapPose {
         let distance = 39_800_000 * cos(countryCenter.latitude * .pi / 180)
         return MapPose(center: countryCenter, distance: distance, pitch: 0)
@@ -129,7 +129,7 @@ struct MapPose {
         let meters = max(rect.width / 0.88, rect.height * size.width / availableHeight)
         let offset = -35 * meters / max(size.width, 1)
         let center = atlas.coordinate(CGPoint(x: rect.midX, y: rect.midY + offset))
-        let distance = meters * max(1.8, (size.height - 175) / size.width * 2.1)
+        let distance = meters * max(1.8, size.height / size.width * 2.1)
         fly(to: MapPose(center: center, distance: distance), animated: animated)
     }
 }
@@ -139,7 +139,7 @@ struct SatelliteMap: View, Animatable {
     let reducedMotion: Bool
     var bottomInset: CGFloat
 
-    // Keep the bottom of the live imagery against the moving edge of the sheet.
+    // Move the focus and Maps credit with the sheet without resizing the map.
     var animatableData: CGFloat {
         get { bottomInset }
         set { bottomInset = newValue }

@@ -18,6 +18,9 @@ Stage **1. Map look** in the [roadmap](roadmap.md).
 - [x] Check all six flight directions, repeated spins at intermediate zoom and fog stability over buildings.
 - [x] Check the horizon and coastline at the end of Nearby → Country and the start of Country → Globe in Simulator.
 - [x] Track Earth's edge through both overview zooms and the Nearby → Globe landing. Check globe drags above and below Earth.
+- [x] Check Sydney's Globe → Country landing and reverse flight against the Australian coastline in Simulator.
+- [x] Extend the native satellite view behind the header and sheet and remove the custom stars.
+- [ ] Verify the full-screen layout during spins and interrupted zooms, including the Maps credit with the sheet expanded.
 - [ ] Check flight frame pacing on a ProMotion iPhone.
 - [ ] Review globe framing and imagery loading on an iPhone running iOS 18.6.
 - [ ] Decide how the live map should handle location permission and unavailable locations.

@@ -27,21 +27,20 @@ Only that pin is replaced, in catalog order, until no more quests remain.
 The sheet lists completed places newest first. Reset clears only the
 selected city. Relaunching returns to Chicago and clears all demo progress.
 
-The Map tab uses one native MapKit satellite view at every scale. Nearby
-starts tilted, with a 2D/3D toggle at street level. Country frames the
-selected country. Globe fits the whole Earth above the sheet. Drag to spin it
-or tap the city marker to fly back. Globe framing uses zoom corrected
-for latitude so spinning Earth doesn't resize the map.
+The Map tab uses one full-screen MapKit satellite view at every scale.
+MapKit draws the ground and sky behind the header and under the sheet.
+The sheet moves the camera focus and Maps credit without resizing the map.
+Nearby starts tilted, with a 2D/3D toggle at street level. Country frames
+the selected country. Globe uses a wide zoom corrected for latitude.
+Earth can extend past the sides on tall screens. Drag to spin it or tap
+the city marker to fly back.
 
 Flights to or from a city take up to about 1.5 seconds. In-memory MapKit
 satellite snapshots of the selected city and its surroundings fill
 intermediate scales as tiles load. Country and Globe share a geographic
 center. Their zoom duration depends on the distance between the presets.
-At continental scales both use a fixed MapKit viewport anchored to the
-sheet. The sky continues behind the header so the whole globe fits without
-moving the Maps credit away from the sheet. Flights request the display's highest
-refresh rate. Touching the map interrupts a flight. Reduce Motion jumps
-directly to the destination.
+Flights request the display's highest refresh rate. Touching the map
+interrupts a flight. Reduce Motion jumps directly to the destination.
 
 Streets and buildings are faintly visible through pale or blue-gray fog.
 Unlocked blocks are fully clear. The soft transition lies outside the

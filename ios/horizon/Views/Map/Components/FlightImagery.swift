@@ -20,6 +20,8 @@ final class FlightImagery: UIView {
     private let east: CLLocationCoordinate2D
     private let marker = MapPin(.overview, selected: false)
     private var levels: [Level] = []
+    private var overviewOffset: CGFloat?
+    private var pendingLayout: Task<Void, Never>?
     private var loading: Task<Void, Never>?
 
     init(city: MapCity) {
@@ -34,7 +36,35 @@ final class FlightImagery: UIView {
 
     required init?(coder: NSCoder) { fatalError() }
 
-    func prepare() {
+    func prepare(on map: MKMapView) {
+        guard !map.bounds.isEmpty else { return }
+        let margins = map.layoutMargins
+        let height = map.bounds.height
+        let offset = (margins.bottom - margins.top) / (2 * height)
+        pendingLayout?.cancel()
+        if overviewOffset == nil || overviewOffset == offset {
+            load(offset: offset, height: height)
+        } else {
+            // Keep the cached landing through transient sheet positions.
+            pendingLayout = Task { [weak self] in
+                try? await Task.sleep(for: .milliseconds(100))
+                if !Task.isCancelled { self?.load(offset: offset, height: height) }
+            }
+        }
+    }
+
+    private func load(offset: CGFloat, height: CGFloat) {
+        if overviewOffset != offset {
+            loading?.cancel()
+            loading = nil
+            overviewOffset = offset
+            levels.removeAll { level in
+                guard level.perspective != nil else { return false }
+                level.image.removeFromSuperview()
+                return true
+            }
+        }
+
         let spans: [Double] = [2_300, 8_000, 32_000, 128_000, 512_000, 2_048_000, 7_000_000, 16_384_000]
         let frames = spans.map(Framing.region) + [.overview(city.countryPose), .overview(city.globePose)]
         guard loading == nil, levels.count < frames.count else { return }
@@ -49,9 +79,9 @@ final class FlightImagery: UIView {
                 case .overview(let pose):
                     perspective = pose.perspective
                     options.preferredConfiguration = MKImageryMapConfiguration(elevationStyle: .realistic)
-                    options.size = CGSize(width: 840, height: 720)
-                    options.camera = MKMapCamera(lookingAtCenter: pose.center, fromDistance: pose.distance,
-                                                 pitch: 0, heading: 0)
+                    // Match the live vertical resolution with room for lateral travel.
+                    options.size = CGSize(width: ceil(height * 0.75), height: height)
+                    options.camera = Self.overviewCamera(pose, offset: offset)
                 case .region(let span):
                     perspective = nil
                     options.preferredConfiguration = MKImageryMapConfiguration(elevationStyle: .flat)
@@ -75,7 +105,20 @@ final class FlightImagery: UIView {
         }
     }
 
+    // MapKit aims at the center of the inset map. Snapshotter aims at the
+    // image center. Match the ground under that pixel before rendering the
+    // curved horizon. Translating a centered image would move the whole Earth.
+    private static func overviewCamera(_ pose: MapPose, offset: CGFloat) -> MKMapCamera {
+        // At zero pitch MapKit's vertical field of view is about 30 degrees.
+        let height = 2 * pose.distance * tan(Double.pi / 12)
+        var center = MKMapPoint(pose.center)
+        center.y += offset * height / MKMetersPerMapPointAtLatitude(pose.center.latitude)
+        let distance = pose.scaleDistance * cos(center.coordinate.latitude * .pi / 180)
+        return MKMapCamera(lookingAtCenter: center.coordinate, fromDistance: distance, pitch: 0, heading: 0)
+    }
+
     func pause() {
+        pendingLayout?.cancel()
         loading?.cancel()
         loading = nil
     }
@@ -94,7 +137,8 @@ final class FlightImagery: UIView {
         isHidden = true
     }
 
-    func show(on map: MKMapView, distance: Double, from: MapPose, destination: MapPose, fraction: Double) {
+    func show(on map: MKMapView, annotation: MKPointAnnotation, distance: Double,
+              from: MapPose, destination: MapPose, fraction: Double) {
         // Descents can start over another continent. Keep the live globe
         // visible until the city is back in view.
         let ascending = destination.distance > from.distance
@@ -106,9 +150,18 @@ final class FlightImagery: UIView {
         frame = map.bounds
         let center = map.convert(city.atlas.origin, toPointTo: map)
         let density = (map.convert(east, toPointTo: map).x - center.x) / 1_000
-        guard density > 0, density.isFinite, bounds.contains(center) else { isHidden = true; return }
-        marker.center = center
+        guard density > 0, density.isFinite, center.x.isFinite, center.y.isFinite,
+              ascending || bounds.contains(center) else { isHidden = true; return }
         marker.isHidden = distance < 20_000
+        if !marker.isHidden {
+            // The native annotation follows the curved surface, while
+            // convert(_:toPointTo:) projects onto the flat map at this zoom.
+            if let pin = map.view(for: annotation) {
+                marker.center = pin.convert(CGPoint(x: pin.bounds.midX, y: pin.bounds.midY), to: self)
+            } else {
+                marker.center = center
+            }
+        }
         let height = max(2 * max(center.y, bounds.height - center.y),
                          2 * max(center.x, bounds.width - center.x) / 0.75)
         // A globe image scaled around the city cannot reproduce the horizon
@@ -129,11 +182,13 @@ final class FlightImagery: UIView {
             let offset = CGPoint(x: (view.bounds.midX - level.anchor.x) * scale,
                                  y: (view.bounds.midY - level.anchor.y) * scale)
             view.center = CGPoint(x: center.x + offset.x, y: center.y + offset.y)
-            // At the Globe preset a local meter scale underestimates the
-            // rendered limb by 4%. Match the disc about its center, keeping
-            // the marker on MapKit's own projection.
-            let imageScale = level.perspective == .globe ? scale * 1.04 : scale
-            view.transform = CGAffineTransform(scaleX: imageScale, y: imageScale)
+            view.transform = CGAffineTransform(scaleX: scale, y: scale)
+            // On the way out a coastal city can leave the screen for a few
+            // frames while its satellite image still covers the entire map.
+            if !bounds.contains(center), !view.frame.contains(bounds) {
+                view.isHidden = true
+                continue
+            }
             view.alpha = level.perspective == nil
                 ? max(0, min(1, (ratio - 1) * 2, (handoff - distance) / (handoff * 0.42)))
                 : 1

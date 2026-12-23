@@ -37,8 +37,11 @@ the city marker to fly back.
 
 Flights to or from a city take up to about 1.5 seconds. In-memory MapKit
 satellite snapshots of the selected city and its surroundings fill
-intermediate scales as tiles load. Country and Globe share a geographic
-center. Their zoom duration depends on the distance between the presets.
+intermediate scales as tiles load. For Country and Globe landings, each
+snapshot accounts for the space occupied by the sheet and status bar.
+The horizon, coastlines and city marker should stay in place as the
+snapshot fades. Country and Globe share a geographic center. Their zoom
+duration depends on the distance between the presets.
 Flights request the display's highest refresh rate. Touching the map
 interrupts a flight. Reduce Motion jumps directly to the destination.
 

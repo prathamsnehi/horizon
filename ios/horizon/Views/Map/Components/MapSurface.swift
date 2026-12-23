@@ -62,7 +62,7 @@ final class MapSurface: UIView, MKMapViewDelegate {
         if self.reducedMotion != reducedMotion {
             self.reducedMotion = reducedMotion
             if reducedMotion { imagery.pause() }
-            else if window != nil { imagery.prepare() }
+            else { prepareImagery() }
         }
         if reducedMotion, let flight { fly(to: flight.to, animated: false) }
         if sheetInset != bottomInset {
@@ -93,6 +93,12 @@ final class MapSurface: UIView, MKMapViewDelegate {
         // Draw through the sheet's rounded corners, skipping the hidden pixels.
         fog.frame = CGRect(x: 0, y: 0, width: bounds.width, height: bounds.height - max(0, bottom - 30))
         apply(pose)
+        prepareImagery()
+    }
+
+    private func prepareImagery() {
+        guard !reducedMotion, window != nil, !model.expanded, model.selected == nil else { return }
+        imagery.prepare(on: map)
     }
 
     private func apply(_ pose: MapPose) {
@@ -129,7 +135,8 @@ final class MapSurface: UIView, MKMapViewDelegate {
         let pose = fraction >= 1 ? flight.to : flight.from.interpolated(to: flight.to, fraction: fraction)
         apply(pose)
         if flight.from.isLongFlight(to: flight.to) {
-            imagery.show(on: map, distance: pose.distance, from: flight.from, destination: flight.to, fraction: fraction)
+            imagery.show(on: map, annotation: cityMarker, distance: pose.distance,
+                         from: flight.from, destination: flight.to, fraction: fraction)
         }
         if fraction >= 1 {
             stopFlight()
@@ -153,8 +160,8 @@ final class MapSurface: UIView, MKMapViewDelegate {
         if window == nil {
             cancelFlight()
             imagery.pause()
-        } else if !reducedMotion {
-            imagery.prepare()
+        } else {
+            prepareImagery()
         }
     }
 

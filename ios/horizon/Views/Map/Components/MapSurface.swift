@@ -44,7 +44,6 @@ final class MapSurface: UIView, MKMapViewDelegate, UIGestureRecognizerDelegate {
     private var bottomInset: CGFloat = 0
     private var reducedMotion = false
     private var applyingCamera = false
-    private var usingRealisticGlobe = false
     private var flight: MapFlight?
     private var displayLink: CADisplayLink?
 
@@ -59,10 +58,8 @@ final class MapSurface: UIView, MKMapViewDelegate, UIGestureRecognizerDelegate {
         clipsToBounds = true
         backgroundColor = .black
 
-        // Flat satellite imagery keeps every street, building, and coastline
-        // locked strictly to z = 0 (eliminating 3D skyscraper/terrain parallax
-        // drift against the GPU fog) while preserving the full 3D globe zoomed out.
-        map.preferredConfiguration = MKImageryMapConfiguration(elevationStyle: .flat)
+        // Always use 3D realistic satellite elevation (3D city buildings + 3D globe).
+        map.preferredConfiguration = MKImageryMapConfiguration(elevationStyle: .realistic)
         map.backgroundColor = .black
         map.insetsLayoutMarginsFromSafeArea = false
         map.showsCompass = false
@@ -246,18 +243,6 @@ final class MapSurface: UIView, MKMapViewDelegate, UIGestureRecognizerDelegate {
         let c = map.camera
         guard c.centerCoordinateDistance > 0, CLLocationCoordinate2DIsValid(c.centerCoordinate) else { return }
         camera.pose = MapPose(center: c.centerCoordinate, distance: c.centerCoordinateDistance, pitch: c.pitch)
-
-        // Use `.flat` in street/city fog range for 0.00pt zero-parallax lock,
-        // and switch seamlessly to `.realistic` above 120 km for the 3D Earth globe!
-        let wantGlobe = usingRealisticGlobe
-            ? (c.centerCoordinateDistance >= 45_000)
-            : (c.centerCoordinateDistance >= 120_000)
-        if wantGlobe != usingRealisticGlobe {
-            usingRealisticGlobe = wantGlobe
-            map.preferredConfiguration = MKImageryMapConfiguration(
-                elevationStyle: wantGlobe ? .realistic : .flat
-            )
-        }
 
         if let store = lastWorldStore {
             refreshGPUFog(worldStore: store)

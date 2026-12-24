@@ -9,34 +9,10 @@
 import SwiftUI
 
 struct CommitConfirmCard: View {
-    private let questTitle: String
+    let questTitle: String
     let hasActiveQuest: Bool
     let onCommit: () -> Void
     let onCancel: () -> Void
-
-    init(
-        quest: MapQuest,
-        hasActiveQuest: Bool,
-        onCommit: @escaping () -> Void,
-        onCancel: @escaping () -> Void
-    ) {
-        self.questTitle = quest.title
-        self.hasActiveQuest = hasActiveQuest
-        self.onCommit = onCommit
-        self.onCancel = onCancel
-    }
-
-    init(
-        quest: Quest,
-        hasActiveQuest: Bool,
-        onCommit: @escaping () -> Void,
-        onCancel: @escaping () -> Void
-    ) {
-        self.questTitle = quest.title
-        self.hasActiveQuest = hasActiveQuest
-        self.onCommit = onCommit
-        self.onCancel = onCancel
-    }
 
     var body: some View {
         ZStack {

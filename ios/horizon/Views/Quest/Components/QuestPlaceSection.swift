@@ -1,5 +1,4 @@
 import SwiftUI
-import MapKit
 
 // MARK: - QuestPlaceSection
 struct QuestPlaceSection: View {
@@ -9,15 +8,7 @@ struct QuestPlaceSection: View {
         VStack(alignment: .leading, spacing: 14) {
             Eyebrow(text: "The Place", number: "02")
 
-            VStack(alignment: .leading, spacing: 3) {
-                Text(location.name)
-                    .font(.title3)
-                    .fontWeight(.semibold)
-                    .foregroundStyle(Color("AppPrimaryText"))
-                Text(location.address)
-                    .font(.footnote)
-                    .foregroundStyle(Color("AppSecondaryText"))
-            }
+            PlaceAddress(location: location)
 
             QuestTrailDivider(location: location)
                 .padding(.vertical, 4)
@@ -30,95 +21,7 @@ struct QuestPlaceSection: View {
             QuestTransportOptions(options: location.transportationOptions)
                 .padding(.top, 4)
 
-            if !location.locationDescription.isEmpty {
-                Text(location.locationDescription)
-                    .font(.subheadline)
-                    .italic()
-                    .foregroundStyle(Color("AppSecondaryText"))
-                    .padding(.leading, 13)
-                    .overlay(alignment: .leading) {
-                        RoundedRectangle(cornerRadius: 1.5)
-                            .fill(Color("AppPrimary"))
-                            .frame(width: 3)
-                    }
-            }
-        }
-    }
-}
-
-// MARK: - QuestMapCard
-struct QuestMapCard: View {
-    let location: LocationInformation
-
-    @Environment(\.openURL) private var openURL
-
-    private var coordinate: CLLocationCoordinate2D {
-        CLLocationCoordinate2D(latitude: location.latitude, longitude: location.longitude)
-    }
-
-    var body: some View {
-        Button {
-            if let url = URL(string: location.googleMapsURL), !location.googleMapsURL.isEmpty {
-                openURL(url)
-            }
-        } label: {
-            Map(initialPosition: .camera(
-                MapCamera(
-                    centerCoordinate: coordinate,
-                    distance: 350,
-                    heading: 30,
-                    pitch: 75
-                )
-            )) {
-                Annotation(location.name, coordinate: coordinate) {
-                    PulsingBeacon()
-                }
-            }
-            .mapStyle(.standard(elevation: .realistic, pointsOfInterest: .excludingAll))
-            .allowsHitTesting(false)
-            .frame(height: 240)
-            .clipShape(RoundedRectangle(cornerRadius: 24))
-            .overlay(alignment: .bottomTrailing) {
-                HStack(spacing: 5) {
-                    Text("Open in Maps")
-                    Image(systemName: "arrow.up.right")
-                }
-                .font(.caption)
-                .fontWeight(.semibold)
-                .foregroundStyle(Color("AppPrimaryText"))
-                .padding(.horizontal, 12)
-                .padding(.vertical, 8)
-                .liquidGlass(in: Capsule())
-                .padding(12)
-            }
-            .shadow(color: .black.opacity(0.15), radius: 12, y: 6)
-        }
-        .buttonStyle(PressableButtonStyle())
-        // The Map wraps the whole button; collapse its internals into one
-        // spoken action rather than reading map/annotation contents.
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Open \(location.name) in Maps")
-    }
-}
-
-private struct PulsingBeacon: View {
-    var body: some View {
-        TimelineView(.animation(minimumInterval: 1 / 30)) { timeline in
-            let t = timeline.date.timeIntervalSinceReferenceDate
-                .truncatingRemainder(dividingBy: 2.2) / 2.2
-
-            ZStack {
-                Circle()
-                    .stroke(Color("AppPrimary").opacity(1 - t), lineWidth: 1.5)
-                    .frame(width: 14 + 38 * t, height: 14 + 38 * t)
-
-                Circle()
-                    .fill(Color("AppPrimary"))
-                    .frame(width: 13, height: 13)
-                    .overlay(Circle().strokeBorder(.white, lineWidth: 2.5))
-                    .shadow(color: .black.opacity(0.3), radius: 3, y: 1)
-            }
-            .frame(width: 52, height: 52)
+            PlaceNote(location: location)
         }
     }
 }
@@ -180,11 +83,9 @@ struct QuestTransportOptions: View {
 struct QuestTrailDivider: View {
     let location: LocationInformation
 
-    private var recommended: TransportationOption? {
-        location.transportationOptions.first(where: \.isRecommended)
-    }
-
     var body: some View {
+        let recommended = location.transportationOptions.first(where: \.isRecommended)
+        let journeyLabel = journeyLabel(for: recommended)
         TimelineView(.animation(minimumInterval: 1 / 30)) { timeline in
             let time = timeline.date.timeIntervalSinceReferenceDate
             let phase = -CGFloat(time.truncatingRemainder(dividingBy: 1.3) / 1.3) * 9
@@ -213,7 +114,7 @@ struct QuestTrailDivider: View {
         }
     }
 
-    private var journeyLabel: String? {
+    private func journeyLabel(for recommended: TransportationOption?) -> String? {
         var parts: [String] = []
         if let distance = location.formattedDistanceMiles {
             parts.append(distance)

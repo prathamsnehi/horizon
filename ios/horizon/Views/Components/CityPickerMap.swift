@@ -17,12 +17,11 @@ struct CityPickerMap: View {
     @FocusState private var searchFocused: Bool
 
     /// Shown the instant a city is tapped, while its coordinates resolve.
-    @State private var pendingCityName: String?
-    @State private var resolveTask: Task<Void, Never>?
+    @State private var pendingCity: MKLocalSearchCompletion?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            if let name = selectedCity?.name ?? pendingCityName {
+            if let name = selectedCity?.name ?? pendingCity?.title {
                 SelectedCityChip(
                     name: name,
                     isResolving: selectedCity == nil,
@@ -30,16 +29,13 @@ struct CityPickerMap: View {
                 )
             } else {
                 SearchField(
-                    query: Binding(
-                        get: { search.query },
-                        set: { search.query = $0 }
-                    ),
+                    query: $search.query,
                     isFocused: $searchFocused
                 )
 
                 if !search.suggestions.isEmpty {
                     SuggestionList(
-                        suggestions: Array(search.suggestions.prefix(4)),
+                        suggestions: search.suggestions.prefix(4),
                         onPick: pick
                     )
                 }
@@ -51,59 +47,37 @@ struct CityPickerMap: View {
             }
         }
         .animation(.easeInOut(duration: 0.25), value: selectedCity)
-        .animation(.easeInOut(duration: 0.25), value: pendingCityName)
-        .onAppear(perform: restoreCameraIfNeeded)
+        .animation(.easeInOut(duration: 0.25), value: pendingCity)
+        .task(id: pendingCity) {
+            guard let completion = pendingCity else { return }
+            let city = await search.resolve(completion)
+            guard !Task.isCancelled, completion === pendingCity else { return }
+            selectedCity = city
+            pendingCity = nil
+        }
+        .onChange(of: selectedCity, initial: true) { _, city in
+            guard let city else { return }
+            withAnimation(.easeInOut(duration: 1.2)) {
+                camera = .region(MKCoordinateRegion(
+                    center: city.coordinate,
+                    span: MKCoordinateSpan(latitudeDelta: 0.35, longitudeDelta: 0.35)
+                ))
+            }
+        }
     }
 
-    /// Selection lands immediately — the suggestion already carries the
-    /// name; only the coordinates need the network.
     private func pick(_ completion: MKLocalSearchCompletion) {
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
         searchFocused = false
-        pendingCityName = completion.title
-
-        resolveTask?.cancel()
-        resolveTask = Task {
-            let resolved = await search.resolve(completion)
-            guard !Task.isCancelled else { return }
-
-            guard let resolved else {
-                // Couldn't place it — drop back to the search field.
-                pendingCityName = nil
-                return
-            }
-
-            selectedCity = resolved
-            pendingCityName = nil
-            flyCamera(to: resolved.latitude, resolved.longitude)
-        }
+        pendingCity = completion
     }
 
     private func clearSelection() {
-        resolveTask?.cancel()
-        pendingCityName = nil
+        pendingCity = nil
         selectedCity = nil
         search.query = ""
     }
-
-    private func restoreCameraIfNeeded() {
-        // Opening with a city already picked.
-        if let city = selectedCity {
-            flyCamera(to: city.latitude, city.longitude)
-        }
-    }
-
-    private func flyCamera(to latitude: Double, _ longitude: Double) {
-        withAnimation(.easeInOut(duration: 1.2)) {
-            camera = .region(MKCoordinateRegion(
-                center: CLLocationCoordinate2D(latitude: latitude, longitude: longitude),
-                span: MKCoordinateSpan(latitudeDelta: 0.35, longitudeDelta: 0.35)
-            ))
-        }
-    }
 }
-
-// MARK: - Pieces
 
 private struct SearchField: View {
     @Binding var query: String
@@ -127,12 +101,13 @@ private struct SearchField: View {
 }
 
 private struct SuggestionList: View {
-    let suggestions: [MKLocalSearchCompletion]
+    let suggestions: ArraySlice<MKLocalSearchCompletion>
     let onPick: (MKLocalSearchCompletion) -> Void
 
     var body: some View {
         VStack(spacing: 0) {
-            ForEach(Array(suggestions.enumerated()), id: \.offset) { index, suggestion in
+            ForEach(suggestions.indices, id: \.self) { index in
+                let suggestion = suggestions[index]
                 Button {
                     onPick(suggestion)
                 } label: {
@@ -155,7 +130,7 @@ private struct SuggestionList: View {
                 }
                 .buttonStyle(PressableButtonStyle())
 
-                if index < suggestions.count - 1 {
+                if index != suggestions.indices.last {
                     Divider()
                         .padding(.leading, 16)
                 }
@@ -215,10 +190,7 @@ private struct CityMap: View {
 
     var body: some View {
         Map(position: $camera) {
-            Annotation(city.name, coordinate: CLLocationCoordinate2D(
-                latitude: city.latitude,
-                longitude: city.longitude
-            )) {
+            Annotation(city.name, coordinate: city.coordinate) {
                 CityBeacon()
             }
         }

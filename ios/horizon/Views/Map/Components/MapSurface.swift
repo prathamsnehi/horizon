@@ -9,13 +9,17 @@ final class MapSurface: UIView, MKMapViewDelegate {
     private let fog: UIView
     private let imagery: FlightImagery
     private let cityMarker = MKPointAnnotation()
-    private var pins: [MapMarker: MapPin] = [:]
+    private let questPin = MapPin(.quest)
+    private let locationDot = MapPin(.player)
+    private var showingOverview = false
+    private var pinnedQuest: MapQuest?
     private var highlight: MKMultiPolygon?
     private var coverage: MapCoverage?
+    private weak var projectedCoverage: MapCoverage?
     private var bottomInset: CGFloat = 0
     private var reducedMotion = false
     private var applyingCamera = false
-    private var flight: (from: MapPose, to: MapPose, start: CFTimeInterval?, duration: Double)?
+    private var flight: MapFlight?
     private var displayLink: CADisplayLink?
 
     init(model: MapScreenModel, onOpenQuest: @escaping () -> Void) {
@@ -56,6 +60,13 @@ final class MapSurface: UIView, MKMapViewDelegate {
         // Keep the noninteractive fog above the imagery and beneath the map controls.
         map.insertSubview(fog, at: min(1, map.subviews.count))
         map.insertSubview(imagery, belowSubview: fog)
+        questPin.layer.zPosition = 2
+        questPin.isHidden = true
+        questPin.addAction(UIAction { [weak self] _ in self?.onOpenQuest() }, for: .touchUpInside)
+        locationDot.layer.zPosition = 3
+        locationDot.isHidden = true
+        map.addSubview(questPin)
+        map.addSubview(locationDot)
         map.addGestureRecognizer(FlightInterruption { [weak self] in self?.cancelFlight() })
     }
 
@@ -78,7 +89,11 @@ final class MapSurface: UIView, MKMapViewDelegate {
             refreshFog()
             refreshHighlight()
         }
-        updatePins()
+        if pinnedQuest != model.activeQuest {
+            pinnedQuest = model.activeQuest
+            questPin.accessibilityLabel = pinnedQuest?.place
+            updatePins()
+        }
     }
 
     override func layoutSubviews() {
@@ -119,8 +134,7 @@ final class MapSurface: UIView, MKMapViewDelegate {
             apply(destination)
             return
         }
-        let from = camera.pose
-        flight = (from, destination, nil, from.duration(to: destination))
+        flight = MapFlight(from: camera.pose, to: destination)
         let link = CADisplayLink(target: self, selector: #selector(advance(_:)))
         if let screen = window?.windowScene?.screen {
             let fps = Float(screen.maximumFramesPerSecond)
@@ -135,9 +149,9 @@ final class MapSurface: UIView, MKMapViewDelegate {
         if flight?.start == nil { flight?.start = link.timestamp }
         guard let flight, let start = flight.start else { return }
         let fraction = max(0, (link.targetTimestamp - start) / flight.duration)
-        let pose = fraction >= 1 ? flight.to : flight.from.interpolated(to: flight.to, fraction: fraction)
+        let pose = flight.pose(at: fraction)
         apply(pose)
-        if flight.from.isLongFlight(to: flight.to) {
+        if flight.isLong {
             imagery.show(on: map, annotation: cityMarker, distance: pose.distance,
                          from: flight.from, destination: flight.to, fraction: fraction)
         }
@@ -186,17 +200,17 @@ final class MapSurface: UIView, MKMapViewDelegate {
     private func sync() {
         let c = map.camera
         guard c.centerCoordinateDistance > 0, CLLocationCoordinate2DIsValid(c.centerCoordinate) else { return }
-        let previousFog = camera.fog
+        let previousFog = camera.fogOpacity
         camera.pose = MapPose(center: c.centerCoordinate, distance: c.centerCoordinateDistance, pitch: c.pitch)
-        if camera.fog > 0 || previousFog > 0 {
+        if camera.fogOpacity > 0 || previousFog > 0 || !showingOverview {
             refreshFog()
             updatePins()
         }
-        if previousFog != camera.fog { refreshHighlight() }
+        if previousFog != camera.fogOpacity { refreshHighlight() }
     }
 
     private func refreshHighlight() {
-        let opacity = 1 - camera.fog
+        let opacity = 1 - camera.fogOpacity
         let overlay = opacity > 0 ? model.coverage.overlay : nil
         if overlay !== highlight {
             if let highlight { map.removeOverlay(highlight) }
@@ -209,14 +223,16 @@ final class MapSurface: UIView, MKMapViewDelegate {
     func mapView(_ mapView: MKMapView, rendererFor overlay: MKOverlay) -> MKOverlayRenderer {
         let renderer = MKMultiPolygonRenderer(overlay: overlay)
         renderer.fillColor = UIColor.appPrimary.withAlphaComponent(0.6)
-        renderer.alpha = 1 - camera.fog
+        renderer.alpha = 1 - camera.fogOpacity
         return renderer
     }
 
     private func refreshFog() {
-        fog.isHidden = camera.fog == 0
-        fog.alpha = camera.fog
-        guard !fog.isHidden, let ground = GroundProjection(map: map, atlas: model.city.atlas) else { return }
+        fog.isHidden = camera.fogOpacity == 0
+        fog.alpha = camera.fogOpacity
+        guard !fog.isHidden, let ground = GroundProjection(map: map, atlas: model.city.atlas, pose: camera.pose),
+              projectedCoverage !== model.coverage || ground != camera.projection else { return }
+        projectedCoverage = model.coverage
         camera.projection = ground
         camera.footprint = ground.project(model.coverage.path)
         camera.previousFootprint = model.coverageBeforeReveal.map { ground.project($0.path) }
@@ -226,53 +242,36 @@ final class MapSurface: UIView, MKMapViewDelegate {
     // At world scale MapKit manages visibility on the far side of Earth.
     private func updatePins() {
         guard !map.bounds.isEmpty else { return }
-        let nearby = camera.fog > 0.5
-        let showingOverview = map.annotations.contains(where: { $0 === cityMarker })
-        if nearby && showingOverview { map.removeAnnotation(cityMarker) }
-        if !nearby && !showingOverview { map.addAnnotation(cityMarker) }
-        var wanted: Set<MapMarker> = []
-        if nearby {
-            if let active = model.active {
-                let key = MapMarker.quest(active)
-                wanted.insert(key)
-                let pin = place(key, at: active.coordinate, offset: -13)
-                pin.setSelected(true, reducedMotion: reducedMotion)
-                pin.layer.zPosition = 2
+        let overview = camera.fogOpacity <= 0.5
+        if showingOverview != overview {
+            showingOverview = overview
+            if overview {
+                map.addAnnotation(cityMarker)
+                locationDot.isHidden = true
+                questPin.isHidden = true
+            } else {
+                map.removeAnnotation(cityMarker)
             }
-            wanted.insert(.player)
-            place(.player, at: model.city.atlas.origin).layer.zPosition = 3
         }
-        for key in Array(pins.keys) where !wanted.contains(key) {
-            pins.removeValue(forKey: key)?.removeFromSuperview()
+        guard !overview else { return }
+        place(locationDot, at: cityMarker.coordinate)
+        if let pinnedQuest {
+            place(questPin, at: pinnedQuest.coordinate, offset: -13)
+        } else {
+            questPin.isHidden = true
         }
     }
 
-    private func place(_ marker: MapMarker, at coordinate: CLLocationCoordinate2D, offset: CGFloat = 0) -> MapPin {
-        let pin: MapPin
-        if let existing = pins[marker] {
-            pin = existing
-        } else {
-            let isQuest: Bool
-            if case .quest = marker { isQuest = true } else { isQuest = false }
-            pin = MapPin(marker, selected: isQuest)
-            if isQuest {
-                pin.addAction(UIAction { [weak self] _ in
-                    self?.onOpenQuest()
-                }, for: .touchUpInside)
-            }
-            pins[marker] = pin
-            map.addSubview(pin)
-        }
+    private func place(_ pin: MapPin, at coordinate: CLLocationCoordinate2D, offset: CGFloat = 0) {
         let point = map.convert(coordinate, toPointTo: map)
         pin.isHidden = !map.bounds.contains(point)
         if !pin.isHidden { pin.center = CGPoint(x: point.x, y: point.y + offset) }
-        return pin
     }
 
     func mapView(_ mapView: MKMapView, viewFor annotation: MKAnnotation) -> MKAnnotationView? {
         guard annotation === cityMarker else { return nil }
         let view = MKAnnotationView(annotation: annotation, reuseIdentifier: nil)
-        let pin = MapPin(.overview, selected: false)
+        let pin = MapPin(.overview)
         pin.accessibilityLabel = cityMarker.title
         view.bounds = pin.bounds
         view.displayPriority = .required

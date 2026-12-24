@@ -35,7 +35,11 @@ struct MapPose {
     var pitch = Self.defaultPitch
 
     var canTilt: Bool { distance < 10_000 }
-    var fog: Double { min(1, max(0, log2(40_000 / distance) / 2)) }
+    var fogOpacity: Double {
+        if distance <= 10_000 { return 1 }
+        if distance >= 40_000 { return 0 }
+        return log2(40_000 / distance) / 2
+    }
 
     // MapKit reports a shorter camera distance at higher latitudes even
     // when a drag has not changed the scale of the globe.
@@ -46,35 +50,61 @@ struct MapPose {
     var perspective: MapPerspective {
         scaleDistance > 32_000_000 ? .globe : distance >= 40_000 ? .country : .nearby
     }
+}
 
-    // At continental distances the center can travel thousands of kilometers.
-    // Do most of that travel high above the map to avoid a sideways rush at street level.
-    func interpolated(to end: MapPose, fraction: Double) -> MapPose {
-        let t = fraction * fraction * (3 - 2 * fraction)
-        let height = distance * pow(end.distance / distance, t)
-        let range = end.distance - distance
-        let travel = abs(range) < 1 ? t : (height - distance) / range
-        let pan = travel * travel * (3 - 2 * travel)
-        let longitude = (end.center.longitude - center.longitude).remainder(dividingBy: 360)
-        let point = CLLocationCoordinate2D(
-            latitude: center.latitude + (end.center.latitude - center.latitude) * pan,
-            longitude: (center.longitude + longitude * pan).remainder(dividingBy: 360))
-        let tilt = min(1, max(0, log2(height / min(distance, end.distance)) / 1.8))
-        let angle = abs(log2(end.distance / distance)) > 2
-            ? (distance < end.distance ? pitch : end.pitch) * (1 - tilt * tilt * (3 - 2 * tilt))
-            : pitch + (end.pitch - pitch) * t
-        return MapPose(center: point, distance: height, pitch: angle)
+struct MapFlight {
+    let from: MapPose
+    let to: MapPose
+    let duration: Double
+    let isLong: Bool
+    var start: CFTimeInterval?
+
+    private let zoom: Double
+    private let distanceDelta: Double
+    private let latitudeDelta: Double
+    private let longitudeDelta: Double
+
+    init(from: MapPose, to: MapPose) {
+        self.from = from
+        self.to = to
+        zoom = log2(to.distance / from.distance)
+        distanceDelta = to.distance - from.distance
+        latitudeDelta = to.center.latitude - from.center.latitude
+        longitudeDelta = (to.center.longitude - from.center.longitude).remainder(dividingBy: 360)
+        isLong = abs(zoom) > 6
+        if isLong {
+            duration = min(1.55, 0.65 + 0.06 * abs(zoom))
+        } else if abs(zoom) > 2 || abs(longitudeDelta) > 60 {
+            duration = 0.85
+        } else {
+            duration = from.perspective == to.perspective ? 0.38 : 0.55
+        }
     }
 
-    func isLongFlight(to end: MapPose) -> Bool {
-        abs(log2(end.distance / distance)) > 6
+    func pose(at fraction: Double) -> MapPose {
+        guard fraction < 1 else { return to }
+        let easedProgress = smooth(fraction)
+        let distance = from.distance * exp2(zoom * easedProgress)
+        // Tie horizontal travel to altitude to avoid a sideways rush at street level.
+        let travel = abs(distanceDelta) < 1 ? easedProgress : (distance - from.distance) / distanceDelta
+        let pan = smooth(travel)
+        let center = CLLocationCoordinate2D(
+            latitude: from.center.latitude + latitudeDelta * pan,
+            longitude: (from.center.longitude + longitudeDelta * pan).remainder(dividingBy: 360))
+        let pitch: Double
+        if abs(zoom) > 2 {
+            // Flatten the camera over the first 1.8 zoom levels above the lower endpoint.
+            let aboveGround = zoom > 0 ? easedProgress : 1 - easedProgress
+            let tilt = min(1, abs(zoom) * aboveGround / 1.8)
+            pitch = (zoom > 0 ? from.pitch : to.pitch) * (1 - smooth(tilt))
+        } else {
+            pitch = from.pitch + (to.pitch - from.pitch) * easedProgress
+        }
+        return MapPose(center: center, distance: distance, pitch: pitch)
     }
 
-    func duration(to end: MapPose) -> Double {
-        if isLongFlight(to: end) { return min(1.55, 0.65 + 0.06 * abs(log2(end.distance / distance))) }
-        let longitude = (end.center.longitude - center.longitude).remainder(dividingBy: 360)
-        if abs(log2(end.distance / distance)) > 2 || abs(longitude) > 60 { return 0.85 }
-        return perspective == end.perspective ? 0.38 : 0.55
+    private func smooth(_ progress: Double) -> Double {
+        progress * progress * (3 - 2 * progress)
     }
 }
 
@@ -83,12 +113,14 @@ struct MapPose {
     // need invalidation when perspective or fog changes.
     @ObservationIgnored var pose: MapPose {
         didSet {
-            if pose.perspective != perspective { perspective = pose.perspective }
-            if pose.fog != fog { fog = pose.fog }
+            let nextPerspective = pose.perspective
+            let opacity = pose.fogOpacity
+            if nextPerspective != perspective { perspective = nextPerspective }
+            if opacity != fogOpacity { fogOpacity = opacity }
         }
     }
     private(set) var perspective = MapPerspective.nearby
-    private(set) var fog = 1.0
+    private(set) var fogOpacity = 1.0
     var animateFog = false
     var projection = GroundProjection()
     var footprint = CGPath(rect: .zero, transform: nil)
@@ -128,7 +160,7 @@ struct SatelliteMap: View {
 
     var body: some View {
         // Subscribe to model state that MapSurface renders directly in UIKit.
-        let _ = (model.active, model.coverage)
+        let _ = (model.activeQuest, model.coverage)
         NativeMap(model: model, reducedMotion: reducedMotion,
                   bottomInset: bottomInset, onOpenQuest: onOpenQuest)
     }

@@ -1,39 +1,18 @@
 # Roadmap
 
-Stages for building the [vision](vision.md). The current stage is **1. Map
-look**, and the [task list](todo.md) holds its current assignment. Expand a
-stage when it becomes active and update its status as work is reviewed.
+[Vision](vision.md) · [Current assignment](todo.md)
 
-| Stage | Outcome | Status |
+| Stage | Outcome | Remaining work |
 | --- | --- | --- |
-| 1. Map look | A home map of real surroundings where unexplored areas are very dim and one unlocked area is clear. | The six-city map demo has three rotating offers, animated unlocks, ground-anchored fog and satellite flights to Country and Globe. Live location pending. |
-| 2. Unlocking | Decide what an area is and how big a vicinity is. Save unlocked areas so they persist and sync. | Upcoming |
-| 3. Cards unlock the map | Cards offer sidequests near the user. Completing one unlocks its area. This is the first full loop on an iPhone. | Upcoming |
-| 4. Tap the map | Tapping a dim area returns a sidequest there. | Upcoming |
-| 5. Onboarding and first users | A short onboarding that lands on the map, then the loop in front of real people. | Upcoming |
-
-## Notes from the old code
-
-These are what each stage changes in the [old implementation](old/README.md):
-
-- **Stages 1 and 3** need device location. The app requests no location access
-  today. MapKit powers the map demo, the city picker and quest place maps.
-- **Stage 2** adds a new persisted record of unlocked areas. It must follow the
-  old SwiftData/CloudKit rules in
-  [iOS architecture](old/ios/architecture.md#persistence-and-identity).
-- **Stage 3** can mostly reuse the old deck, generation, and completion. It
-  needs sidequests centered on the user's location and linked to the area they
-  unlock.
-- **Stage 4** is a wire-contract change: generation needs a target location.
-  Update the backend, the iOS client, and the
-  [API contract](old/engineering/architecture/api-contracts.md) together.
-- **Stage 5** replaces the old onboarding. Its edge deck and questionnaire are
-  described in [iOS product behavior](old/ios/product.md#onboarding).
+| 1. Map look | Clear unlocked ground against dim surroundings. | Validate the [demo](design.md#map-demo) on device and plan location access. |
+| 2. Unlocking | Explored areas survive relaunch and sync across devices. | Define area boundaries and follow the [CloudKit constraints](old/ios/architecture.md#persistence-and-identity). |
+| 3. Cards unlock the map | Complete a nearby quest to unlock its area. | Connect the deck and completion flow to live location and saved areas. |
+| 4. Tap the map | Request a quest for a dim area. | Add a target location to the [generation contract](old/engineering/architecture/api-contracts.md), client and backend together. |
+| 5. Onboarding and first users | Get new users onto the map quickly and observe the first outing. | Shorten [onboarding](old/ios/product.md#onboarding) and introduce location permission. |
 
 ## Parked ideas
 
-Earlier fog-map planning included the ideas below. They are not part of the
-vision now. Revisit one only when the core loop works and it clearly helps.
+Revisit these after the core loop works.
 
 - Focusing on introverted locals who feel nervous going somewhere new alone.
 - A 10–15 person campus pilot measuring a first outing and a second one within

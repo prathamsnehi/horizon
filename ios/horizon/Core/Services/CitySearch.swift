@@ -50,7 +50,13 @@ final class CitySearch: NSObject, MKLocalSearchCompleterDelegate {
         let search = MKLocalSearch(request: MKLocalSearch.Request(completion: completion))
         guard let item = try? await search.start().mapItems.first else { return nil }
 
-        let coordinate = item.placemark.coordinate
+        let coordinate: CLLocationCoordinate2D
+        if #available(iOS 26, *) {
+            coordinate = item.location.coordinate
+        } else {
+            coordinate = item.placemark.coordinate
+        }
+        guard CLLocationCoordinate2DIsValid(coordinate) else { return nil }
         return SelectedCity(
             name: completion.title, // the disambiguated form, e.g. "St. Paul, MN"
             latitude: coordinate.latitude,
@@ -67,4 +73,8 @@ struct SelectedCity: Equatable {
     let name: String
     let latitude: Double
     let longitude: Double
+
+    var coordinate: CLLocationCoordinate2D {
+        CLLocationCoordinate2D(latitude: latitude, longitude: longitude)
+    }
 }

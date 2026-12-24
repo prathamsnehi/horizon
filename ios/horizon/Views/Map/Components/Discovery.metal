@@ -1,9 +1,9 @@
 #include <metal_stdlib>
 using namespace metal;
 
-static float2 groundMeters(float2 position, float2 screen, float2 meters, float2 stepSize, float perspective) {
+static float2 groundMeters(float2 position, float2 screen, float2 meters, float2 metersPerPoint, float perspective) {
     float2 delta = position - screen;
-    return meters + delta * stepSize / max(0.1, 1.0 + delta.y * perspective);
+    return meters + delta * metersPerPoint / max(0.1, 1.0 + delta.y * perspective);
 }
 
 static float hash21(float2 p) {
@@ -21,10 +21,16 @@ static float2 weather(texture2d<half> tile, float2 ground, float time, float res
     float bank = tile.sample(linearRepeat, p / 1950.0).a;
     float2 drift = float2x2(0.8, 0.6, -0.6, 0.8) * (ground - float2(6.8, -1.3) * time);
     float billow = tile.sample(linearRepeat, (drift + 58.0 * bank) / 816.0 + 0.37).a;
-    float wisp = tile.sample(linearRepeat, (p.yx - wind + 31.0 * billow) / 327.0).a;
-    float fine = tile.sample(linearRepeat, (ground - float2(5.5, 0.6) * time) / 126.0 + 0.19).a;
-    float detail = (wisp - 0.5) * (1.0 - smoothstep(3.0, 15.0, resolution));
-    detail += 0.36 * (fine - 0.5) * (1.0 - smoothstep(1.0, 5.0, resolution));
+    // The detail weights reach zero at these scales across the whole draw.
+    float detail = 0.0;
+    if (resolution < 15.0) {
+        float wisp = tile.sample(linearRepeat, (p.yx - wind + 31.0 * billow) / 327.0).a;
+        detail = (wisp - 0.5) * (1.0 - smoothstep(3.0, 15.0, resolution));
+    }
+    if (resolution < 5.0) {
+        float fine = tile.sample(linearRepeat, (ground - float2(5.5, 0.6) * time) / 126.0 + 0.19).a;
+        detail += 0.36 * (fine - 0.5) * (1.0 - smoothstep(1.0, 5.0, resolution));
+    }
     float density = 0.52 * bank + 0.48 * billow + 0.24 * detail;
     float tone = smoothstep(0.045, 0.86, density);
     return float2(tone, saturate(density + 0.52 * detail));
@@ -35,12 +41,12 @@ static half coverageAt(float fringe, float shift) {
 }
 
 [[ stitchable ]] half4 cloudCover(float2 position, half4 mask, texture2d<half> tile,
-                                 float2 screen, float2 meters, float2 stepSize, float perspective,
+                                 float2 screen, float2 meters, float2 metersPerPoint, float perspective,
                                  float time, half4 shade, half4 highlight, float2 center,
                                  float radius, float seed, float progress, half4 accent) {
     if (mask.a < 0.001h) return half4(0);
-    float2 ground = groundMeters(position, screen, meters, stepSize, perspective);
-    float2 field = weather(tile, ground, time, stepSize.x);
+    float2 ground = groundMeters(position, screen, meters, metersPerPoint, perspective);
+    float2 field = weather(tile, ground, time, metersPerPoint.x);
     half opacityOfFog = mix(0.70h, 0.87h, half(field.x));
     half4 fog = mix(shade, highlight, half(field.x)) * opacityOfFog;
     float fringe = float(mask.a - mask.r);

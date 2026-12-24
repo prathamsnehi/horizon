@@ -10,7 +10,7 @@ import SwiftUI
 import SwiftData
 
 struct ExploreScreen: View {
-    let mapDemo: MapDemo
+    let mapSession: MapSession
     let onQuestActivated: () -> Void
 
     @Environment(\.modelContext) private var modelContext
@@ -21,7 +21,7 @@ struct ExploreScreen: View {
     @State private var deckIndex = 0
     @State private var dragOffset: CGSize = .zero
     @State private var crossedThreshold = false
-    @State private var pendingCommit: MapQuest?
+    @State private var pendingCommit: MapQuestOffer?
     @State private var showSettingsSheet = false
     // Set when Settings confirms "Delete all data"; the wipe runs from the
     // sheet's onDismiss so the deleted profile isn't referenced mid-teardown.
@@ -33,9 +33,9 @@ struct ExploreScreen: View {
 
     // MARK: Deck contents
 
-    private var currentModel: MapScreenModel { mapDemo.current }
+    private var currentModel: MapScreenModel { mapSession.current }
     private var currentCity: MapCity { currentModel.city }
-    private var availableQuests: [MapQuest] { currentModel.availableChoices }
+    private var availableQuests: [MapQuestOffer] { currentModel.availableQuests }
 
     private var activeSwiftDataQuest: Quest? {
         quests.first { $0.status == .active }
@@ -43,17 +43,6 @@ struct ExploreScreen: View {
 
     private var deck: [DeckEntry] {
         [.base] + availableQuests.enumerated().map { .quest($1, position: $0 + 1) }
-    }
-
-    private func entry(at absoluteIndex: Int) -> DeckEntry {
-        deck[absoluteIndex % deck.count]
-    }
-
-    private var currentEntry: DeckEntry { entry(at: deckIndex) }
-
-    private var isCurrentEntryBaseCard: Bool {
-        if case .base = currentEntry { return true }
-        return false
     }
 
     /// -1…1, left…right.
@@ -64,11 +53,13 @@ struct ExploreScreen: View {
     // MARK: Body
 
     var body: some View {
+        let entries = deck
+        let isBaseCard = deckIndex % entries.count == 0
         ZStack {
             AmbientBackground()
 
             // Warms with the brand color on a right-drag over a quest card.
-            DirectionTint(strength: isCurrentEntryBaseCard ? 0 : Double(max(0, dragProgress)) * 0.08)
+            DirectionTint(strength: isBaseCard ? 0 : Double(max(0, dragProgress)) * 0.08)
 
             VStack(spacing: 12) {
                 topBar
@@ -78,12 +69,12 @@ struct ExploreScreen: View {
 
                 DeckStack(
                     deckIndex: deckIndex,
-                    deck: deck,
+                    deck: entries,
                     dragProgress: dragProgress,
                     dragOffset: dragOffset,
                     gesture: dragGesture,
                     city: currentCity,
-                    activeQuest: currentModel.active,
+                    activeQuest: currentModel.activeQuest,
                     hasCompletedAny: !currentModel.completed.isEmpty,
                     actions: DeckActions(
                         onBrowse: swipeLeft,
@@ -97,11 +88,11 @@ struct ExploreScreen: View {
                 .padding(.bottom, 24)
             }
 
-            if let quest = pendingCommit {
+            if let offer = pendingCommit {
                 CommitConfirmCard(
-                    quest: quest,
+                    questTitle: offer.quest.title,
                     hasActiveQuest: activeSwiftDataQuest != nil,
-                    onCommit: { commit(quest) },
+                    onCommit: { commit(offer) },
                     onCancel: cancelCommit
                 )
                 .transition(.opacity)
@@ -112,7 +103,7 @@ struct ExploreScreen: View {
         .onChange(of: currentCity.id) {
             resetDeckPosition()
         }
-        .onChange(of: availableQuests.isEmpty) { _, isEmpty in
+        .onChange(of: entries.count == 1) { _, isEmpty in
             if isEmpty {
                 resetDeckPosition()
             }
@@ -139,7 +130,7 @@ struct ExploreScreen: View {
             Menu {
                 ForEach(MapCity.all) { city in
                     Button {
-                        selectCity(city)
+                        mapSession.choose(city)
                     } label: {
                         if city.id == currentCity.id {
                             Label(cityMenuLabel(for: city), systemImage: "checkmark")
@@ -200,11 +191,6 @@ struct ExploreScreen: View {
         city.country == city.name ? city.name : "\(city.name), \(city.country)"
     }
 
-    private func selectCity(_ city: MapCity) {
-        mapDemo.choose(city)
-        resetDeckPosition()
-    }
-
     private func resetDeckPosition() {
         pendingCommit = nil
         var transaction = Transaction()
@@ -231,13 +217,13 @@ struct ExploreScreen: View {
     private var dragGesture: some Gesture {
         DragGesture()
             .onChanged { value in
-                guard pendingCommit == nil, deck.count > 1 else { return }
+                guard pendingCommit == nil, !availableQuests.isEmpty else { return }
                 dragOffset = value.translation
                 crossedThreshold = abs(value.translation.width) > swipeThreshold
             }
             .onEnded { value in
                 crossedThreshold = false
-                guard pendingCommit == nil, deck.count > 1 else { return }
+                guard pendingCommit == nil, !availableQuests.isEmpty else { return }
                 let projected = value.predictedEndTranslation.width
 
                 if value.translation.width > swipeThreshold || projected > swipeThreshold * 2.5 {
@@ -255,28 +241,30 @@ struct ExploreScreen: View {
     // MARK: Swipe actions
 
     private func swipeLeft() {
-        guard deck.count > 1 else { return }
+        guard !availableQuests.isEmpty else { return }
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
         flyOutAndAdvance(toX: -1 * flyOutDistance)
     }
 
     private func swipeRight() {
-        guard deck.count > 1 else { return }
-        if isCurrentEntryBaseCard {
+        let entries = deck
+        guard entries.count > 1 else { return }
+        switch entries[deckIndex % entries.count] {
+        case .base:
             UIImpactFeedbackGenerator(style: .light).impactOccurred()
             flyOutAndAdvance(toX: flyOutDistance)
-        } else if case .quest(let quest, _) = currentEntry {
+        case .quest(let offer, _):
             UIImpactFeedbackGenerator(style: .medium).impactOccurred()
             withAnimation(.spring(response: 0.4, dampingFraction: 0.8)) {
                 dragOffset = CGSize(width: 340, height: dragOffset.height * 0.4)
             }
-            pendingCommit = quest
+            pendingCommit = offer
         }
     }
 
     private func flyOutAndAdvance(toX x: CGFloat) {
         let cityID = currentCity.id
-        let expectedCount = deck.count
+        let expectedCount = availableQuests.count
         withAnimation(.easeOut(duration: 0.3)) {
             dragOffset = CGSize(width: x, height: dragOffset.height)
         }
@@ -285,7 +273,7 @@ struct ExploreScreen: View {
             var transaction = Transaction()
             transaction.disablesAnimations = true
             withTransaction(transaction) {
-                if currentCity.id == cityID && deck.count == expectedCount {
+                if currentCity.id == cityID && availableQuests.count == expectedCount {
                     deckIndex += 1
                 }
                 dragOffset = .zero
@@ -300,7 +288,7 @@ struct ExploreScreen: View {
         }
     }
 
-    private func commit(_ mapQuest: MapQuest) {
+    private func commit(_ offer: MapQuestOffer) {
         for oldActive in quests where oldActive.status == .active {
             if oldActive.mapQuestID != nil {
                 modelContext.delete(oldActive)
@@ -309,25 +297,18 @@ struct ExploreScreen: View {
             }
         }
 
-        let quest = mapQuest.makeQuest(in: currentCity)
+        let quest = offer.makeQuest(in: currentCity)
         quest.activate(replacing: nil)
         modelContext.insert(quest)
-        mapDemo.activate(mapQuest, in: currentCity)
+        mapSession.activate(offer.quest)
 
         UINotificationFeedbackGenerator().notificationOccurred(.success)
-        pendingCommit = nil
-
-        var transaction = Transaction()
-        transaction.disablesAnimations = true
-        withTransaction(transaction) {
-            deckIndex = 0
-            dragOffset = .zero
-        }
+        resetDeckPosition()
         onQuestActivated()
     }
 }
 
 #Preview {
-    ExploreScreen(mapDemo: MapDemo(), onQuestActivated: {})
+    ExploreScreen(mapSession: MapSession(), onQuestActivated: {})
         .modelContainer(PreviewSwiftData.container)
 }

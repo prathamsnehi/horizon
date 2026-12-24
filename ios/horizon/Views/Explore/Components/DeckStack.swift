@@ -11,7 +11,7 @@ import SwiftUI
 /// One slot in the looping deck cycle: [base card, quest 1 … quest N].
 enum DeckEntry {
     case base
-    case quest(MapQuest, position: Int)
+    case quest(MapQuestOffer, position: Int)
 }
 
 /// What cards can ask the screen to do. onPass/onCommit are here because
@@ -133,10 +133,9 @@ struct DeckCardContent: View {
                 onViewActive: actions.onViewActive,
                 onResetCity: actions.onResetCity
             )
-        case .quest(let quest, let position):
+        case .quest(let offer, let position):
             SwipeQuestCard(
-                quest: quest,
-                city: city,
+                offer: offer,
                 position: position,
                 total: totalQuests,
                 onPass: actions.onPass,

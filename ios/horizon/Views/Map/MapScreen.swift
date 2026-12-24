@@ -9,7 +9,6 @@ struct MapScreen: View {
     @Environment(\.accessibilityReduceMotion) private var reducedMotion
     @Environment(\.scenePhase) private var scenePhase
     @State private var visible = false
-    @State private var mapRevision = 0
 
     private var mapAvailable: Bool { model.camera.failure == nil }
 
@@ -17,8 +16,8 @@ struct MapScreen: View {
         mapAvailable && !hasActiveQuest && model.camera.perspective == .nearby && model.pendingReveal == nil
     }
 
-    private var revealTaskID: String {
-        "\(visible)-\(selectedTab)-\(model.pendingReveal?.id.rawValue ?? -1)"
+    private var revealQuest: MapQuest? {
+        visible && selectedTab == .map ? model.pendingReveal : nil
     }
 
     var body: some View {
@@ -31,7 +30,6 @@ struct MapScreen: View {
                         bottomInset: proxy.safeAreaInsets.bottom,
                         onOpenQuest: openQuest
                     )
-                    .id(mapRevision)
                     .ignoresSafeArea()
                 } else {
                     unavailable
@@ -63,8 +61,8 @@ struct MapScreen: View {
             model.camera.animateFog = false
             if model.pendingReveal == nil { model.finishAnimations() }
         }
-        .task(id: revealTaskID) {
-            guard visible, selectedTab == .map, let quest = model.pendingReveal else { return }
+        .task(id: revealQuest) {
+            guard let quest = revealQuest else { return }
             model.frameForReveal(quest, reducedMotion: reducedMotion)
             if !reducedMotion {
                 try? await Task.sleep(for: .milliseconds(380))
@@ -107,7 +105,6 @@ struct MapScreen: View {
         } actions: {
             Button("Retry") {
                 model.camera.failure = nil
-                mapRevision += 1
             }
             .buttonStyle(.borderedProminent)
         }

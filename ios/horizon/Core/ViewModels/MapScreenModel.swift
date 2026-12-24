@@ -4,69 +4,60 @@ import SwiftUI
 // a MapKit view and its flight imagery.
 @Observable
 @MainActor
-final class MapDemo {
-    private(set) var current = MapScreenModel(city: .chicago)
-    @ObservationIgnored private var visits: [MapCity.ID: MapScreenModel] = [:]
+final class MapSession {
+    private(set) var current: MapScreenModel
+    @ObservationIgnored private var cityModels: [MapCity.ID: MapScreenModel]
 
-    func model(for city: MapCity) -> MapScreenModel {
-        if current.city.id == city.id { return current }
-        if let existing = visits[city.id] { return existing }
-        let created = MapScreenModel(city: city)
-        visits[city.id] = created
-        return created
+    init() {
+        let chicago = MapScreenModel(city: .chicago)
+        current = chicago
+        cityModels = [chicago.city.id: chicago]
+    }
+
+    private func model(for city: MapCity) -> MapScreenModel {
+        if let existing = cityModels[city.id] { return existing }
+        let model = MapScreenModel(city: city)
+        cityModels[city.id] = model
+        return model
     }
 
     func choose(_ city: MapCity) {
         guard city.id != current.city.id else { return }
-        let perspective = current.camera.perspective
         current.finishAnimations()
-        visits[current.city.id] = current
-        let next = visits[city.id] ?? MapScreenModel(city: city)
+        let next = model(for: city)
         next.camera.failure = nil
-        next.navigate(perspective, reducedMotion: true)
+        next.navigate(current.camera.perspective, reducedMotion: true)
         current = next
     }
 
-    func activate(_ quest: MapQuest, in city: MapCity) {
-        if current.city.id != city.id {
-            current.clearActive()
-        }
-        for (id, model) in visits where id != city.id {
-            model.clearActive()
-        }
-        let target = model(for: city)
-        target.activate(quest)
-        if current.city.id != city.id {
-            choose(city)
-        }
+    func activate(_ quest: MapQuest) {
+        current.finishAnimations()
+        setActive(quest, in: current)
     }
 
     func completeActive(mapQuestID: Int?) {
         if let mapQuestID, let match = MapCity.find(mapQuestID: mapQuestID) {
-            if current.city.id != match.city.id {
-                choose(match.city)
-            }
+            choose(match.city)
             current.complete(match.quest)
-        } else if let active = current.active {
-            current.complete(active)
+        } else if let activeQuest = current.activeQuest {
+            current.complete(activeQuest)
         }
     }
 
-    func syncActiveFromStore(_ activeQuest: Quest?) {
-        guard let mapQuestID = activeQuest?.mapQuestID,
-              let match = MapCity.find(mapQuestID: mapQuestID) else {
-            current.clearActive()
-            for model in visits.values { model.clearActive() }
-            return
+    func syncActiveFromStore(_ mapQuestID: Int?) {
+        // Restoring an active quest must not switch the city being browsed.
+        if let mapQuestID, let match = MapCity.find(mapQuestID: mapQuestID) {
+            setActive(match.quest, in: model(for: match.city))
+        } else {
+            setActive(nil, in: current)
         }
-        if current.city.id != match.city.id {
-            current.clearActive()
+    }
+
+    private func setActive(_ quest: MapQuest?, in target: MapScreenModel) {
+        for model in cityModels.values {
+            let selection = model === target ? quest : nil
+            if model.activeQuest != selection { model.activeQuest = selection }
         }
-        for (id, model) in visits where id != match.city.id {
-            model.clearActive()
-        }
-        let target = model(for: match.city)
-        target.syncActive(match.quest)
     }
 }
 
@@ -75,29 +66,21 @@ final class MapDemo {
 final class MapScreenModel {
     let city: MapCity
     let camera: MapCameraModel
-    private(set) var choices: [MapQuest]
-    private(set) var active: MapQuest?
+    private var offeredQuests: [MapQuestOffer]
+    fileprivate(set) var activeQuest: MapQuest?
     private(set) var completed: [MapQuest] = []
     private(set) var coverage: MapCoverage
     private(set) var pendingReveal: MapQuest?
     private(set) var coverageBeforeReveal: MapCoverage?
-    @ObservationIgnored private var nextCatalogIndex: Int
 
-    /// Up to three available quests for Explore (excluding the active quest while in progress).
-    var availableChoices: [MapQuest] {
-        choices.filter { $0 != active }
-    }
-
-    var isAllCompleted: Bool {
-        choices.isEmpty && active == nil
+    var availableQuests: [MapQuestOffer] {
+        offeredQuests.filter { $0.quest != activeQuest }
     }
 
     init(city: MapCity) {
         self.city = city
         camera = MapCameraModel(city: city)
-        let initialCount = min(3, city.quests.count)
-        choices = Array(city.quests.prefix(initialCount))
-        nextCatalogIndex = initialCount
+        offeredQuests = city.initialOffers
         coverage = MapCoverage(path: MapAtlas.initialPath, atlas: city.atlas)
     }
 
@@ -110,56 +93,28 @@ final class MapScreenModel {
         }
     }
 
-    func activate(_ quest: MapQuest) {
-        finishAnimations()
-        active = quest
-    }
-
-    func syncActive(_ quest: MapQuest) {
-        active = quest
-        if !choices.contains(quest) && !completed.contains(quest) {
-            if choices.count < 3 {
-                choices.append(quest)
-            }
-        }
-    }
-
-    func clearActive() {
-        active = nil
-    }
-
     func complete(_ quest: MapQuest) {
-        if let slot = choices.firstIndex(of: quest) {
-            if let replacement = nextUnseenQuest() {
-                choices[slot] = replacement
-            } else {
-                choices.remove(at: slot)
-            }
-        }
-        if active == quest {
-            active = nil
-        }
-        if !completed.contains(quest) {
-            completed.insert(quest, at: 0)
-        }
+        if activeQuest == quest { activeQuest = nil }
+        guard !completed.contains(quest) else { return }
+        completed.insert(quest, at: 0)
         pendingReveal = quest
-    }
 
-    private func nextUnseenQuest() -> MapQuest? {
-        while nextCatalogIndex < city.quests.count {
-            let candidate = city.quests[nextCatalogIndex]
-            nextCatalogIndex += 1
-            if !choices.contains(candidate) && !completed.contains(candidate) {
-                return candidate
-            }
+        // A restored quest may be outside this session's three offers.
+        guard let slot = offeredQuests.firstIndex(where: { $0.quest == quest }) else { return }
+        let next = city.quests.first { candidate in
+            !completed.contains(candidate) && !offeredQuests.contains { $0.quest == candidate }
         }
-        return nil
+        if let next {
+            offeredQuests[slot] = MapQuestOffer(next, in: city)
+        } else {
+            offeredQuests.remove(at: slot)
+        }
     }
 
     func frameForReveal(_ quest: MapQuest, reducedMotion: Bool) {
         let bounds = quest.pocket(in: city.atlas).bounds.insetBy(dx: -90, dy: -110)
         // Jump straight to street level if we're zoomed out so fog is visible for the reveal wave.
-        let animateCamera = !reducedMotion && camera.fog > 0.5
+        let animateCamera = !reducedMotion && camera.fogOpacity > 0.5
         camera.frameQuest(bounds, animated: animateCamera)
     }
 
@@ -181,10 +136,8 @@ final class MapScreenModel {
 
     func reset(reducedMotion: Bool) {
         navigate(.nearby, reducedMotion: reducedMotion)
-        let initialCount = min(3, city.quests.count)
-        choices = Array(city.quests.prefix(initialCount))
-        nextCatalogIndex = initialCount
-        active = nil
+        offeredQuests = city.initialOffers
+        activeQuest = nil
         completed = []
         coverage = MapCoverage(path: MapAtlas.initialPath, atlas: city.atlas)
     }

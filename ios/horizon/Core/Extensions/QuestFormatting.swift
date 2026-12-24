@@ -10,6 +10,10 @@ import SwiftUI
 extension Quest {
     /// "45 min", "1 hr", "1 hr 30 min"
     var formattedActivityTime: String {
+        Self.formatActivityMinutes(estimatedActivityMinutes)
+    }
+
+    static func formatActivityMinutes(_ estimatedActivityMinutes: Int) -> String {
         if estimatedActivityMinutes < 60 {
             return "\(estimatedActivityMinutes) min"
         }
@@ -43,7 +47,11 @@ extension Quest {
 extension LocationInformation {
     /// "2.4 mi", nil when the backend sent no distance.
     var formattedDistanceMiles: String? {
-        distanceMiles.map { String(format: "%.1f mi", $0) }
+        distanceMiles.map { Self.formatMiles($0) }
+    }
+
+    static func formatMiles(_ miles: Double) -> String {
+        String(format: "%.1f mi", miles)
     }
 }
 

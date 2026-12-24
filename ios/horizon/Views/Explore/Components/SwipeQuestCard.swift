@@ -24,23 +24,22 @@ struct SwipeQuestCard: View {
     let onCommit: () -> Void
 
     init(
-        quest: MapQuest,
-        city: MapCity,
+        offer: MapQuestOffer,
         position: Int,
         total: Int,
         onPass: @escaping () -> Void,
         onCommit: @escaping () -> Void
     ) {
-        let location = quest.locationInformation(in: city)
+        let quest = offer.quest
         self.photoData = nil
-        self.placeLine = Self.formatPlaceLine(location)
+        self.placeLine = "\(quest.place) · \(LocationInformation.formatMiles(offer.distanceMiles))"
         self.isDescribed = false
         self.title = quest.title
-        self.difficulty = quest.difficulty(in: city)
-        self.activityTime = Self.formatActivityMinutes(quest.estimatedActivityMinutes(in: city))
+        self.difficulty = offer.difficulty
+        self.activityTime = Quest.formatActivityMinutes(offer.estimatedActivityMinutes)
         self.comfortZoneEdges = []
         self.descriptionText = quest.clue
-        self.categories = quest.categories(in: city)
+        self.categories = offer.categories
         self.position = position
         self.total = total
         self.onPass = onPass
@@ -151,15 +150,6 @@ struct SwipeQuestCard: View {
             return "\(location.name) · \(distance)"
         }
         return location.name
-    }
-
-    private static func formatActivityMinutes(_ minutes: Int) -> String {
-        if minutes < 60 {
-            return "\(minutes) min"
-        }
-        let hours = minutes / 60
-        let remainder = minutes % 60
-        return remainder == 0 ? "\(hours) hr" : "\(hours) hr \(remainder) min"
     }
 }
 

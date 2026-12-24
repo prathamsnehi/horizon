@@ -1,4 +1,3 @@
-import CoreGraphics
 import MapKit
 
 final class MapCoverage {
@@ -15,30 +14,27 @@ final class MapCoverage {
     }
 
     private func polygon(for component: CGPath) -> MKPolygon? {
-        var loops: [[CGPoint]] = []
+        var rings: [[MKMapPoint]] = []
         component.applyWithBlock { element in
             let item = element.pointee
             switch item.type {
-            case .moveToPoint: loops.append([item.points[0]])
-            case .addLineToPoint: loops[loops.count - 1].append(item.points[0])
+            case .moveToPoint: rings.append([self.atlas.mapPoint(item.points[0])])
+            case .addLineToPoint: rings[rings.count - 1].append(self.atlas.mapPoint(item.points[0]))
             default: break
             }
         }
-        func signedArea(_ loop: [CGPoint]) -> CGFloat {
-            var sum: CGFloat = 0
-            var previous = loop.last!
-            for point in loop {
-                sum += previous.x * point.y - point.x * previous.y
-                previous = point
+        // In a connected component, the westernmost vertex belongs to
+        // the exterior. Every other ring is a hole inside it.
+        rings.removeAll { $0.count < 3 }
+        guard !rings.isEmpty else { return nil }
+        if rings.count > 1 {
+            let westEdges = rings.map { $0.lazy.map(\.x).min() ?? .infinity }
+            if let outer = westEdges.indices.min(by: { westEdges[$0] < westEdges[$1] }) {
+                rings.swapAt(0, outer)
             }
-            return sum
         }
-        // Within each connected component the largest ring encloses all holes.
-        let rings = loops.filter { $0.count > 2 }
-            .sorted { abs(signedArea($0)) > abs(signedArea($1)) }
-            .map { $0.map { atlas.coordinate($0) } }
-        guard let exterior = rings.first else { return nil }
-        let holes = rings.dropFirst().map { MKPolygon(coordinates: $0, count: $0.count) }
-        return MKPolygon(coordinates: exterior, count: exterior.count, interiorPolygons: holes)
+        let exterior = rings.removeFirst()
+        let holes = rings.map { MKPolygon(points: $0, count: $0.count) }
+        return MKPolygon(points: exterior, count: exterior.count, interiorPolygons: holes)
     }
 }

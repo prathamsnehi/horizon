@@ -25,7 +25,7 @@ struct MainTabView: View {
 
     @State private var selectedTab: AppTab = .map
     @State private var showingQuest = false
-    @State private var mapDemo = MapDemo()
+    @State private var mapSession = MapSession()
 
     // Owned here so Logbook preserves its navigation stack across tab switches.
     @State private var logbookPath: [Quest] = []
@@ -39,12 +39,12 @@ struct MainTabView: View {
             Tab(AppTab.map.rawValue, systemImage: AppTab.map.icon, value: AppTab.map) {
                 NavigationStack {
                     MapScreen(
-                        model: mapDemo.current,
+                        model: mapSession.current,
                         hasActiveQuest: activeQuest != nil,
                         selectedTab: $selectedTab,
                         openQuest: openQuest
                     )
-                    .id(mapDemo.current.city.id)
+                    .id(mapSession.current.city.id)
                     .toolbar(.hidden, for: .navigationBar)
                     .navigationDestination(isPresented: $showingQuest) {
                         QuestScreen(
@@ -59,7 +59,7 @@ struct MainTabView: View {
             }
 
             Tab(AppTab.explore.rawValue, systemImage: AppTab.explore.icon, value: AppTab.explore) {
-                ExploreScreen(mapDemo: mapDemo, onQuestActivated: openQuest)
+                ExploreScreen(mapSession: mapSession, onQuestActivated: openQuest)
             }
 
             Tab(AppTab.logbook.rawValue, systemImage: AppTab.logbook.icon, value: AppTab.logbook) {
@@ -67,8 +67,8 @@ struct MainTabView: View {
             }
         }
         .tint(Color("AppPrimary"))
-        .task(id: activeQuest?.id) {
-            mapDemo.syncActiveFromStore(activeQuest)
+        .onChange(of: activeQuest?.mapQuestID, initial: true) { _, mapQuestID in
+            mapSession.syncActiveFromStore(mapQuestID)
         }
         .onChange(of: selectedTab) {
             if selectedTab != .map { showingQuest = false }
@@ -81,7 +81,7 @@ struct MainTabView: View {
     }
 
     private func completeQuest(_ quest: Quest) {
-        mapDemo.completeActive(mapQuestID: quest.mapQuestID)
+        mapSession.completeActive(mapQuestID: quest.mapQuestID)
         showingQuest = false
         selectedTab = .map
     }

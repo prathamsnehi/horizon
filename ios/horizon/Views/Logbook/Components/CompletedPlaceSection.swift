@@ -23,31 +23,12 @@ struct CompletedPlaceSection: View {
                 }
                 .clipShape(RoundedRectangle(cornerRadius: 18))
 
-            VStack(alignment: .leading, spacing: 3) {
-                Text(location.name)
-                    .font(.title3)
-                    .fontWeight(.semibold)
-                    .foregroundStyle(Color("AppPrimaryText"))
-                Text(location.address)
-                    .font(.footnote)
-                    .foregroundStyle(Color("AppSecondaryText"))
-            }
+            PlaceAddress(location: location)
 
             QuestMapCard(location: location)
                 .padding(.top, 4)
 
-            if !location.locationDescription.isEmpty {
-                Text(location.locationDescription)
-                    .font(.subheadline)
-                    .italic()
-                    .foregroundStyle(Color("AppSecondaryText"))
-                    .padding(.leading, 13)
-                    .overlay(alignment: .leading) {
-                        RoundedRectangle(cornerRadius: 1.5)
-                            .fill(Color("AppPrimary"))
-                            .frame(width: 3)
-                    }
-            }
+            PlaceNote(location: location)
         }
     }
 }

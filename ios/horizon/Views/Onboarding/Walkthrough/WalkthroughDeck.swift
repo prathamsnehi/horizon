@@ -92,7 +92,7 @@ struct WalkthroughDeck: View {
             // the full screen, not just the deck's inset frame.
             if let pending = pendingCommit {
                 CommitConfirmCard(
-                    quest: pending.quest,
+                    questTitle: pending.quest.title,
                     hasActiveQuest: false,
                     onCommit: { resolve(pending, committed: true) },
                     onCancel: { resolve(pending, committed: false) }

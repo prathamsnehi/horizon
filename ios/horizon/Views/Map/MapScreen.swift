@@ -2,56 +2,53 @@ import SwiftUI
 
 struct MapScreen: View {
     let model: MapScreenModel
+    let hasActiveQuest: Bool
     @Binding var selectedTab: MainTabView.AppTab
     let openQuest: () -> Void
-    let chooseCity: (MapCity) -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reducedMotion
     @Environment(\.scenePhase) private var scenePhase
     @State private var visible = false
-    @State private var headingHeight: CGFloat = 46
     @State private var mapRevision = 0
-    @State private var sheetHeight: CGFloat = 142
 
     private var mapAvailable: Bool { model.camera.failure == nil }
+
+    private var showNoQuestNudge: Bool {
+        mapAvailable && !hasActiveQuest && model.camera.perspective == .nearby && model.pendingReveal == nil
+    }
+
+    private var revealTaskID: String {
+        "\(visible)-\(selectedTab)-\(model.pendingReveal?.id.rawValue ?? -1)"
+    }
 
     var body: some View {
         GeometryReader { proxy in
             ZStack {
                 if mapAvailable {
-                    SatelliteMap(model: model, reducedMotion: reducedMotion,
-                                 bottomInset: proxy.safeAreaInsets.bottom + sheetHeight)
-                        .animation(motion, value: sheetHeight)
-                        .id(mapRevision)
-                        .ignoresSafeArea()
+                    SatelliteMap(
+                        model: model,
+                        reducedMotion: reducedMotion,
+                        bottomInset: proxy.safeAreaInsets.bottom,
+                        onOpenQuest: openQuest
+                    )
+                    .id(mapRevision)
+                    .ignoresSafeArea()
                 } else {
                     unavailable
                 }
+
                 VStack(spacing: 0) {
                     MapControls(model: model, mapAvailable: mapAvailable, openQuest: openQuest)
                         .padding(.horizontal, 20)
-                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { headingHeight = $0 }
-                    Spacer(minLength: 10)
-                    VStack(spacing: 0) {
-                        if mapAvailable {
-                            MapQuestSheet(model: model, height: proxy.size.height - headingHeight - 100,
-                                          complete: complete, chooseCity: chooseCity)
-                                .disabled(model.pendingReveal != nil)
-                            Divider().padding(.horizontal, 20)
-                        }
-                        tabs
+                    Spacer()
+                    if showNoQuestNudge {
+                        noQuestNudge
+                            .padding(.bottom, 34)
+                            .transition(.opacity)
                     }
-                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { sheetHeight = $0 }
-                    .background {
-                        UnevenRoundedRectangle(topLeadingRadius: 30, topTrailingRadius: 30)
-                            .fill(Color("AppSurface"))
-                            .ignoresSafeArea(edges: .bottom)
-                            .shadow(color: .black.opacity(0.14), radius: 18, y: -4)
-                    }
-                    .animation(motion, value: model.selected)
-                    .animation(motion, value: model.expanded)
                 }
                 .padding(.top, 8)
+                .animation(reducedMotion ? nil : .snappy(duration: 0.25), value: showNoQuestNudge)
             }
         }
         .background { AmbientBackground() }
@@ -59,64 +56,47 @@ struct MapScreen: View {
         .onAppear { visible = true }
         .onChange(of: visible && selectedTab == .map && scenePhase == .active && !reducedMotion) { _, active in
             model.camera.animateFog = active
-            if !active { model.finishAnimations() }
+            if !active && model.pendingReveal == nil { model.finishAnimations() }
         }
         .onDisappear {
             visible = false
             model.camera.animateFog = false
-            model.finishAnimations()
+            if model.pendingReveal == nil { model.finishAnimations() }
         }
-    }
-
-    private var motion: Animation? { reducedMotion ? nil : .snappy(duration: 0.34) }
-
-    private func complete(_ quest: MapQuest) {
-        withAnimation(motion, completionCriteria: .removed) {
-            model.complete(quest)
-        } completion: {
+        .task(id: revealTaskID) {
+            guard visible, selectedTab == .map, let quest = model.pendingReveal else { return }
+            model.frameForReveal(quest, reducedMotion: reducedMotion)
+            if !reducedMotion {
+                try? await Task.sleep(for: .milliseconds(380))
+                guard !Task.isCancelled else { return }
+            }
             model.reveal(quest, animated: !reducedMotion)
         }
     }
 
-    // Only the map root folds navigation into the sheet. The other screens
-    // keep the system tab bar and the same TabView selection.
-    private var tabs: some View {
-        HStack(spacing: 4) {
-            ForEach(MainTabView.AppTab.allCases, id: \.self) { tab in
-                let selected = tab == selectedTab
-                Button {
-                    if tab == .map {
-                        model.navigate(.nearby, reducedMotion: reducedMotion)
-                    } else {
-                        selectedTab = tab
-                    }
-                } label: {
-                    VStack(spacing: 4) {
-                        Image(systemName: tab.icon)
-                            .font(.title3)
-                            .frame(height: 24)
-                        Text(tab.rawValue)
-                            .font(.caption.weight(.semibold))
-                    }
-                    .foregroundStyle(selected ? Color("AppPrimaryText") : Color("AppSecondaryText"))
-                    .frame(maxWidth: .infinity, minHeight: 50)
-                    .background {
-                        if selected {
-                            Capsule().fill(Color("AppPrimary").opacity(0.25))
-                        }
-                    }
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(PressableButtonStyle())
-                .accessibilityLabel(tab.rawValue)
-                .accessibilityAddTraits(selected ? .isSelected : [])
+    private var noQuestNudge: some View {
+        Button {
+            selectedTab = .explore
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: "sparkles")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Color("AppPrimary"))
+                Text("Pick a quest in Explore")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Color("AppPrimaryText"))
+                Image(systemName: "chevron.right")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(Color("AppSecondaryText"))
             }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 11)
+            .contentShape(Capsule())
         }
+        .liquidGlass(in: Capsule())
+        .buttonStyle(PressableButtonStyle())
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-        .padding(.horizontal, 20)
-        .padding(.vertical, 8)
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("Tabs")
+        .accessibilityLabel("Pick a quest in Explore")
     }
 
     private var unavailable: some View {

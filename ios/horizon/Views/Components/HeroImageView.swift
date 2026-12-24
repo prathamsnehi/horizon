@@ -26,7 +26,9 @@ struct HeroImageView: View {
         image
             .resizable()
             .scaledToFill()
-            // Decorative place/quest imagery; the place name is text nearby.
+            // Decorative place/quest imagery; clipped frames still allow hit-testing
+            // on scaledToFill overflow unless explicitly disabled.
+            .allowsHitTesting(false)
             .accessibilityHidden(true)
     }
 }

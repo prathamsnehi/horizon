@@ -9,10 +9,34 @@
 import SwiftUI
 
 struct CommitConfirmCard: View {
-    let quest: Quest
+    private let questTitle: String
     let hasActiveQuest: Bool
     let onCommit: () -> Void
     let onCancel: () -> Void
+
+    init(
+        quest: MapQuest,
+        hasActiveQuest: Bool,
+        onCommit: @escaping () -> Void,
+        onCancel: @escaping () -> Void
+    ) {
+        self.questTitle = quest.title
+        self.hasActiveQuest = hasActiveQuest
+        self.onCommit = onCommit
+        self.onCancel = onCancel
+    }
+
+    init(
+        quest: Quest,
+        hasActiveQuest: Bool,
+        onCommit: @escaping () -> Void,
+        onCancel: @escaping () -> Void
+    ) {
+        self.questTitle = quest.title
+        self.hasActiveQuest = hasActiveQuest
+        self.onCommit = onCommit
+        self.onCancel = onCancel
+    }
 
     var body: some View {
         ZStack {
@@ -23,7 +47,7 @@ struct CommitConfirmCard: View {
             VStack(alignment: .leading, spacing: 14) {
                 Eyebrow(text: "One at a time", color: Color("AppPrimary"))
 
-                Text(quest.title)
+                Text(questTitle)
                     .font(.title3)
                     .fontWeight(.semibold)
                     .foregroundStyle(Color("AppPrimaryText"))

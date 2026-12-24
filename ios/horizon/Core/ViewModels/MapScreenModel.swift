@@ -8,6 +8,14 @@ final class MapDemo {
     private(set) var current = MapScreenModel(city: .chicago)
     @ObservationIgnored private var visits: [MapCity.ID: MapScreenModel] = [:]
 
+    func model(for city: MapCity) -> MapScreenModel {
+        if current.city.id == city.id { return current }
+        if let existing = visits[city.id] { return existing }
+        let created = MapScreenModel(city: city)
+        visits[city.id] = created
+        return created
+    }
+
     func choose(_ city: MapCity) {
         guard city.id != current.city.id else { return }
         let perspective = current.camera.perspective
@@ -18,6 +26,48 @@ final class MapDemo {
         next.navigate(perspective, reducedMotion: true)
         current = next
     }
+
+    func activate(_ quest: MapQuest, in city: MapCity) {
+        if current.city.id != city.id {
+            current.clearActive()
+        }
+        for (id, model) in visits where id != city.id {
+            model.clearActive()
+        }
+        let target = model(for: city)
+        target.activate(quest)
+        if current.city.id != city.id {
+            choose(city)
+        }
+    }
+
+    func completeActive(mapQuestID: Int?) {
+        if let mapQuestID, let match = MapCity.find(mapQuestID: mapQuestID) {
+            if current.city.id != match.city.id {
+                choose(match.city)
+            }
+            current.complete(match.quest)
+        } else if let active = current.active {
+            current.complete(active)
+        }
+    }
+
+    func syncActiveFromStore(_ activeQuest: Quest?) {
+        guard let mapQuestID = activeQuest?.mapQuestID,
+              let match = MapCity.find(mapQuestID: mapQuestID) else {
+            current.clearActive()
+            for model in visits.values { model.clearActive() }
+            return
+        }
+        if current.city.id != match.city.id {
+            current.clearActive()
+        }
+        for (id, model) in visits where id != match.city.id {
+            model.clearActive()
+        }
+        let target = model(for: match.city)
+        target.syncActive(match.quest)
+    }
 }
 
 @Observable
@@ -25,41 +75,34 @@ final class MapDemo {
 final class MapScreenModel {
     let city: MapCity
     let camera: MapCameraModel
-    private(set) var selected: MapQuest?
-    var expanded = false
     private(set) var choices: [MapQuest]
+    private(set) var active: MapQuest?
     private(set) var completed: [MapQuest] = []
     private(set) var coverage: MapCoverage
-    private(set) var showingReward = false
     private(set) var pendingReveal: MapQuest?
     private(set) var coverageBeforeReveal: MapCoverage?
+    @ObservationIgnored private var nextCatalogIndex: Int
+
+    /// Up to three available quests for Explore (excluding the active quest while in progress).
+    var availableChoices: [MapQuest] {
+        choices.filter { $0 != active }
+    }
+
+    var isAllCompleted: Bool {
+        choices.isEmpty && active == nil
+    }
 
     init(city: MapCity) {
         self.city = city
         camera = MapCameraModel(city: city)
-        choices = Array(city.quests.prefix(3))
+        let initialCount = min(3, city.quests.count)
+        choices = Array(city.quests.prefix(initialCount))
+        nextCatalogIndex = initialCount
         coverage = MapCoverage(path: MapAtlas.initialPath, atlas: city.atlas)
-    }
-
-    func select(_ quest: MapQuest?, reducedMotion: Bool) {
-        guard pendingReveal == nil else { return }
-        if let quest, !choices.contains(quest) { return }
-        finishAnimations()
-        expanded = false
-        showingReward = false
-        selected = quest
-        if let quest {
-            camera.frameQuest(quest.pocket(in: city.atlas).bounds.insetBy(dx: -90, dy: -110), animated: !reducedMotion)
-        } else {
-            camera.fly(to: city.nearbyPose, animated: !reducedMotion)
-        }
     }
 
     func navigate(_ perspective: MapPerspective, reducedMotion: Bool) {
         finishAnimations()
-        expanded = false
-        selected = nil
-        showingReward = false
         switch perspective {
         case .nearby: camera.fly(to: city.nearbyPose, animated: !reducedMotion)
         case .country: camera.fly(to: city.countryPose, animated: !reducedMotion)
@@ -67,24 +110,59 @@ final class MapScreenModel {
         }
     }
 
-    func complete(_ quest: MapQuest) {
-        guard selected == quest, let slot = choices.firstIndex(of: quest) else { return }
-
-        let next = choices.count + completed.count
-        if next < city.quests.count {
-            choices[slot] = city.quests[next]
-        } else {
-            choices.remove(at: slot)
-        }
-
-        completed.insert(quest, at: 0)
-        pendingReveal = quest
-        expanded = false
-        selected = nil
-        showingReward = true
+    func activate(_ quest: MapQuest) {
+        finishAnimations()
+        active = quest
     }
 
-    // Commit the map change only when the quest card has finished collapsing.
+    func syncActive(_ quest: MapQuest) {
+        active = quest
+        if !choices.contains(quest) && !completed.contains(quest) {
+            if choices.count < 3 {
+                choices.append(quest)
+            }
+        }
+    }
+
+    func clearActive() {
+        active = nil
+    }
+
+    func complete(_ quest: MapQuest) {
+        if let slot = choices.firstIndex(of: quest) {
+            if let replacement = nextUnseenQuest() {
+                choices[slot] = replacement
+            } else {
+                choices.remove(at: slot)
+            }
+        }
+        if active == quest {
+            active = nil
+        }
+        if !completed.contains(quest) {
+            completed.insert(quest, at: 0)
+        }
+        pendingReveal = quest
+    }
+
+    private func nextUnseenQuest() -> MapQuest? {
+        while nextCatalogIndex < city.quests.count {
+            let candidate = city.quests[nextCatalogIndex]
+            nextCatalogIndex += 1
+            if !choices.contains(candidate) && !completed.contains(candidate) {
+                return candidate
+            }
+        }
+        return nil
+    }
+
+    func frameForReveal(_ quest: MapQuest, reducedMotion: Bool) {
+        let bounds = quest.pocket(in: city.atlas).bounds.insetBy(dx: -90, dy: -110)
+        // Jump straight to street level if we're zoomed out so fog is visible for the reveal wave.
+        let animateCamera = !reducedMotion && camera.fog > 0.5
+        camera.frameQuest(bounds, animated: animateCamera)
+    }
+
     func reveal(_ quest: MapQuest, animated: Bool) {
         guard pendingReveal == quest else { return }
         pendingReveal = nil
@@ -103,7 +181,10 @@ final class MapScreenModel {
 
     func reset(reducedMotion: Bool) {
         navigate(.nearby, reducedMotion: reducedMotion)
-        choices = Array(city.quests.prefix(3))
+        let initialCount = min(3, city.quests.count)
+        choices = Array(city.quests.prefix(initialCount))
+        nextCatalogIndex = initialCount
+        active = nil
         completed = []
         coverage = MapCoverage(path: MapAtlas.initialPath, atlas: city.atlas)
     }

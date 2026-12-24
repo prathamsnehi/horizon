@@ -33,6 +33,7 @@ class Quest {
     // Origin (client-side; not sent by backend):
     var origin: QuestOrigin = QuestOrigin.personalized
     var userPrompt: String? // the text the user typed, for .described quests only
+    var mapQuestID: Int? = nil // links a committed city quest back to its MapQuest pocket
 
     // Location-Based Properties:
     var locationInformation: LocationInformation?
@@ -60,7 +61,8 @@ class Quest {
         origin: QuestOrigin = .personalized,
         userPrompt: String? = nil,
         locationInformation: LocationInformation? = nil,
-        locationPhotoData: Data? = nil
+        locationPhotoData: Data? = nil,
+        mapQuestID: Int? = nil
     ) {
         self.id = UUID()
         self.title = title
@@ -73,6 +75,7 @@ class Quest {
         self.userPrompt = userPrompt
         self.locationInformation = locationInformation
         self.locationPhotoData = locationPhotoData
+        self.mapQuestID = mapQuestID
         self.createdAt = Date()
         self.updatedAt = Date()
     }

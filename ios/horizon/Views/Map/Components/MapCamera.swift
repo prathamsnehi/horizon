@@ -79,24 +79,20 @@ struct MapPose {
 }
 
 @Observable final class MapCameraModel {
-    // A pan changes the ground projection, but the header and sheet only
-    // need invalidation when their controls actually change.
+    // A pan changes the ground projection, but the controls only
+    // need invalidation when perspective or fog changes.
     @ObservationIgnored var pose: MapPose {
         didSet {
             if pose.perspective != perspective { perspective = pose.perspective }
-            if pose.canTilt != canTilt { canTilt = pose.canTilt }
             if pose.fog != fog { fog = pose.fog }
         }
     }
     private(set) var perspective = MapPerspective.nearby
-    private(set) var canTilt = true
     private(set) var fog = 1.0
     var animateFog = false
     var projection = GroundProjection()
     var footprint = CGPath(rect: .zero, transform: nil)
     var previousFootprint: CGPath?
-    private var preferredPitch = MapPose.defaultPitch
-    var is3D: Bool { preferredPitch > 0 }
     var failure: String?
     @ObservationIgnored weak var surface: MapSurface?
 
@@ -107,46 +103,34 @@ struct MapPose {
         pose = city.nearbyPose
     }
 
-    func setManualPitch(_ degrees: Double) {
-        preferredPitch = degrees > 0.5 ? min(60, degrees) : 0
-    }
-
-    func toggle3D(animated: Bool) {
-        preferredPitch = is3D ? 0 : MapPose.defaultPitch
-        fly(to: pose, animated: animated)
-    }
-
     func fly(to destination: MapPose, animated: Bool) {
         var target = destination
-        target.pitch = target.canTilt ? preferredPitch : 0
+        target.pitch = target.canTilt ? MapPose.defaultPitch : 0
         guard let surface else { pose = target; return }
         surface.fly(to: target, animated: animated)
     }
 
     func frameQuest(_ rect: CGRect, animated: Bool) {
         let size = surface?.bounds.size ?? CGSize(width: 390, height: 844)
-        let availableHeight = max(120, size.height - 440)
+        let availableHeight = max(120, size.height - 220)
         let meters = max(rect.width / 0.88, rect.height * size.width / availableHeight)
-        let offset = -35 * meters / max(size.width, 1)
-        let center = atlas.coordinate(CGPoint(x: rect.midX, y: rect.midY + offset))
+        let center = atlas.coordinate(CGPoint(x: rect.midX, y: rect.midY))
         let distance = meters * max(1.8, size.height / size.width * 2.1)
         fly(to: MapPose(center: center, distance: distance), animated: animated)
     }
 }
 
-struct SatelliteMap: View, Animatable {
+struct SatelliteMap: View {
     let model: MapScreenModel
     let reducedMotion: Bool
-    var bottomInset: CGFloat
-
-    // Move the focus and Maps credit with the sheet without resizing the map.
-    var animatableData: CGFloat {
-        get { bottomInset }
-        set { bottomInset = newValue }
-    }
+    let bottomInset: CGFloat
+    let onOpenQuest: () -> Void
 
     var body: some View {
-        NativeMap(model: model, reducedMotion: reducedMotion, bottomInset: bottomInset)
+        // Subscribe to model state that MapSurface renders directly in UIKit.
+        let _ = (model.active, model.coverage)
+        NativeMap(model: model, reducedMotion: reducedMotion,
+                  bottomInset: bottomInset, onOpenQuest: onOpenQuest)
     }
 }
 
@@ -154,15 +138,16 @@ private struct NativeMap: UIViewRepresentable {
     let model: MapScreenModel
     let reducedMotion: Bool
     let bottomInset: CGFloat
+    let onOpenQuest: () -> Void
 
     func makeUIView(context: Context) -> MapSurface {
-        let surface = MapSurface(model: model)
+        let surface = MapSurface(model: model, onOpenQuest: onOpenQuest)
         model.camera.surface = surface
         return surface
     }
 
     func updateUIView(_ view: MapSurface, context: Context) {
-        view.update(bottomInset: bottomInset, reducedMotion: reducedMotion)
+        view.update(bottomInset: bottomInset, reducedMotion: reducedMotion, onOpenQuest: onOpenQuest)
     }
 
     static func dismantleUIView(_ view: MapSurface, coordinator: ()) {

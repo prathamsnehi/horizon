@@ -5,9 +5,9 @@ hangs off it. The [current assignment](todo.md) is the first step.
 
 ## Map demo
 
-After onboarding, Map opens at State and Washington in Chicago. Tap the
-city name in the bottom sheet to compare locations at the same view level.
-Each city has its own fixed starting dot, quest list and explored areas.
+After onboarding, Map opens at State and Washington in Chicago. Switch cities
+from the city picker in the Explore tab to compare locations at the same view
+level. Each city has its own fixed starting dot, quest list, and explored areas.
 
 | City | Country view | Quests |
 | --- | --- | ---: |
@@ -18,56 +18,51 @@ Each city has its own fixed starting dot, quest list and explored areas.
 | Cape Town | South Africa | 6 |
 | Sydney | Australia | 6 |
 
-The map and sheet offer up to three destinations at a time. Chicago starts
-with Chicago Theatre, Daley Plaza and Chicago Cultural Center.
-Select a destination and tap **Complete quest**. The sheet collapses first,
-then a wave of light reveals the new ground around the destination.
-Reduce Motion skips the wave. Previously explored ground stays visible.
-Only that pin is replaced, in catalog order, until no more quests remain.
-The sheet lists completed places newest first. Reset clears only the
-selected city. Relaunching returns to Chicago and clears all demo progress.
+Explore serves up to three destinations at a time from the selected city’s
+local quest catalog (without fetching from Firebase). Chicago starts with
+Chicago Theatre, Daley Plaza, and Chicago Cultural Center. Swiping right and
+confirming commits to that quest and opens the Quest screen; completing it via
+the photo/journal flow saves to Logbook, returns to the Map tab, frames the
+destination, and plays a wave of light revealing the new ground (Reduce Motion
+skips the wave). Previously explored ground stays visible, and the completed
+slot is replaced in catalog order until no more quests remain. Resetting a city
+in Explore clears that city’s demo exploration.
 
-The Map tab uses one full-screen MapKit satellite view at every scale.
-MapKit draws the ground and sky behind the header and under the sheet.
-The sheet moves the camera focus and Maps credit without resizing the map.
-Nearby starts tilted, with a 2D/3D toggle at street level. Country frames
-the selected country. Globe uses a wide zoom corrected for latitude.
-Earth can extend past the sides on tall screens. Drag to spin it or tap
-the city marker to fly back.
+The Map tab uses one full-screen MapKit satellite view at every scale behind
+the standard iOS bottom tab bar. MapKit draws the ground and sky edge-to-edge,
+with the camera focus and Maps credit inset cleanly above the tab bar. Nearby
+is always 3D (tilted at street level). Country frames the selected country.
+Globe uses a wide zoom corrected for latitude. Earth can extend past the sides
+on tall screens. Drag to spin it or tap the city marker to fly back.
 
 Flights to or from a city take up to about 1.5 seconds. In-memory MapKit
 satellite snapshots of the selected city and its surroundings fill
 intermediate scales as tiles load. For Country and Globe landings, each
-snapshot accounts for the space occupied by the sheet and status bar.
-The horizon, coastlines and city marker should stay in place as the
-snapshot fades. Country and Globe share a geographic center. Their zoom
-duration depends on the distance between the presets.
-Flights request the display's highest refresh rate. Touching the map
+snapshot accounts for the safe-area insets. The horizon, coastlines and city
+marker should stay in place as the snapshot fades. Country and Globe share a
+geographic center. Their zoom duration depends on the distance between the
+presets. Flights request the display's highest refresh rate. Touching the map
 interrupts a flight. Reduce Motion jumps directly to the destination.
 
 Streets and buildings are faintly visible through pale or blue-gray fog.
 Unlocked blocks are fully clear. The soft transition lies outside the
 unlocked area, and the reveal wave moves it outward without covering
-streets that were already clear. Pins and the location dot stay above the
-fog. The mask and Metal texture share a projection calculated from known
-ground coordinates. Sampling screen points can hit rooftops and distort
-the mask during a drag. Wind moves the clouds even while the map is still.
-Low Power Mode reduces the wind refresh rate from 30 to 15 Hz.
-Reduce Motion and serious thermal pressure pause the wind. Country and
+streets that were already clear. When a quest is active, only that active
+quest’s pin and the location dot stay above the fog (tapping the pin opens the
+Quest screen). When no quest is active in Nearby view, a subtle bottom nudge
+invites the user to pick one in Explore. The mask and Metal texture share a
+projection calculated from known ground coordinates. Sampling screen points can
+hit rooftops and distort the mask during a drag. Wind moves the clouds even
+while the map is still. Low Power Mode reduces the wind refresh rate from 30 to
+15 Hz. Reduce Motion and serious thermal pressure pause the wind. Country and
 Globe fade out the fog. A native polygon highlights explored ground as the
-camera rises, with a single city marker when individual blocks become
-too small to see.
+camera rises, with a single city marker when individual blocks become too small
+to see.
 
-The title sits directly on the map, with glass backgrounds confined to
-the circular bookmark and 2D/3D controls.
-
-One bottom sheet holds the quest count, city selector, Nearby, Country and Globe shortcuts,
-and the three app tabs. Tap the quest heading or drag up to reveal the
-labeled views and quest list. Tap Nearby or the Map tab to recenter on the dot.
-
-The bookmark opens the original Quest screen. Accepting a card in Explore
-opens the same screen. Its completion flow saves to Logbook. Map completions
-never change saved quests, request location, or call quest generation.
+The top-left circular glass bookmark button opens the Quest screen. The
+top-right stacks two circular glass view-mode buttons vertically, showing only
+the two scales that are not currently active (Country and Globe while Nearby;
+Nearby and Globe while Country; Nearby and Country while Globe).
 
 ## Screens
 

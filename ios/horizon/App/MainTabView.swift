@@ -15,39 +15,51 @@ struct MainTabView: View {
         var icon: String {
             switch self {
             case .map: "map.fill"
-            case .explore: "globe.americas.fill"    
+            case .explore: "globe.americas.fill"
             case .logbook: "book.closed"
             }
         }
     }
 
+    @Query private var quests: [Quest]
+
     @State private var selectedTab: AppTab = .map
     @State private var showingQuest = false
     @State private var mapDemo = MapDemo()
 
-    // Owned here so completing a quest in QuestScreen can deep-link into the Logbook.
+    // Owned here so Logbook preserves its navigation stack across tab switches.
     @State private var logbookPath: [Quest] = []
+
+    private var activeQuest: Quest? {
+        quests.first { $0.status == .active }
+    }
 
     var body: some View {
         TabView(selection: $selectedTab) {
             Tab(AppTab.map.rawValue, systemImage: AppTab.map.icon, value: AppTab.map) {
                 NavigationStack {
-                    MapScreen(model: mapDemo.current, selectedTab: $selectedTab, openQuest: openQuest,
-                              chooseCity: mapDemo.choose)
-                        .id(mapDemo.current.city.id)
-                        .toolbar(.hidden, for: .tabBar)
-                        .toolbar(.hidden, for: .navigationBar)
-                        .navigationDestination(isPresented: $showingQuest) {
-                            QuestScreen(selectedTab: $selectedTab, logbookPath: $logbookPath)
-                                .navigationBarTitleDisplayMode(.inline)
-                                .toolbar(.visible, for: .navigationBar, .tabBar)
-                                .toolbarBackground(.hidden, for: .navigationBar)
-                        }
+                    MapScreen(
+                        model: mapDemo.current,
+                        hasActiveQuest: activeQuest != nil,
+                        selectedTab: $selectedTab,
+                        openQuest: openQuest
+                    )
+                    .id(mapDemo.current.city.id)
+                    .toolbar(.hidden, for: .navigationBar)
+                    .navigationDestination(isPresented: $showingQuest) {
+                        QuestScreen(
+                            selectedTab: $selectedTab,
+                            onQuestCompleted: completeQuest
+                        )
+                        .navigationBarTitleDisplayMode(.inline)
+                        .toolbar(.visible, for: .navigationBar)
+                        .toolbarBackground(.hidden, for: .navigationBar)
+                    }
                 }
             }
 
             Tab(AppTab.explore.rawValue, systemImage: AppTab.explore.icon, value: AppTab.explore) {
-                ExploreScreen(onQuestActivated: openQuest)
+                ExploreScreen(mapDemo: mapDemo, onQuestActivated: openQuest)
             }
 
             Tab(AppTab.logbook.rawValue, systemImage: AppTab.logbook.icon, value: AppTab.logbook) {
@@ -55,6 +67,9 @@ struct MainTabView: View {
             }
         }
         .tint(Color("AppPrimary"))
+        .task(id: activeQuest?.id) {
+            mapDemo.syncActiveFromStore(activeQuest)
+        }
         .onChange(of: selectedTab) {
             if selectedTab != .map { showingQuest = false }
         }
@@ -63,6 +78,12 @@ struct MainTabView: View {
     private func openQuest() {
         selectedTab = .map
         showingQuest = true
+    }
+
+    private func completeQuest(_ quest: Quest) {
+        mapDemo.completeActive(mapQuestID: quest.mapQuestID)
+        showingQuest = false
+        selectedTab = .map
     }
 }
 

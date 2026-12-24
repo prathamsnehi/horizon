@@ -11,7 +11,7 @@ import SwiftUI
 struct ActiveQuestView: View {
     let quest: Quest
     @Binding var selectedTab: MainTabView.AppTab
-    @Binding var logbookPath: [Quest]
+    let onQuestCompleted: (Quest) -> Void
 
     @State private var showConfetti = false
     @State private var showCompletionFlow = false
@@ -46,8 +46,7 @@ struct ActiveQuestView: View {
                 quest: quest,
                 onCompleted: {
                     showCompletionFlow = false
-                    selectedTab = .logbook
-                    logbookPath = [quest]
+                    onQuestCompleted(quest)
                 },
                 onClose: { showCompletionFlow = false }
             )
@@ -55,14 +54,14 @@ struct ActiveQuestView: View {
     }
 
     /// Only opens the deck — the quest stays active until the user
-    /// actually commits to another one, which swaps it out then
-    /// (`Quest.activate(replacing:)`). Backing out costs nothing.
+    /// actually commits to another one, which swaps it out then.
+    /// Backing out costs nothing.
     private func swapQuest() {
         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
         selectedTab = .explore
     }
 
-    /// Shows confetti burst upon clicking butotn, and opens up the quest completion flow screen
+    /// Shows confetti burst upon clicking button, and opens up the quest completion flow screen
     private func openQuestCompletionScreen() {
         UINotificationFeedbackGenerator().notificationOccurred(.success)
         showConfetti = true // celebration confetti
@@ -73,4 +72,3 @@ struct ActiveQuestView: View {
         }
     }
 }
-

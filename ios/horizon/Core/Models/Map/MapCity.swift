@@ -34,4 +34,13 @@ struct MapCity: Identifiable {
                 countryCenter: .init(latitude: -26, longitude: 134), countryDistance: 15_200_000,
                 quests: MapQuest.sydney)
     ]
+
+    static func find(mapQuestID: Int) -> (city: MapCity, quest: MapQuest)? {
+        for city in all {
+            if let quest = city.quests.first(where: { $0.id.rawValue == mapQuestID }) {
+                return (city, quest)
+            }
+        }
+        return nil
+    }
 }

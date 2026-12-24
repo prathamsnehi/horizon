@@ -2,7 +2,7 @@
 //  BaseCard.swift
 //  horizon
 //
-//  Bookends the feed: the first page (today's actions) and the page
+//  Bookends the feed: the first page (city intro / actions) and the page
 //  after the last quest (end-of-feed form, since the feed loops).
 //
 
@@ -14,26 +14,20 @@ struct BaseCard: View {
     }
 
     let form: Form
+    let city: MapCity
     let hasQuests: Bool
-    let isGenerating: Bool
-    let generationCompleting: Bool
-    /// Last time each action ran — drives the 24h recharge gating. `nil`
-    /// means never used (available now).
-    let curatedLast: Date?
-    let describedLast: Date?
-    let onGenerate: () -> Void
-    let onDescribe: () -> Void
-    let onTuneProfile: () -> Void
+    let activeQuest: MapQuest?
+    let hasCompletedAny: Bool
+    let onBrowse: () -> Void
+    let onViewActive: () -> Void
+    let onResetCity: () -> Void
 
     var body: some View {
         ZStack {
             VStack(spacing: 14) {
                 Spacer()
 
-                Eyebrow(
-                    text: form == .start ? "Today's Quests" : "End of the Line",
-                    color: Color("AppPrimary")
-                )
+                Eyebrow(text: eyebrow, color: Color("AppPrimary"))
 
                 Text(headline)
                     .font(.largeTitle)
@@ -46,29 +40,13 @@ struct BaseCard: View {
                     .foregroundStyle(Color("AppSecondaryText"))
                     .multilineTextAlignment(.center)
 
-                Group {
-                    if isGenerating {
-                        CuratingProgressView(isComplete: generationCompleting)
-                            .padding(.vertical, 24)
-                    } else {
-                        VStack(spacing: 14) {
-                            DailyActionButtons(
-                                curatedLast: curatedLast,
-                                describedLast: describedLast,
-                                onGenerate: onGenerate,
-                                onDescribe: onDescribe
-                            )
-                            TuneProfileButton(action: onTuneProfile)
-                                .padding(.top, 4)
-                        }
-                    }
-                }
-                .padding(.top, 18)
+                actionSection
+                    .padding(.top, 18)
 
                 Spacer()
 
                 if hasQuests {
-                    SwipeCue(text: form == .start ? "swipe to view curated adventures" : "keep swiping to browse again")
+                    SwipeCue(text: form == .start ? "swipe to view quests" : "keep swiping to browse again")
                         .padding(.bottom, 20)
                 }
             }
@@ -80,95 +58,115 @@ struct BaseCard: View {
         )
     }
 
-    private var headline: String {
-        switch form {
-        case .start: "Where will today take you?"
-        case .end: "You've seen them all."
+    // MARK: Copy
+
+    private var eyebrow: String {
+        if hasQuests && form == .end {
+            return "End of the Line"
         }
+        return city.name
+    }
+
+    private var headline: String {
+        if hasQuests {
+            return switch form {
+            case .start: "Where will \(city.name) take you?"
+            case .end: "You've seen these."
+            }
+        }
+        if activeQuest != nil {
+            return "Final quest in progress"
+        }
+        return "All explored."
     }
 
     private var subtitle: String {
-        switch form {
-        case .start:
-            hasQuests
-                ? "Pull a fresh set, describe your own, or swipe through what's waiting."
-                : "Pull a fresh personalized set, or describe exactly what you're after."
-        case .end:
-            "Keep swiping to browse them again, or add something new."
-        }
-    }
-
-}
-
-/// The two daily actions, each gating itself on its own 24h window: the
-/// live button when available, or a dimmed recharge plate when spent.
-/// The TimelineView keeps the bars and "Ready …" times current, and
-/// flips an action back to its button the minute its window elapses.
-private struct DailyActionButtons: View {
-    let curatedLast: Date?
-    let describedLast: Date?
-    let onGenerate: () -> Void
-    let onDescribe: () -> Void
-
-    var body: some View {
-        TimelineView(.periodic(from: .now, by: 60)) { context in
-            let now = context.date
-            VStack(spacing: 14) {
-                if let ready = GenerationLimit.readyDate(since: curatedLast, now: now) {
-                    RechargePlate(
-                        title: "Generate Your Set",
-                        readyText: Self.readyText(for: ready, now: now)
-                    )
-                } else {
-                    GenerateSetButton(action: onGenerate)
+        if hasQuests {
+            switch form {
+            case .start:
+                if activeQuest != nil {
+                    return "Curated stops are ready around \(city.name), and you have an active quest in progress."
                 }
-
-                if let ready = GenerationLimit.readyDate(since: describedLast, now: now) {
-                    RechargePlate(
-                        title: "Describe Your Own",
-                        readyText: Self.readyText(for: ready, now: now)
-                    )
-                } else {
-                    DescribeOwnButton(action: onDescribe)
+                return "Curated stops are ready around \(city.name). Swipe through to pick your next adventure."
+            case .end:
+                if activeQuest != nil {
+                    return "Keep swiping to browse them again, or jump back to your active quest."
                 }
+                return "Keep swiping to browse them again, or switch cities above."
             }
         }
+        if let activeQuest {
+            return "Complete \"\(activeQuest.title)\" to finish unlocking \(city.name)."
+        }
+        return "You've uncovered every stop in \(city.name). Switch cities above or reset to explore again."
     }
 
-    /// Unambiguous within a ≤24h window: a clock time, tagged "tomorrow"
-    /// when it lands on the next calendar day. Kept to two words so the
-    /// plate's single row never wraps.
-    private static func readyText(for date: Date, now: Date) -> String {
-        let time = date.formatted(date: .omitted, time: .shortened)
-        return Calendar.current.isDate(date, inSameDayAs: now)
-            ? "Ready \(time)"
-            : "Tomorrow \(time)"
+    // MARK: Actions
+
+    @ViewBuilder
+    private var actionSection: some View {
+        if hasQuests {
+            VStack(spacing: 12) {
+                if form == .start {
+                    Button(action: onBrowse) {
+                        HStack(spacing: 8) {
+                            Image(systemName: "safari")
+                            Text("Browse Quests")
+                        }
+                        .primaryCapsule()
+                    }
+                    .buttonStyle(PressableButtonStyle())
+                }
+
+                if activeQuest != nil {
+                    SecondaryPillButton(
+                        title: "View Active Quest",
+                        systemImage: "bookmark.fill",
+                        action: onViewActive
+                    )
+                }
+
+                if form == .end && hasCompletedAny {
+                    QuietPillButton(
+                        title: "Reset \(city.name)",
+                        systemImage: "arrow.counterclockwise",
+                        action: onResetCity
+                    )
+                    .padding(.top, 2)
+                }
+            }
+        } else if activeQuest != nil {
+            Button(action: onViewActive) {
+                HStack(spacing: 8) {
+                    Image(systemName: "bookmark.fill")
+                    Text("View Active Quest")
+                }
+                .primaryCapsule()
+            }
+            .buttonStyle(PressableButtonStyle())
+        } else {
+            Button(action: onResetCity) {
+                HStack(spacing: 8) {
+                    Image(systemName: "arrow.counterclockwise")
+                    Text("Reset \(city.name)")
+                }
+                .primaryCapsule()
+            }
+            .buttonStyle(PressableButtonStyle())
+        }
     }
 }
 
-private struct GenerateSetButton: View {
+private struct SecondaryPillButton: View {
+    let title: String
+    let systemImage: String
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
             HStack(spacing: 8) {
-                Image(systemName: "sparkles")
-                Text("Generate Your Set")
-            }
-            .primaryCapsule()
-        }
-        .buttonStyle(PressableButtonStyle())
-    }
-}
-
-private struct DescribeOwnButton: View {
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: 8) {
-                Image(systemName: "square.and.pencil")
-                Text("Describe Your Own")
+                Image(systemName: systemImage)
+                Text(title)
             }
             .font(.subheadline)
             .fontWeight(.medium)
@@ -185,50 +183,16 @@ private struct DescribeOwnButton: View {
     }
 }
 
-/// A spent daily action, reduced to one quiet row: title left, ready
-/// time right. The dimmed, inert plate is the whole "locked" signal —
-/// no lock, no progress. Not a Button — tapping does nothing.
-private struct RechargePlate: View {
+private struct QuietPillButton: View {
     let title: String
-    let readyText: String
-
-    var body: some View {
-        HStack {
-            Text(title)
-                .font(.subheadline)
-                .fontWeight(.medium)
-                .lineLimit(1)
-            Spacer()
-            Text(readyText)
-                .font(.caption)
-                .fontWeight(.semibold)
-                .monospacedDigit()
-                .lineLimit(1)
-                .fixedSize()
-        }
-        .foregroundStyle(Color("AppSecondaryText"))
-        .padding(.vertical, 15)
-        .padding(.horizontal, 20)
-        .frame(maxWidth: .infinity)
-        .background(
-            RoundedRectangle(cornerRadius: 22)
-                .fill(Color("AppSecondaryText").opacity(0.08))
-        )
-    }
-}
-
-/// The third, rarer action: a small content-hugging pill in the warm
-/// AppPrimary wash — the onboarding selected-pill recipe (wash fill,
-/// AppPrimaryText label so the small text stays readable), visibly
-/// tappable but still subordinate to the two daily actions above it.
-private struct TuneProfileButton: View {
+    let systemImage: String
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
             HStack(spacing: 6) {
-                Image(systemName: "gearshape")
-                Text("Tune your profile")
+                Image(systemName: systemImage)
+                Text(title)
             }
             .font(.footnote)
             .fontWeight(.medium)

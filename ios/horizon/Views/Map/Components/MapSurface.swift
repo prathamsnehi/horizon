@@ -3,6 +3,7 @@ import SwiftUI
 
 final class MapSurface: UIView, MKMapViewDelegate {
     private let model: MapScreenModel
+    private var onOpenQuest: () -> Void
     private var camera: MapCameraModel { model.camera }
     private let map = MKMapView()
     private let fog: UIView
@@ -11,14 +12,15 @@ final class MapSurface: UIView, MKMapViewDelegate {
     private var pins: [MapMarker: MapPin] = [:]
     private var highlight: MKMultiPolygon?
     private var coverage: MapCoverage?
-    private var sheetInset: CGFloat = 0
+    private var bottomInset: CGFloat = 0
     private var reducedMotion = false
     private var applyingCamera = false
     private var flight: (from: MapPose, to: MapPose, start: CFTimeInterval?, duration: Double)?
     private var displayLink: CADisplayLink?
 
-    init(model: MapScreenModel) {
+    init(model: MapScreenModel, onOpenQuest: @escaping () -> Void) {
         self.model = model
+        self.onOpenQuest = onOpenQuest
         imagery = FlightImagery(city: model.city)
         fog = UIHostingConfiguration {
             DiscoveryLayer(model: model)
@@ -41,6 +43,7 @@ final class MapSurface: UIView, MKMapViewDelegate {
         map.showsCompass = false
         map.showsScale = false
         map.isRotateEnabled = false
+        map.isPitchEnabled = false
         map.delegate = self
         addSubview(map)
         cityMarker.coordinate = model.city.atlas.origin
@@ -58,15 +61,16 @@ final class MapSurface: UIView, MKMapViewDelegate {
 
     required init?(coder: NSCoder) { fatalError() }
 
-    func update(bottomInset: CGFloat, reducedMotion: Bool) {
+    func update(bottomInset: CGFloat, reducedMotion: Bool, onOpenQuest: @escaping () -> Void) {
+        self.onOpenQuest = onOpenQuest
         if self.reducedMotion != reducedMotion {
             self.reducedMotion = reducedMotion
             if reducedMotion { imagery.pause() }
             else { prepareImagery() }
         }
         if reducedMotion, let flight { fly(to: flight.to, animated: false) }
-        if sheetInset != bottomInset {
-            sheetInset = bottomInset
+        if self.bottomInset != bottomInset {
+            self.bottomInset = bottomInset
             setNeedsLayout()
         }
         if coverage !== model.coverage {
@@ -80,24 +84,23 @@ final class MapSurface: UIView, MKMapViewDelegate {
     override func layoutSubviews() {
         super.layoutSubviews()
         guard !bounds.isEmpty, !applyingCamera else { return }
-        // MapKit owns every pixel, including the sky and the area underneath
-        // the sheet. Only the camera's focus and the Maps credit need insets.
+        // MapKit owns every pixel behind the tab bar. Only the camera's focus
+        // and the Maps attribution need insets.
         let top = window?.safeAreaInsets.top ?? safeAreaInsets.top
-        let bottom = min(sheetInset, max(0, bounds.height - top - 1))
+        let bottom = min(bottomInset, max(0, bounds.height - top - 1))
         let margins = UIEdgeInsets(top: top, left: 0, bottom: bottom, right: 0)
         guard map.frame != bounds || map.layoutMargins != margins else { return }
         let pose = camera.pose
         applyingCamera = true
         map.frame = bounds
         map.layoutMargins = margins
-        // Draw through the sheet's rounded corners, skipping the hidden pixels.
-        fog.frame = CGRect(x: 0, y: 0, width: bounds.width, height: bounds.height - max(0, bottom - 30))
+        fog.frame = bounds
         apply(pose)
         prepareImagery()
     }
 
     private func prepareImagery() {
-        guard !reducedMotion, window != nil, !model.expanded, model.selected == nil else { return }
+        guard !reducedMotion, window != nil else { return }
         imagery.prepare(on: map)
     }
 
@@ -178,7 +181,6 @@ final class MapSurface: UIView, MKMapViewDelegate {
     func mapView(_ mapView: MKMapView, regionDidChangeAnimated animated: Bool) {
         guard !applyingCamera, flight == nil else { return }
         sync()
-        if camera.canTilt { camera.setManualPitch(camera.pose.pitch) }
     }
 
     private func sync() {
@@ -230,12 +232,12 @@ final class MapSurface: UIView, MKMapViewDelegate {
         if !nearby && !showingOverview { map.addAnnotation(cityMarker) }
         var wanted: Set<MapMarker> = []
         if nearby {
-            for quest in model.choices.reversed() {
-                let key = MapMarker.quest(quest)
+            if let active = model.active {
+                let key = MapMarker.quest(active)
                 wanted.insert(key)
-                let pin = place(key, at: quest.coordinate, offset: -13)
-                pin.setSelected(model.selected == quest, reducedMotion: reducedMotion)
-                pin.layer.zPosition = model.selected == quest ? 2 : 1
+                let pin = place(key, at: active.coordinate, offset: -13)
+                pin.setSelected(true, reducedMotion: reducedMotion)
+                pin.layer.zPosition = 2
             }
             wanted.insert(.player)
             place(.player, at: model.city.atlas.origin).layer.zPosition = 3
@@ -250,11 +252,12 @@ final class MapSurface: UIView, MKMapViewDelegate {
         if let existing = pins[marker] {
             pin = existing
         } else {
-            pin = MapPin(marker, selected: false)
-            if case .quest(let quest) = marker {
+            let isQuest: Bool
+            if case .quest = marker { isQuest = true } else { isQuest = false }
+            pin = MapPin(marker, selected: isQuest)
+            if isQuest {
                 pin.addAction(UIAction { [weak self] _ in
-                    guard let self else { return }
-                    self.model.select(self.model.selected == quest ? nil : quest, reducedMotion: self.reducedMotion)
+                    self?.onOpenQuest()
                 }, for: .touchUpInside)
             }
             pins[marker] = pin

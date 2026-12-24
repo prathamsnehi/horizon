@@ -10,7 +10,7 @@ import SwiftData
 
 struct QuestScreen: View {
     @Binding var selectedTab: MainTabView.AppTab
-    @Binding var logbookPath: [Quest]
+    let onQuestCompleted: (Quest) -> Void
     @Query private var quests: [Quest]
 
     private var activeQuest: Quest? {
@@ -19,7 +19,11 @@ struct QuestScreen: View {
 
     var body: some View {
         if let quest = activeQuest {
-            ActiveQuestView(quest: quest, selectedTab: $selectedTab, logbookPath: $logbookPath)
+            ActiveQuestView(
+                quest: quest,
+                selectedTab: $selectedTab,
+                onQuestCompleted: onQuestCompleted
+            )
         } else {
             EmptyQuestView(selectedTab: $selectedTab)
         }
@@ -28,6 +32,6 @@ struct QuestScreen: View {
 
 
 #Preview {
-    QuestScreen(selectedTab: .constant(.map), logbookPath: .constant([]))
+    QuestScreen(selectedTab: .constant(.map), onQuestCompleted: { _ in })
         .modelContainer(PreviewSwiftData.container)
 }

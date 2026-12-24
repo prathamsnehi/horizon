@@ -78,7 +78,5 @@ final class OnboardingFlowScreenModel: ProfileDraft {
             context.insert(profile)
         }
         savedProfile = profile
-
-        FirstGenerationLauncher.fire(profile: profile, context: context)
     }
 }

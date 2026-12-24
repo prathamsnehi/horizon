@@ -45,6 +45,21 @@ static float2 weather(
     return float2(tone, saturate(density + 0.52 * detail));
 }
 
+// World-locked static edge noise (time = 0) so organic cloud fringes stay
+// rock-solid on the exact same streets/buildings while inner clouds drift smoothly.
+static float staticEdgeShift(
+    texture2d<half> tile,
+    float2 ground,
+    float4 phaseA
+) {
+    constexpr sampler linearRepeat(coord::normalized, address::repeat, filter::linear);
+    float bank = tile.sample(linearRepeat, ground / 1950.0 + phaseA.xy).a;
+    float2 rot = float2x2(0.8, 0.6, -0.6, 0.8) * ground;
+    float billow = tile.sample(linearRepeat, (rot + 58.0 * bank) / 816.0 + 0.37 + phaseA.zw).a;
+    float staticDensity = 0.52 * bank + 0.48 * billow;
+    return (staticDensity - 0.5) * 0.42;
+}
+
 static float organicEdge(float angle, float seed) {
     float a = angle + seed;
     return 1.0
@@ -78,13 +93,8 @@ static half coverageAt(float fringe, float shift) {
     return half(smoothstep(0.04, 0.98, fringe + shift * 4.0 * fringe * (1.0 - fringe)));
 }
 
-// Direct GPU SDF Fog Shader:
-// Evaluates <= 128 visible camera-relative unlocked pockets (packed as 4 floats each:
-// x, y, radius, seed) with bounding-circle early-out, organic smooth-min merging,
-// metric SDF feathering, and exact sub-pixel reveal wave animation.
-[[ stitchable ]] half4 cloudCover(
+static half4 evaluateFogCore(
     float2 position,
-    half4 color,
     texture2d<half> tile,
     float2 screen,
     float2 meters,
@@ -100,36 +110,12 @@ static half coverageAt(float fringe, float shift) {
     float revealSeed,
     float progress,
     half4 accent,
-    device const float *pockets,
-    int pocketFloatCount
+    float dPrev
 ) {
-    (void)color;
     float2 ground = groundMeters(position, screen, meters, metersPerPoint, perspective);
     float resolution = max(0.25, metersPerPoint.x);
     float fringeMeters = clamp(46.0, resolution * 10.0, resolution * 26.0);
     float blendK = min(fringeMeters * 1.4, 58.0);
-
-    // Evaluate signed distance across all previously unlocked visible pockets.
-    float dPrev = 1e6;
-    int pocketCount = pocketFloatCount / 4;
-    for (int i = 0; i < pocketCount; ++i) {
-        int base = i * 4;
-        float r = pockets[base + 2];
-        if (r <= 0.5) {
-            continue;
-        }
-        float2 c = float2(pockets[base], pockets[base + 1]);
-        float s = pockets[base + 3];
-
-        // 3-FMA bounding-circle early-out rejects 95%+ of pockets per pixel.
-        float bound = r * 1.38 + fringeMeters + blendK;
-        float2 diff = ground - c;
-        if (dot(diff, diff) > bound * bound) {
-            continue;
-        }
-        float d = pocketSDF(ground, c, r, s, resolution);
-        dPrev = (dPrev > 1e5) ? d : smin(dPrev, d, blendK);
-    }
 
     bool hasReveal = (revealRadius > 1.0 && progress > 0.0001 && progress < 0.9999);
     float dNew = dPrev;
@@ -150,7 +136,7 @@ static half coverageAt(float fringe, float shift) {
     float2 field = weather(tile, ground, time, resolution, phaseA, phaseB);
     half opacityOfFog = mix(0.70h, 0.87h, half(field.x));
     half4 fog = mix(shade, highlight, half(field.x)) * opacityOfFog;
-    float shift = (field.y - 0.5) * 0.55;
+    float shift = staticEdgeShift(tile, ground, phaseA);
 
     float newFringe = saturate((dNew + fringeMeters * 0.15) / fringeMeters);
     half coverage = coverageAt(newFringe, shift);
@@ -189,4 +175,155 @@ static half coverageAt(float fringe, float shift) {
         * (1.0 - smoothstep(0.72, 0.86, progress))
     );
     return mix(fog * (coverage + delta * hidden), half4(light, 1.0h), half(opacity) * delta);
+}
+
+// MARK: - Direct Synchronous CAMetalLayer Render Pass (MapSurface -> FogMetalView)
+
+struct FogUniforms {
+    float2 screen;
+    float2 meters;
+    float2 metersPerPoint;
+    float2 viewSize;
+    float4 phaseA;
+    float4 phaseB;
+    float4 shade;
+    float4 highlight;
+    float4 accent;
+    float2 revealCenter;
+    float revealRadius;
+    float revealSeed;
+    float perspective;
+    float time;
+    float progress;
+    float contentScale;
+    float fogOpacity;
+    int pocketCount;
+    float2 _pad;
+};
+
+struct FogVertexOut {
+    float4 position [[position]];
+};
+
+vertex FogVertexOut fogVertex(uint vid [[vertex_id]]) {
+    float2 ndc = float2((vid == 1) ? 3.0 : -1.0, (vid == 2) ? 3.0 : -1.0);
+    FogVertexOut out;
+    out.position = float4(ndc, 0.0, 1.0);
+    return out;
+}
+
+fragment half4 fogFragment(
+    FogVertexOut in [[stage_in]],
+    constant FogUniforms &u [[buffer(0)]],
+    constant float4 *pockets [[buffer(1)]],
+    texture2d<half> tile [[texture(0)]]
+) {
+    float2 position = in.position.xy / max(0.5, u.contentScale);
+    float2 ground = groundMeters(position, u.screen, u.meters, u.metersPerPoint, u.perspective);
+    float resolution = max(0.25, u.metersPerPoint.x);
+    float fringeMeters = clamp(46.0, resolution * 10.0, resolution * 26.0);
+    float blendK = min(fringeMeters * 1.4, 58.0);
+
+    float dPrev = 1e6;
+    for (int i = 0; i < u.pocketCount; ++i) {
+        float4 pk = pockets[i];
+        float r = pk.z;
+        if (r <= 0.5) continue;
+        float bound = r * 1.38 + fringeMeters + blendK;
+        float2 diff = ground - pk.xy;
+        if (dot(diff, diff) > bound * bound) continue;
+        float d = pocketSDF(ground, pk.xy, r, pk.w, resolution);
+        dPrev = (dPrev > 1e5) ? d : smin(dPrev, d, blendK);
+    }
+
+    half4 result = evaluateFogCore(
+        position,
+        tile,
+        u.screen,
+        u.meters,
+        u.metersPerPoint,
+        u.perspective,
+        u.time,
+        half4(u.shade),
+        half4(u.highlight),
+        u.phaseA,
+        u.phaseB,
+        u.revealCenter,
+        u.revealRadius,
+        u.revealSeed,
+        u.progress,
+        half4(u.accent),
+        dPrev
+    ) * half(u.fogOpacity);
+
+    // Subtle bottom 96pt scrim for Tab Bar / Map attribution legibility.
+    float bottomBand = saturate((position.y - (u.viewSize.y - 96.0)) / 48.0);
+    half scrimAlpha = half(bottomBand * 0.45 * u.fogOpacity);
+    // Porter-Duff source-over of black(scrimAlpha) over premultiplied result:
+    return half4(result.rgb * (1.0h - scrimAlpha), scrimAlpha + result.a * (1.0h - scrimAlpha));
+}
+
+// MARK: - SwiftUI Stitchable Shader (Reused by Onboarding Screen 1 HeroUnlockStep)
+
+[[ stitchable ]] half4 cloudCover(
+    float2 position,
+    half4 color,
+    texture2d<half> tile,
+    float2 screen,
+    float2 meters,
+    float2 metersPerPoint,
+    float perspective,
+    float time,
+    half4 shade,
+    half4 highlight,
+    float4 phaseA,
+    float4 phaseB,
+    float2 revealCenter,
+    float revealRadius,
+    float revealSeed,
+    float progress,
+    half4 accent,
+    device const float *pockets,
+    int pocketFloatCount
+) {
+    (void)color;
+    float2 ground = groundMeters(position, screen, meters, metersPerPoint, perspective);
+    float resolution = max(0.25, metersPerPoint.x);
+    float fringeMeters = clamp(46.0, resolution * 10.0, resolution * 26.0);
+    float blendK = min(fringeMeters * 1.4, 58.0);
+
+    float dPrev = 1e6;
+    int pocketCount = pocketFloatCount / 4;
+    for (int i = 0; i < pocketCount; ++i) {
+        int base = i * 4;
+        float r = pockets[base + 2];
+        if (r <= 0.5) continue;
+        float2 c = float2(pockets[base], pockets[base + 1]);
+        float s = pockets[base + 3];
+        float bound = r * 1.38 + fringeMeters + blendK;
+        float2 diff = ground - c;
+        if (dot(diff, diff) > bound * bound) continue;
+        float d = pocketSDF(ground, c, r, s, resolution);
+        dPrev = (dPrev > 1e5) ? d : smin(dPrev, d, blendK);
+    }
+
+    return evaluateFogCore(
+        position,
+        tile,
+        screen,
+        meters,
+        metersPerPoint,
+        perspective,
+        time,
+        shade,
+        highlight,
+        phaseA,
+        phaseB,
+        revealCenter,
+        revealRadius,
+        revealSeed,
+        progress,
+        accent,
+        dPrev
+    );
 }

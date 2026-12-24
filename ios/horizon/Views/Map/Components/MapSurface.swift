@@ -32,7 +32,7 @@ final class MapSurface: UIView, MKMapViewDelegate, UIGestureRecognizerDelegate {
     private let model: MapScreenModel
     private var camera: MapCameraModel { model.camera }
     private let map = MKMapView()
-    private let fog: UIView
+    private let fog: FogMetalView
     private let pinLayer = PinLayerView()
     private var regionalManager: RegionalOverlayManager?
 
@@ -44,34 +44,25 @@ final class MapSurface: UIView, MKMapViewDelegate, UIGestureRecognizerDelegate {
     private var bottomInset: CGFloat = 0
     private var reducedMotion = false
     private var applyingCamera = false
+    private var usingRealisticGlobe = false
     private var flight: MapFlight?
     private var displayLink: CADisplayLink?
 
     init(model: MapScreenModel) {
         self.model = model
         let cam = model.camera
-        fog = UIHostingConfiguration {
-            DiscoveryLayer(camera: cam, onRevealComplete: { [weak model] in
-                model?.finishReveal()
-            })
-            .overlay(alignment: .bottom) {
-                LinearGradient(
-                    colors: [.clear, .black.opacity(0.45), .black.opacity(0.45)],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
-                .frame(height: 96)
-            }
-            .ignoresSafeArea()
-        }
-        .margins(.all, 0)
-        .makeContentView()
+        fog = FogMetalView(camera: cam, onRevealComplete: { [weak model] in
+            model?.finishReveal()
+        })
 
         super.init(frame: .zero)
         clipsToBounds = true
         backgroundColor = .black
 
-        map.preferredConfiguration = MKImageryMapConfiguration(elevationStyle: .realistic)
+        // Flat satellite imagery keeps every street, building, and coastline
+        // locked strictly to z = 0 (eliminating 3D skyscraper/terrain parallax
+        // drift against the GPU fog) while preserving the full 3D globe zoomed out.
+        map.preferredConfiguration = MKImageryMapConfiguration(elevationStyle: .flat)
         map.backgroundColor = .black
         map.insetsLayoutMarginsFromSafeArea = false
         map.showsCompass = false
@@ -82,11 +73,6 @@ final class MapSurface: UIView, MKMapViewDelegate, UIGestureRecognizerDelegate {
         map.register(RegionPercentAnnotationView.self, forAnnotationViewWithReuseIdentifier: RegionPercentAnnotationView.reuseID)
         addSubview(map)
 
-        fog.traitOverrides.displayScale = 1
-        fog.contentScaleFactor = 1
-        fog.backgroundColor = .clear
-        fog.isUserInteractionEnabled = false
-        fog.accessibilityElementsHidden = true
         // Keep fog above imagery/tiles and below Apple Maps attribution.
         map.insertSubview(fog, at: min(1, map.subviews.count))
 
@@ -261,6 +247,18 @@ final class MapSurface: UIView, MKMapViewDelegate, UIGestureRecognizerDelegate {
         guard c.centerCoordinateDistance > 0, CLLocationCoordinate2DIsValid(c.centerCoordinate) else { return }
         camera.pose = MapPose(center: c.centerCoordinate, distance: c.centerCoordinateDistance, pitch: c.pitch)
 
+        // Use `.flat` in street/city fog range for 0.00pt zero-parallax lock,
+        // and switch seamlessly to `.realistic` above 120 km for the 3D Earth globe!
+        let wantGlobe = usingRealisticGlobe
+            ? (c.centerCoordinateDistance >= 45_000)
+            : (c.centerCoordinateDistance >= 120_000)
+        if wantGlobe != usingRealisticGlobe {
+            usingRealisticGlobe = wantGlobe
+            map.preferredConfiguration = MKImageryMapConfiguration(
+                elevationStyle: wantGlobe ? .realistic : .flat
+            )
+        }
+
         if let store = lastWorldStore {
             refreshGPUFog(worldStore: store)
             refreshPins(worldStore: store)
@@ -271,8 +269,10 @@ final class MapSurface: UIView, MKMapViewDelegate, UIGestureRecognizerDelegate {
     private func refreshGPUFog(worldStore: WorldStore) {
         let opacity = camera.fogOpacity
         fog.isHidden = opacity <= 0.001
-        fog.alpha = opacity
-        guard !fog.isHidden else { return }
+        guard !fog.isHidden else {
+            fog.syncAndRenderNow()
+            return
+        }
 
         _ = camera.reanchorIfNeeded(for: camera.pose.center)
         guard let ground = GroundProjection(map: map, atlas: camera.atlas, pose: camera.pose) else { return }
@@ -290,6 +290,8 @@ final class MapSurface: UIView, MKMapViewDelegate, UIGestureRecognizerDelegate {
         if packed != camera.gpuPocketFloats {
             camera.gpuPocketFloats = packed
         }
+        // Synchronous atomic Metal render inside the exact same CA frame as MKMapView!
+        fog.syncAndRenderNow()
     }
 
     private func refreshPins(worldStore: WorldStore) {

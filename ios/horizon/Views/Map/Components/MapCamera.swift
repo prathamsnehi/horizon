@@ -26,7 +26,7 @@ enum MapPerspective: String, CaseIterable {
 struct MapPose: Equatable {
     var center: CLLocationCoordinate2D
     var distance = FrontierFraming.defaultDistance
-    static let defaultPitch = 48.0
+    static let defaultPitch = 30.0
     var pitch = Self.defaultPitch
 
     static func == (lhs: MapPose, rhs: MapPose) -> Bool {
@@ -188,7 +188,9 @@ struct SatelliteMap: View {
             model.selectedPinID,
             model.tappedDimCoordinate?.latitude,
             model.revealingPocket?.id,
-            model.userLocation?.latitude
+            model.userLocation?.latitude,
+            model.camera.animateFog,
+            model.camera.revealNonce
         )
         NativeMap(
             model: model,

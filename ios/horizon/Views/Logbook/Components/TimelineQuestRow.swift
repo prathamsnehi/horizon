@@ -2,8 +2,8 @@
 //  TimelineQuestRow.swift
 //  horizon
 //
-//  One entry on the logbook timeline: a ● node on the vertical rail,
-//  the completion date as a micro-label, and a compact log card.
+//  One entry on the Logbook timeline using Quest.coverThumbnailData for
+//  zero-fault scrolling.
 //
 
 import SwiftUI
@@ -26,8 +26,7 @@ struct TimelineQuestRow: View {
 
                     VStack(alignment: .leading, spacing: 4) {
                         Text(quest.title)
-                            .font(.subheadline)
-                            .fontWeight(.semibold)
+                            .font(.subheadline.weight(.semibold))
                             .foregroundStyle(Color("AppPrimaryText"))
                             .lineLimit(2)
                             .multilineTextAlignment(.leading)
@@ -38,27 +37,37 @@ struct TimelineQuestRow: View {
                             .lineLimit(2)
                             .multilineTextAlignment(.leading)
 
-                        EdgeBadge(edges: quest.pushesComfortZoneEdges, limit: 1)
-                            .padding(.top, 2)
+                        HStack(spacing: 6) {
+                            Text(quest.placeDisplayName)
+                                .font(.caption2.weight(.medium))
+                                .foregroundStyle(Color("AppPrimary"))
+                                .lineLimit(1)
+                            if let locality = quest.locality, !locality.isEmpty {
+                                Text("· \(locality)")
+                                    .font(.caption2)
+                                    .foregroundStyle(Color("AppSecondaryText"))
+                                    .lineLimit(1)
+                            }
+                        }
+                        .padding(.top, 2)
                     }
 
                     Spacer(minLength: 0)
 
                     Image(systemName: "chevron.right")
-                        .font(.caption)
-                        .fontWeight(.semibold)
+                        .font(.caption.weight(.semibold))
                         .foregroundStyle(Color("AppSecondaryText"))
                 }
                 .padding(14)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Color("AppSurface"), in: RoundedRectangle(cornerRadius: 18))
-                .padding(.bottom, 24)
+                .background(Color("AppSurface"), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                .padding(.bottom, 22)
             }
         }
     }
 
     private var subtitle: String {
-        quest.journalEntry ?? quest.locationInformation?.name ?? quest.questDescription // cook up js anything in the subtitle
+        quest.journalEntry ?? quest.actionDescription
     }
 }
 
@@ -87,16 +96,26 @@ private struct RowThumbnail: View {
 
     var body: some View {
         Group {
-            if let data = quest.journalPhotoData.first,
-               let image = PhotoCache.image(for: data) {
+            if let thumbData = quest.coverThumbnailData,
+               let image = PhotoCache.image(for: thumbData, id: quest.id, maxPixelSize: 200) {
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFill()
+            } else if let firstPhoto = quest.orderedPhotos.first,
+                      let data = firstPhoto.imageData,
+                      let image = PhotoCache.image(for: data, id: firstPhoto.id, maxPixelSize: 200) {
                 Image(uiImage: image)
                     .resizable()
                     .scaledToFill()
             } else {
-                HeroImageView(photoData: quest.locationPhotoData)
+                ZStack {
+                    Color("AppPrimary").opacity(0.18)
+                    Image(systemName: "mappin.and.ellipse")
+                        .foregroundStyle(Color("AppPrimary"))
+                }
             }
         }
-        .frame(width: 56, height: 56)
-        .clipShape(RoundedRectangle(cornerRadius: 12))
+        .frame(width: 58, height: 58)
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 }

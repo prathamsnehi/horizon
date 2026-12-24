@@ -2,23 +2,23 @@
 //  SettingsScreen.swift
 //  horizon
 //
-//  The profile editor, a sheet from the base card's "Tune your profile".
-//  Edits live in a draft and reach the profile only on Save.
+//  Streamlined preferences editor (Tastes · Boldness · Explore Area & Mobility · Note · Reset).
 //
 
-import SwiftUI
 import SwiftData
+import SwiftUI
 
 struct SettingsScreen: View {
     let profile: UserProfile
-    /// Signals a data wipe was confirmed. The actual delete runs from the
-    /// presenter's sheet `onDismiss`, so no live view holds the deleted
-    /// profile while the root swaps back to onboarding (that raced and crashed).
     let onRequestReset: () -> Void
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.modelContext) private var modelContext
+    @Environment(WorldStore.self) private var worldStore
+
     @State private var model: SettingsScreenModel
     @State private var showDeleteConfirm = false
+    @State private var showAreaPicker = false
 
     init(profile: UserProfile, onRequestReset: @escaping () -> Void) {
         self.profile = profile
@@ -31,17 +31,16 @@ struct SettingsScreen: View {
             AmbientBackground()
 
             ScrollView(showsIndicators: false) {
-                VStack(alignment: .leading, spacing: 36) {
+                VStack(alignment: .leading, spacing: 32) {
                     header
 
-                    EdgeSection(model: model)
-                    HowFarSection(model: model)
-                    DrawSection(model: model)
-                    GroundSection(model: model)
+                    TastesSection(model: model)
+                    BoldnessSection(model: model, currentState: worldStore.boldnessState)
+                    ExploreGroundSection(model: model, onPickArea: { showAreaPicker = true })
                     DetailsSection(model: model)
 
                     DangerZone(onDelete: { showDeleteConfirm = true })
-                        .padding(.top, 8)
+                        .padding(.top, 6)
                 }
                 .padding(.horizontal, 24)
                 .padding(.top, 32)
@@ -49,59 +48,59 @@ struct SettingsScreen: View {
             }
             .scrollDismissesKeyboard(.interactively)
         }
+        .sheet(isPresented: $showAreaPicker) {
+            AreaPickerSheet(currentAreaName: model.selectedArea?.name ?? "") { picked in
+                model.selectedArea = picked
+            }
+            .presentationDetents([.medium, .large])
+        }
         .alert("Delete all data?", isPresented: $showDeleteConfirm) {
             Button("Cancel", role: .cancel) {}
             Button("Delete", role: .destructive) {
-                // Dismiss first; the presenter wipes on onDismiss.
                 onRequestReset()
                 dismiss()
             }
         } message: {
-            Text("This permanently deletes your profile and every quest and logbook entry, and starts you over at onboarding. This can't be undone.")
+            Text("This permanently deletes your profile, Sidequests, and Logbook memories, and starts you over at onboarding. This can't be undone.")
         }
         .safeAreaInset(edge: .bottom) {
             SaveButton(isEnabled: model.canSave, action: saveAndDismiss)
                 .padding(.horizontal, 24)
-                .padding(.top, 32)
+                .padding(.top, 28)
                 .padding(.bottom, 12)
-            // A tall clear→background fade instead of a framed bar, so
-            // scrolling content dissolves into the page behind the
-            // button rather than meeting a hard material edge.
                 .background(
-                    LinearGradient(colors: [Color("AppBackground").opacity(0), Color("AppBackground")],
-                                   startPoint: .top,
-                                   endPoint: .bottom
-                                  )
+                    LinearGradient(
+                        colors: [Color("AppBackground").opacity(0), Color("AppBackground")],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
                     .ignoresSafeArea()
                 )
         }
     }
-    
+
     private var header: some View {
         VStack(alignment: .leading, spacing: 10) {
             Eyebrow(text: "Settings", color: Color("AppPrimary"))
-            
-            Text("Tune your profile.")
-                .font(.largeTitle)
-                .fontWeight(.bold)
+
+            Text("Tune your exploration.")
+                .font(.largeTitle.weight(.bold))
                 .foregroundStyle(Color("AppPrimaryText"))
-            
-            Text("Changes shape your next curated set — the cards you already have stay put.")
+
+            Text("Updates shape your next curated batch — pinned and unlocked places stay put.")
                 .font(.subheadline)
                 .foregroundStyle(Color("AppSecondaryText"))
         }
     }
-    
+
     private func saveAndDismiss() {
         model.save(to: profile)
+        try? modelContext.save()
+        worldStore.refresh()
         dismiss()
     }
 }
 
-/// The start-over affordance. There is no account to delete (identity is
-/// an invisible anonymous session), so this is offered on its own terms
-/// rather than to satisfy a store rule — understated, and set apart from
-/// the profile edits.
 private struct DangerZone: View {
     let onDelete: () -> Void
 
@@ -115,22 +114,20 @@ private struct DangerZone: View {
 
             Button(action: onDelete) {
                 Text("Delete all data")
-                    .font(.subheadline)
-                    .fontWeight(.semibold)
+                    .font(.subheadline.weight(.semibold))
                     .foregroundStyle(.red)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.vertical, 4)
             }
             .buttonStyle(PressableButtonStyle())
 
-            Text("Permanently removes your profile, quests, and logbook, and returns you to onboarding. This can't be undone.")
+            Text("Permanently removes your profile, Sidequests, and Logbook, and returns you to onboarding.")
                 .font(.footnote)
                 .foregroundStyle(Color("AppSecondaryText"))
         }
     }
 }
 
-/// The pinned commit action, gated on the draft being valid.
 private struct SaveButton: View {
     let isEnabled: Bool
     let action: () -> Void
@@ -146,8 +143,4 @@ private struct SaveButton: View {
         .buttonStyle(PressableButtonStyle())
         .disabled(!isEnabled)
     }
-}
-
-#Preview {
-    SettingsScreen(profile: UserProfile(), onRequestReset: {})
 }

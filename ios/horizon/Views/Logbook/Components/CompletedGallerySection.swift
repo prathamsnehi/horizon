@@ -2,17 +2,20 @@
 //  CompletedGallerySection.swift
 //  horizon
 //
-//  Photo log for a completed quest, editable in the page's Edit mode.
-//  Bytes live on the model (journalPhotoData), so edits sync to iCloud.
+//  Photo gallery backed by child QuestPhoto records (1 CKAsset per photo)
+//  and PhotoCache UUID-keyed downsampling.
 //
 
-import SwiftUI
 import PhotosUI
+import SwiftData
+import SwiftUI
 
 struct CompletedGallerySection: View {
     @Bindable var quest: Quest
     let isEditing: Bool
 
+    @Environment(\.modelContext) private var modelContext
+    @Environment(WorldStore.self) private var worldStore
     @State private var pickerItems: [PhotosPickerItem] = []
     @State private var showCamera = false
 
@@ -22,13 +25,15 @@ struct CompletedGallerySection: View {
         VStack(alignment: .leading, spacing: 16) {
             Eyebrow(text: "The Gallery", color: Color("AppPrimary"), number: "01")
 
-            if !quest.journalPhotoData.isEmpty {
+            let ordered = quest.orderedPhotos
+            if !ordered.isEmpty {
                 LazyVGrid(columns: columns, spacing: 10) {
-                    ForEach(Array(quest.journalPhotoData.enumerated()), id: \.offset) { index, data in
-                        if let image = PhotoCache.image(for: data) {
+                    ForEach(ordered, id: \.id) { photo in
+                        if let data = photo.imageData,
+                           let image = PhotoCache.image(for: data, id: photo.id, maxPixelSize: 600) {
                             RemovablePhotoThumbnail(
                                 image: image,
-                                onRemove: isEditing ? { remove(at: index) } : nil
+                                onRemove: isEditing && ordered.count > 1 ? { remove(photo) } : nil
                             )
                         }
                     }
@@ -76,13 +81,23 @@ struct CompletedGallerySection: View {
     }
 
     private func add(_ image: UIImage) {
-        guard let data = image.jpegData(compressionQuality: 0.85) else { return }
-        quest.addJournalPhoto(data)
+        let prepared = PhotoCache.prepareForStorage(image)
+        guard let full = prepared.full else { return }
+        quest.addJournalPhoto(full, coverThumbnail: prepared.coverThumbnail, in: modelContext)
+        try? modelContext.save()
+        PhotoCache.invalidate(id: quest.id)
+        worldStore.refresh()
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
     }
 
-    private func remove(at index: Int) {
-        quest.removeJournalPhoto(at: index)
+    private func remove(_ photo: QuestPhoto) {
+        let remaining = quest.orderedPhotos.filter { $0.id != photo.id }
+        let newCover = remaining.first?.imageData.flatMap { PhotoCache.makeCoverThumbnail(from: $0) }
+        quest.removeJournalPhoto(photo, newCoverThumbnail: newCover, in: modelContext)
+        try? modelContext.save()
+        PhotoCache.invalidate(id: quest.id)
+        PhotoCache.invalidate(id: photo.id)
+        worldStore.refresh()
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
     }
 }

@@ -1,118 +1,152 @@
-/**
- * Server-side input validation, run BEFORE any LLM call or rate-limit
- * reservation so malformed input neither costs tokens nor consumes a daily slot.
- * Pure functions returning an error message (surfaced to the client as the
- * `invalid-argument` message text) or `null` when valid.
- */
+import { z } from "zod";
+import { GenerateQuestsRequest } from "../types";
 
-export const MAX_DESCRIBE_PROMPT_CHARS = 300;
-export const MAX_PROFILE_ARRAY_ITEMS = 50;
-export const MAX_PROFILE_STRING_CHARS = 120;
-export const MAX_ADDITIONAL_CONTEXT_CHARS = 500;
-export const MAX_EXCLUDE_TITLES = 100;
+const trimmedString = (max: number) =>
+  z.string().trim().min(1).max(max);
 
-// Profile fields that must be present, non-empty string arrays.
-const REQUIRED_STRING_ARRAYS = [
-  "interests",
-  "comfortZoneEdges",
-  "vibe",
-  "budget",
-  "transportation",
-  "locationPreferences",
-] as const;
+const budgetEnum = z.enum(["free", "cheap", "moderate", "splurge"]);
+const transportEnum = z.enum([
+  "walking",
+  "bike",
+  "publicTransport",
+  "car",
+  "rideshare",
+]);
+const densityTierEnum = z.enum([
+  "urbanCore",
+  "midUrban",
+  "suburban",
+  "sparseRural",
+]);
 
-/**
- * Validate a described-quest prompt. Trims first; rejects empty or over the cap.
- */
-export function validateDescribePrompt(prompt: unknown): string | null {
-  if (typeof prompt !== "string") return "Prompt must be text.";
-  const trimmed = prompt.trim();
-  if (trimmed.length === 0) return "Prompt cannot be empty.";
-  if (trimmed.length > MAX_DESCRIBE_PROMPT_CHARS) {
-    return `Prompt is too long (max ${MAX_DESCRIBE_PROMPT_CHARS} characters).`;
+const preferencesSchema = z.object({
+  interests: z.array(trimmedString(60)).max(15),
+  budget: z.array(budgetEnum).max(4),
+  transportation: z.array(transportEnum).max(5),
+  additionalContext: z.string().trim().max(300).nullable().optional(),
+});
+
+const boldnessSchema = z.object({
+  baseline: z.number().int().min(1).max(5),
+  effective: z.number().finite().min(1).max(5),
+});
+
+const localContextSchema = z.object({
+  localHour: z.number().int().min(0).max(23),
+  dayOfWeek: z.number().int().min(1).max(7),
+});
+
+const tasteSummarySchema = z.object({
+  topCategories: z.array(trimmedString(40)).max(10),
+  preferredTravelMeters: z.number().finite().min(0).max(100_000).optional(),
+  avgPerceivedBoldness: z.number().finite().min(1).max(3).optional(),
+});
+
+const candidatePlaceSchema = z.object({
+  pid: z
+    .string()
+    .trim()
+    .min(1)
+    .max(16)
+    .regex(/^[a-zA-Z0-9_-]+$/, "Invalid candidate pid format."),
+  name: trimmedString(140),
+  category: trimmedString(60),
+  distanceMeters: z.number().finite().min(0).max(100_000),
+  isExploredArea: z.boolean(),
+  isIconicCandidate: z.boolean(),
+  densityTier: densityTierEnum,
+  localDensityRadiusMeters: z.number().finite().min(50).max(5_000),
+  domain: z.string().trim().max(100).optional(),
+});
+
+function uniqueCandidatePids(
+  candidates: Array<{ pid: string }>,
+  ctx: z.RefinementCtx,
+): void {
+  const seen = new Set<string>();
+  for (let i = 0; i < candidates.length; i++) {
+    const pid = candidates[i]!.pid;
+    if (seen.has(pid)) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["candidates", i, "pid"],
+        message: `Duplicate candidate pid: ${pid}`,
+      });
+      return;
+    }
+    seen.add(pid);
   }
-  return null;
 }
 
-/**
- * Validate the profile payload: required string arrays present, non-empty, and
- * within item/length caps; city a non-empty string; optional fields well-typed
- * and capped. Returns an error message or null.
- */
-export function validateProfilePayload(profile: any): string | null {
-  if (!profile || typeof profile !== "object") return "Missing profile.";
+const planArchetypesSchema = z.object({
+  mode: z.literal("planArchetypes"),
+  preferences: preferencesSchema,
+  boldness: boldnessSchema,
+  localContext: localContextSchema,
+  count: z.number().int().min(2).max(6).optional(),
+  recentArchetypes: z.array(trimmedString(60)).max(25).optional(),
+});
 
-  for (const key of REQUIRED_STRING_ARRAYS) {
-    const arr = profile[key];
-    if (!Array.isArray(arr) || arr.length === 0) {
-      return `Profile field "${key}" is required.`;
-    }
-    if (arr.length > MAX_PROFILE_ARRAY_ITEMS) {
-      return `Profile field "${key}" has too many items (max ${MAX_PROFILE_ARRAY_ITEMS}).`;
-    }
-    for (const item of arr) {
-      if (typeof item !== "string" || item.length === 0) {
-        return `Profile field "${key}" must contain non-empty text values.`;
-      }
-      if (item.length > MAX_PROFILE_STRING_CHARS) {
-        return `Profile field "${key}" has a value that is too long (max ${MAX_PROFILE_STRING_CHARS} characters).`;
-      }
-    }
-  }
+const areaQuestsSchema = z
+  .object({
+    mode: z.literal("area"),
+    areaName: z.string().trim().max(100).optional(),
+    preferences: preferencesSchema,
+    boldness: boldnessSchema,
+    localContext: localContextSchema,
+    tasteSummary: tasteSummarySchema.optional(),
+    candidates: z.array(candidatePlaceSchema).min(1).max(30),
+  })
+  .superRefine((val, ctx) => uniqueCandidatePids(val.candidates, ctx));
 
-  if (typeof profile.city !== "string" || profile.city.trim().length === 0) {
-    return 'Profile field "city" is required.';
-  }
-  if (profile.city.length > MAX_PROFILE_STRING_CHARS) {
-    return `Profile field "city" is too long (max ${MAX_PROFILE_STRING_CHARS} characters).`;
-  }
+const spotQuestsSchema = z
+  .object({
+    mode: z.literal("spot"),
+    expandedFromTapMeters: z.number().finite().min(0).max(50_000).optional(),
+    preferences: preferencesSchema,
+    boldness: boldnessSchema,
+    localContext: localContextSchema,
+    tasteSummary: tasteSummarySchema.optional(),
+    candidates: z.array(candidatePlaceSchema).min(1).max(15),
+  })
+  .superRefine((val, ctx) => uniqueCandidatePids(val.candidates, ctx));
 
-  if (
-    typeof profile.experimentationLevel !== "number" ||
-    Number.isNaN(profile.experimentationLevel)
-  ) {
-    return 'Profile field "experimentationLevel" must be a number.';
-  }
+const liveDropSchema = z
+  .object({
+    mode: z.literal("liveDrop"),
+    latitude: z.number().finite().min(-90).max(90),
+    longitude: z.number().finite().min(-180).max(180),
+    preferences: preferencesSchema,
+    boldness: boldnessSchema,
+    localContext: localContextSchema,
+    tasteSummary: tasteSummarySchema.optional(),
+    candidates: z.array(candidatePlaceSchema).min(1).max(15),
+  })
+  .superRefine((val, ctx) => uniqueCandidatePids(val.candidates, ctx));
 
-  if (profile.additionalContext != null) {
-    if (typeof profile.additionalContext !== "string") {
-      return 'Profile field "additionalContext" must be text.';
-    }
-    if (profile.additionalContext.length > MAX_ADDITIONAL_CONTEXT_CHARS) {
-      return `Profile field "additionalContext" is too long (max ${MAX_ADDITIONAL_CONTEXT_CHARS} characters).`;
-    }
-  }
+export const generateQuestsRequestSchema = z.discriminatedUnion("mode", [
+  planArchetypesSchema,
+  areaQuestsSchema,
+  spotQuestsSchema,
+  liveDropSchema,
+]);
 
-  for (const coordKey of ["cityLatitude", "cityLongitude"] as const) {
-    const v = profile[coordKey];
-    if (v != null && (typeof v !== "number" || !Number.isFinite(v))) {
-      return `Profile field "${coordKey}" must be a number.`;
-    }
-  }
+export type ValidationResult =
+  | { ok: true; data: GenerateQuestsRequest }
+  | { ok: false; error: string };
 
-  return null;
-}
-
-/**
- * Validates a Google Places photo reference (`name`) shape,
- * e.g. `places/X/photos/Y`. References come from Google's own Places response
- * (never client input), so this is defense-in-depth against a malformed value
- * ever reaching the media URL.
- */
-export function isValidPhotoReference(ref: string): boolean {
-  return /^places\/[A-Za-z0-9_-]+\/photos\/[A-Za-z0-9_-]+$/.test(ref);
-}
-
-/** Validate the optional `excludeTitles` array. */
-export function validateExcludeTitles(excludeTitles: unknown): string | null {
-  if (excludeTitles == null) return null;
-  if (!Array.isArray(excludeTitles)) return "excludeTitles must be an array.";
-  if (excludeTitles.length > MAX_EXCLUDE_TITLES) {
-    return `Too many excludeTitles (max ${MAX_EXCLUDE_TITLES}).`;
+/** Validate raw callable payload before touching safety limits or LLM providers. */
+export function validateGenerateQuestsRequest(
+  raw: unknown,
+): ValidationResult {
+  const parsed = generateQuestsRequestSchema.safeParse(raw);
+  if (!parsed.success) {
+    const issue = parsed.error.issues[0];
+    const path = issue?.path?.length ? `${issue.path.join(".")}: ` : "";
+    return {
+      ok: false,
+      error: `${path}${issue?.message ?? "Invalid request payload."}`,
+    };
   }
-  for (const t of excludeTitles) {
-    if (typeof t !== "string") return "excludeTitles must contain only strings.";
-    if (t.length > MAX_PROFILE_STRING_CHARS) return "An excludeTitle is too long.";
-  }
-  return null;
+  return { ok: true, data: parsed.data };
 }

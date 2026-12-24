@@ -2,56 +2,111 @@
 //  QuestFormatting.swift
 //  horizon
 //
-//  Display formatting shared across quest views.
+//  Display formatting shared across Sidequest cards, bottom sheets, and Logbook.
 //
 
 import SwiftUI
 
 extension Quest {
-    /// "45 min", "1 hr", "1 hr 30 min"
     var formattedActivityTime: String {
         Self.formatActivityMinutes(estimatedActivityMinutes)
     }
 
-    static func formatActivityMinutes(_ estimatedActivityMinutes: Int) -> String {
-        if estimatedActivityMinutes < 60 {
-            return "\(estimatedActivityMinutes) min"
-        }
-        let hours = estimatedActivityMinutes / 60
-        let remainder = estimatedActivityMinutes % 60
+    static func formatActivityMinutes(_ minutes: Int) -> String {
+        if minutes < 60 { return "\(minutes) min" }
+        let hours = minutes / 60
+        let remainder = minutes % 60
         return remainder == 0 ? "\(hours) hr" : "\(hours) hr \(remainder) min"
     }
 
-    /// "Jun 12, 2026" — timeline / log date label, nil when not completed.
+    var formattedDistance: String? {
+        distanceMiles.map(Self.formatMiles)
+    }
+
+    static func formatMiles(_ miles: Double) -> String {
+        miles < 0.1 ? "< 0.1 mi" : String(format: "%.1f mi", miles)
+    }
+
+    var formattedUnlockRadius: String {
+        Self.formatUnlockRadius(unlockRadiusMeters)
+    }
+
+    static func formatUnlockRadius(_ meters: Double) -> String {
+        if meters >= 1_000 {
+            return String(format: "%.1f km unlock", meters / 1_000)
+        }
+        let rounded = Int((meters / 10).rounded()) * 10
+        return "\(max(100, rounded)) m unlock"
+    }
+
+    var placeLine: String {
+        if let distance = formattedDistance {
+            return "\(placeDisplayName) · \(distance)"
+        }
+        return placeDisplayName
+    }
+
     var completedDateLabel: String? {
         completedAt?.formatted(.dateTime.month(.abbreviated).day().year())
     }
 
-    /// "Accepted today" / "Accepted yesterday" / "Accepted N days ago", nil when never accepted.
-    var acceptedAgoText: String? {
-        guard let acceptedAt else { return nil }
-        let days = Calendar.current.dateComponents(
-            [.day],
-            from: Calendar.current.startOfDay(for: acceptedAt),
-            to: Calendar.current.startOfDay(for: .now)
-        ).day ?? 0
+    var liveCountdownText: String? {
+        guard let expiresAt, isLiveDrop else { return nil }
+        let remaining = expiresAt.timeIntervalSinceNow
+        guard remaining > 0 else { return "Ended" }
+        let totalMinutes = Int(remaining / 60)
+        let hours = totalMinutes / 60
+        let minutes = totalMinutes % 60
+        if hours >= 1 {
+            return "\(hours)h \(minutes)m left"
+        }
+        return "\(max(1, minutes))m left"
+    }
+}
 
-        switch days {
-        case 0: return "Accepted today"
-        case 1: return "Accepted yesterday"
-        default: return "Accepted \(days) days ago"
+extension BoldnessTier {
+    var displayName: String {
+        switch self {
+        case .chill: "Chill"
+        case .spontaneous: "Spontaneous"
+        case .adventurous: "Adventurous"
+        }
+    }
+
+    var displayColor: Color {
+        switch self {
+        case .chill: Color.teal
+        case .spontaneous: Color("AppPrimary")
+        case .adventurous: Color.orange
+        }
+    }
+
+    var pipCount: Int {
+        switch self {
+        case .chill: 1
+        case .spontaneous: 2
+        case .adventurous: 3
         }
     }
 }
 
-extension LocationInformation {
-    /// "2.4 mi", nil when the backend sent no distance.
-    var formattedDistanceMiles: String? {
-        distanceMiles.map { Self.formatMiles($0) }
+extension DiscoveryKind {
+    var badgeText: String {
+        switch self {
+        case .iconic: "MUST-SEE"
+        case .personal: "FOR YOU"
+        case .liveDrop: "LIVE DROP"
+        }
     }
+}
 
-    static func formatMiles(_ miles: Double) -> String {
-        String(format: "%.1f mi", miles)
+extension PerceivedBoldness {
+    var displayName: String {
+        switch self {
+        case .easygoing: "Easygoing"
+        case .justRight: "Just right"
+        case .bold: "Bold"
+        }
     }
 }
 
@@ -59,33 +114,10 @@ extension TransportationMode {
     var systemIconName: String {
         switch self {
         case .walking: "figure.walk"
+        case .bike: "bicycle"
         case .publicTransport: "bus.fill"
         case .car: "car.fill"
-        case .bike: "bicycle"
         case .rideshare: "car.front.waves.up"
-        }
-    }
-}
-
-extension DifficultyRating {
-    /// The user-facing scale is distance from the comfort zone (shown
-    /// under a "Comfort zone" label) — the wire values (easy…extreme)
-    /// are backend plumbing and never surface in UI.
-    var displayName: String {
-        switch self {
-        case .easy: "Within"
-        case .moderate: "A step out"
-        case .hard: "Well beyond"
-        case .extreme: "Far beyond"
-        }
-    }
-
-    var displayColor: Color {
-        switch self {
-        case .easy: .green
-        case .moderate: .orange
-        case .hard: .red
-        case .extreme: .purple
         }
     }
 }

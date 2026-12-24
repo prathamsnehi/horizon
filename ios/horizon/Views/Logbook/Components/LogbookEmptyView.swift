@@ -2,24 +2,21 @@
 //  LogbookEmptyView.swift
 //  horizon
 //
-//  Calm empty state for the logbook.
-//
 
 import SwiftUI
 
 struct LogbookEmptyView: View {
     var body: some View {
         VStack(spacing: 14) {
-            Image(systemName: "book.closed")
+            Image(systemName: "book.closed.fill")
                 .font(.largeTitle)
                 .foregroundStyle(Color("AppPrimary"))
 
-            Text("No stories yet.")
-                .font(.title2)
-                .fontWeight(.bold)
+            Text("Your map is waiting.")
+                .font(.title2.weight(.bold))
                 .foregroundStyle(Color("AppPrimaryText"))
 
-            Text("Complete your first quest and it will live here.")
+            Text("Complete your first Sidequest with a photo and it will live here forever.")
                 .font(.subheadline)
                 .foregroundStyle(Color("AppSecondaryText"))
                 .multilineTextAlignment(.center)

@@ -2,32 +2,43 @@
 //  BreathingGlow.swift
 //  horizon
 //
-//  The backdrop for onboarding's two full-screen decks — the resonance
-//  overture and the edge deck.
+//  Calm ambient radial glow for onboarding and sculpted loading states.
+//  Honors accessibilityReduceMotion cleanly.
 //
 
 import SwiftUI
 
-/// AmbientBackground with one extra glow that slowly breathes —
-/// continuous motion, so it lives comfortably within the motion rules.
 struct BreathingGlow: View {
+    @Environment(\.accessibilityReduceMotion) private var reducedMotion
+
     var body: some View {
         ZStack {
             AmbientBackground()
 
-            TimelineView(.animation(minimumInterval: 1 / 30)) { context in
-                let t = context.date.timeIntervalSinceReferenceDate
-                let phase = (sin(t * 0.6) + 1) / 2 // 0…1, ~10s cycle
-
+            if reducedMotion {
                 RadialGradient(
-                    colors: [Color("AppPrimary").opacity(0.10 + 0.06 * phase), .clear],
+                    colors: [Color("AppPrimary").opacity(0.12), .clear],
                     center: .topTrailing,
                     startRadius: 0,
-                    endRadius: 420 + 60 * phase
+                    endRadius: 440
                 )
                 .ignoresSafeArea()
+                .allowsHitTesting(false)
+            } else {
+                TimelineView(.animation(minimumInterval: 1 / 30)) { context in
+                    let t = context.date.timeIntervalSinceReferenceDate
+                    let phase = (sin(t * 0.6) + 1) / 2
+
+                    RadialGradient(
+                        colors: [Color("AppPrimary").opacity(0.09 + 0.06 * phase), .clear],
+                        center: .topTrailing,
+                        startRadius: 0,
+                        endRadius: 420 + 60 * phase
+                    )
+                    .ignoresSafeArea()
+                }
+                .allowsHitTesting(false)
             }
-            .allowsHitTesting(false)
         }
     }
 }

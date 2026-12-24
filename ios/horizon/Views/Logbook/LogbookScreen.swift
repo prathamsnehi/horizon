@@ -2,22 +2,26 @@
 //  LogbookScreen.swift
 //  horizon
 //
-//  Tab 3 — a vertical timeline of completed quests. The navigation path
-//  lives on MainTabView so completion can deep-link into its new log.
+//  Tab 3 — visual timeline of unlocked Sidequests & world exploration stats.
+//  Reads from indexed WorldStore (zero unfiltered @Query).
 //
 
-import SwiftUI
 import SwiftData
+import SwiftUI
 
 struct LogbookScreen: View {
     @Binding var path: [Quest]
 
-    @Query private var quests: [Quest]
+    @Environment(WorldStore.self) private var worldStore
 
-    private var completed: [Quest] {
-        quests
-            .filter { $0.status == .completed }
-            .sorted { ($0.completedAt ?? .distantPast) > ($1.completedAt ?? .distantPast) } // newest first sort (newer date > older date in Swift)
+    private var completed: [Quest] { worldStore.completedQuests }
+
+    private var uniqueStatesCount: Int {
+        Set(completed.compactMap(\.admin1Code)).count
+    }
+
+    private var uniqueCountriesCount: Int {
+        Set(completed.compactMap(\.countryCode)).count
     }
 
     var body: some View {
@@ -30,8 +34,12 @@ struct LogbookScreen: View {
                 } else {
                     ScrollView(showsIndicators: false) {
                         VStack(alignment: .leading, spacing: 0) {
-                            LogbookHeader(count: completed.count)
-                                .padding(.bottom, 32)
+                            LogbookHeader(
+                                spotCount: completed.count,
+                                stateCount: uniqueStatesCount,
+                                countryCount: uniqueCountriesCount
+                            )
+                            .padding(.bottom, 28)
 
                             ForEach(Array(completed.enumerated()), id: \.element.id) { index, quest in
                                 Button {
@@ -56,25 +64,49 @@ struct LogbookScreen: View {
 }
 
 private struct LogbookHeader: View {
-    let count: Int
+    let spotCount: Int
+    let stateCount: Int
+    let countryCount: Int
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 12) {
             Eyebrow(text: "The Logbook", color: Color("AppPrimary"))
 
-            Text("Your story so far.")
-                .font(.largeTitle)
-                .fontWeight(.bold)
+            Text("Places you've unlocked.")
+                .font(.largeTitle.weight(.bold))
                 .foregroundStyle(Color("AppPrimaryText"))
 
-            Text(count == 1 ? "1 quest completed" : "\(count) quests completed")
-                .font(.subheadline)
+            HStack(spacing: 12) {
+                statPill(value: spotCount, label: spotCount == 1 ? "Spot" : "Spots")
+                if stateCount > 0 {
+                    statPill(value: stateCount, label: stateCount == 1 ? "State" : "States")
+                }
+                if countryCount > 0 {
+                    statPill(value: countryCount, label: countryCount == 1 ? "Country" : "Countries")
+                }
+            }
+            .padding(.top, 2)
+        }
+    }
+
+    private func statPill(value: Int, label: String) -> some View {
+        HStack(spacing: 5) {
+            Text("\(value)")
+                .font(.subheadline.weight(.bold).monospacedDigit())
+                .foregroundStyle(Color("AppPrimary"))
+            Text(label)
+                .font(.caption.weight(.medium))
                 .foregroundStyle(Color("AppSecondaryText"))
         }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 7)
+        .background(Color("AppSurface"), in: Capsule())
     }
 }
 
 #Preview {
+    let container = PreviewSwiftData.container
     LogbookScreen(path: .constant([]))
-        .modelContainer(PreviewSwiftData.container)
+        .modelContainer(container)
+        .environment(WorldStore(container: container))
 }

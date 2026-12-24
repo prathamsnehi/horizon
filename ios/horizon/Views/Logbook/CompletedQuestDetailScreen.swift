@@ -2,23 +2,28 @@
 //  CompletedQuestDetailScreen.swift
 //  horizon
 //
-//  The full log of a completed quest. Read-only by default; the toolbar
-//  Edit button unlocks journal editing and photo add/remove.
+//  Memory detail for an unlocked Sidequest. Uses QuestPhoto child records,
+//  inline editing for story & gallery, and 1-tap Apple Maps Place Info.
 //
 
+import MapKit
+import SwiftData
 import SwiftUI
 
 struct CompletedQuestDetailScreen: View {
     let quest: Quest
 
+    @Environment(\.modelContext) private var modelContext
     @State private var isEditing = false
+    @State private var showPlaceInfo = false
+    @State private var placeInfoItem: MKMapItem?
 
     var body: some View {
         ZStack {
             AmbientBackground()
 
             ScrollView(showsIndicators: false) {
-                VStack(alignment: .leading, spacing: 28) {
+                VStack(alignment: .leading, spacing: 24) {
                     CompletedLogHeader(quest: quest)
 
                     CompletedGallerySection(quest: quest, isEditing: isEditing)
@@ -27,18 +32,19 @@ struct CompletedQuestDetailScreen: View {
                     CompletedStorySection(quest: quest, isEditing: isEditing)
                         .elevatedCard()
 
-                    if let location = quest.locationInformation {
-                        CompletedPlaceSection(location: location, photoData: quest.locationPhotoData)
-                            .elevatedCard()
+                    CompletedPlaceSection(quest: quest, onOpenPlaceInfo: openPlaceInfo)
+                        .elevatedCard()
+
+                    CompletedBriefingSection(quest: quest, number: "04")
+                        .elevatedCard()
+
+                    if let label = quest.completedDateLabel {
+                        Text("Unlocked \(label)")
+                            .font(.caption)
+                            .foregroundStyle(Color("AppSecondaryText"))
+                            .frame(maxWidth: .infinity, alignment: .center)
+                            .padding(.top, 4)
                     }
-
-                    CompletedBriefingSection(
-                        quest: quest,
-                        number: quest.locationInformation == nil ? "03" : "04"
-                    )
-                    .elevatedCard()
-
-                    QuestColophon(text: quest.completedDateLabel.map { "Completed \($0)" })
                 }
                 .padding(24)
                 .padding(.bottom, 24)
@@ -52,11 +58,33 @@ struct CompletedQuestDetailScreen: View {
                     withAnimation(.easeInOut(duration: 0.15)) {
                         isEditing.toggle()
                     }
+                    if !isEditing {
+                        try? modelContext.save()
+                    }
                 }
-                .font(.subheadline)
-                .fontWeight(.semibold)
+                .font(.subheadline.weight(.semibold))
                 .foregroundStyle(Color("AppPrimary"))
             }
+        }
+        .mapItemDetailSheet(isPresented: $showPlaceInfo, item: placeInfoItem, displaysMap: true)
+        .task(id: quest.id) {
+            MKMapItemHydrator.shared.prewarm(identifierRaw: quest.mkMapItemIdentifier)
+        }
+    }
+
+    private func openPlaceInfo() {
+        Task {
+            placeInfoItem = await MKMapItemHydrator.shared.resolve(
+                identifierRaw: quest.mkMapItemIdentifier,
+                fallbackCoordinate: quest.coordinate,
+                fallbackName: quest.placeDisplayName,
+                onIdentifierRotated: { latest in
+                    quest.mkMapItemIdentifier = latest
+                    quest.updatedAt = .now
+                    try? modelContext.save()
+                }
+            )
+            showPlaceInfo = true
         }
     }
 }
@@ -69,38 +97,28 @@ private struct CompletedLogHeader: View {
             Eyebrow(text: eyebrowText, color: Color("AppPrimary"))
 
             Text(quest.title)
-                .font(.largeTitle)
-                .fontWeight(.bold)
+                .font(.largeTitle.weight(.bold))
                 .foregroundStyle(Color("AppPrimaryText"))
+
+            HStack(spacing: 8) {
+                BoldnessPips(tier: quest.boldnessTier)
+                Text(quest.boldnessTier.displayName)
+                    .foregroundStyle(quest.boldnessTier.displayColor)
+                Text("·")
+                    .foregroundStyle(Color("AppSecondaryText"))
+                Label(quest.formattedUnlockRadius, systemImage: "rays")
+                    .foregroundStyle(Color("AppPrimary"))
+            }
+            .font(.footnote.weight(.medium))
         }
         .padding(.top, 8)
     }
 
     private var eyebrowText: String {
         if let label = quest.completedDateLabel {
-            "Completed · \(label)"
+            "Unlocked · \(label)"
         } else {
-            "Completed"
+            "Unlocked"
         }
-    }
-}
-
-#Preview {
-    let quest: Quest = {
-        let quest = Quest(
-            title: "Golden-Hour Photo Walk",
-            questDescription: "Chase the last light along the river and photograph three strangers' dogs (with permission).",
-            difficulty: .moderate,
-            estimatedActivityMinutes: 60,
-            categories: ["outdoors", "creativity"]
-        )
-        quest.status = .completed
-        quest.completedAt = .now
-        quest.journalEntry = "The light was unreal. Met a corgi named Biscuit."
-        return quest
-    }()
-
-    NavigationStack {
-        CompletedQuestDetailScreen(quest: quest)
     }
 }

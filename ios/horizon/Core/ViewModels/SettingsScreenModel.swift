@@ -2,8 +2,8 @@
 //  SettingsScreenModel.swift
 //  horizon
 //
-//  The draft behind the Settings profile editor: loads the UserProfile,
-//  holds editable copies of its fields, writes them back on Save.
+//  Draft behind the Settings editor: loads streamlined UserProfile fields,
+//  and writes them back on Save (recording manual boldness override when tuned).
 //
 
 import Foundation
@@ -12,35 +12,26 @@ import UIKit
 @Observable
 @MainActor
 final class SettingsScreenModel: ProfileDraft {
-
-    var comfortZoneEdges: [String]
     var interests: [String]
-    var vibes: [String]
-    var experimentationLevel: Int
+    var boldnessBaseline: Int
     var budget: [BudgetLevel]
     var transportation: [TransportationMode]
-    var locationPreferences: [LocationPreference]
-    var selectedCity: SelectedCity?
+    var selectedArea: SelectedExploreArea?
     var additionalContext: String
 
     init(profile: UserProfile) {
-        comfortZoneEdges = profile.comfortZoneEdges
         interests = profile.interests
-        vibes = profile.vibes
-        experimentationLevel = profile.experimentationLevel
+        boldnessBaseline = profile.manualBoldnessOverride ?? profile.boldnessBaseline
         budget = profile.budget
         transportation = profile.transportation
-        locationPreferences = profile.locationPreferences
         additionalContext = profile.additionalContext ?? ""
 
-        // Rebuild the picked city only when exact coords exist — a
-        // profile without them forces a fresh pick before saving.
-        if let latitude = profile.cityLatitude,
-           let longitude = profile.cityLongitude,
-           !profile.city.isEmpty {
-            selectedCity = SelectedCity(name: profile.city, latitude: latitude, longitude: longitude)
+        if let lat = profile.exploreLatitude,
+           let lon = profile.exploreLongitude,
+           !profile.exploreAreaName.isEmpty {
+            selectedArea = SelectedExploreArea(name: profile.exploreAreaName, latitude: lat, longitude: lon)
         } else {
-            selectedCity = nil
+            selectedArea = nil
         }
     }
 
@@ -48,7 +39,7 @@ final class SettingsScreenModel: ProfileDraft {
 
     func save(to profile: UserProfile) {
         guard canSave else { return }
-        apply(to: profile)
+        apply(to: profile, recordManualBoldnessOverride: true)
         UINotificationFeedbackGenerator().notificationOccurred(.success)
     }
 }

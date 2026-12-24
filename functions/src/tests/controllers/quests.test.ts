@@ -1,67 +1,266 @@
-jest.mock("firebase-functions/v2", () => ({ https: {
-  onCall: jest.fn((_options, handler) => handler),
-  HttpsError: class extends Error { constructor(public code: string, message: string, public details?: any) { super(message); } },
-} }));
-jest.mock("firebase-admin/functions", () => ({ getFunctions: () => ({ taskQueue: () => ({ enqueue: jest.fn().mockResolvedValue(undefined) }) }) }));
-jest.mock("../../services/questService", () => ({ generateBatch: jest.fn(), generateDescribed: jest.fn(), attachQuestPhotos: jest.fn(async quests => quests) }));
-jest.mock("../../integrations/firestore", () => ({ getPregenCache: jest.fn(), registerPregenJob: jest.fn(), reserveRateLimitSlot: jest.fn(), commitRateLimitSlot: jest.fn(), releaseRateLimitSlot: jest.fn() }));
-jest.mock("../../observability/tracer", () => ({ runTrace: async (_init: any, fn: any) => fn(), span: async (_name: any, fn: any) => fn(), recordSpan: jest.fn(), setTraceField: jest.fn() }));
-import { generateCuratedQuests, generateUserDescribedQuest } from "../../controllers/quests";
-import { generateBatch } from "../../services/questService";
-import { getPregenCache, reserveRateLimitSlot, commitRateLimitSlot, releaseRateLimitSlot, registerPregenJob } from "../../integrations/firestore";
-import { GenerationUnavailable } from "../../llm/execution";
-import { hashProfile } from "../../utils/hash";
-const profile = { interests: ["coffee"], comfortZoneEdges: ["Meeting people"], vibe: ["quiet"], budget: ["free"], transportation: ["walking" as const], locationPreferences: ["nearby"], experimentationLevel: 2, additionalContext: null, city: "Seattle" };
-const quests = [{ title: "Cafe", questDescription: "D", difficulty: "easy", estimatedActivityMinutes: 20, categories: [] }];
-const call = (fn: any, data: any) => fn({ auth: { uid: "u" }, data });
-beforeEach(() => {
-  jest.clearAllMocks();
-  (reserveRateLimitSlot as jest.Mock).mockResolvedValue({ allowed: true, reservationId: "owned" });
-  (getPregenCache as jest.Mock).mockResolvedValue(null);
-  (generateBatch as jest.Mock).mockResolvedValue(quests);
-  (commitRateLimitSlot as jest.Mock).mockResolvedValue(undefined);
-  (registerPregenJob as jest.Mock).mockResolvedValue(undefined);
-});
-it("cached delivery bypasses provider admission and enqueues only after commit", async () => {
-  const cache = { nextBatch: quests, nextBatchHash: hashProfile(profile), nextBatchCreatedAt: Date.now(), batchId: "cached" };
-  (getPregenCache as jest.Mock).mockResolvedValue(cache);
-  const order: string[] = [];
-  (commitRateLimitSlot as jest.Mock).mockImplementation(async () => order.push("commit"));
-  (registerPregenJob as jest.Mock).mockImplementation(async () => order.push("enqueue"));
-  expect(await call(generateCuratedQuests, { profile })).toEqual({ quests });
-  expect(generateBatch).not.toHaveBeenCalled(); expect(order).toEqual(["commit", "enqueue"]);
-  expect(commitRateLimitSlot).toHaveBeenCalledWith("u", "curated", "owned", cache);
-});
-it("rejects cached quests conflicting with the current exclusions", async () => {
-  (getPregenCache as jest.Mock).mockResolvedValue({ nextBatch: quests, nextBatchHash: hashProfile(profile), nextBatchCreatedAt: Date.now() });
-  await call(generateCuratedQuests, { profile, excludeTitles: ["cafe"] });
-  expect(generateBatch).toHaveBeenCalledWith(profile, 3, ["cafe"], expect.objectContaining({ priority: "foreground" }));
-});
-it("provider busy releases ownership and cannot consume the daily allowance", async () => {
-  (generateBatch as jest.Mock).mockRejectedValueOnce(new GenerationUnavailable("provider_capacity"));
-  await expect(call(generateCuratedQuests, { profile })).rejects.toMatchObject({ code: "unavailable", details: { reason: "provider_capacity" } });
-  expect(commitRateLimitSlot).not.toHaveBeenCalled(); expect(releaseRateLimitSlot).toHaveBeenCalledWith("u", "curated", "owned");
-});
-it.each([generateCuratedQuests, generateUserDescribedQuest])("pending work is temporary, whereas a spent allowance is resource-exhausted", async fn => {
-  (reserveRateLimitSlot as jest.Mock).mockResolvedValueOnce({ allowed: false, reason: "generation_in_progress", retryAt: "2026-10-12T12:01:00Z" });
-  await expect(call(fn, { profile, prompt: "Read at home" })).rejects.toMatchObject({ code: "unavailable" });
-  (reserveRateLimitSlot as jest.Mock).mockResolvedValueOnce({ allowed: false, reason: "daily_allowance" });
-  await expect(call(fn, { profile, prompt: "Read at home" })).rejects.toMatchObject({ code: "resource-exhausted" });
-});
-it("queue failure never rolls back a committed generation", async () => {
-  (registerPregenJob as jest.Mock).mockRejectedValueOnce(new Error("queue storage unavailable"));
-  const log = jest.spyOn(console, "warn").mockImplementation(() => {});
-  expect(await call(generateCuratedQuests, { profile })).toEqual({ quests });
-  expect(commitRateLimitSlot).toHaveBeenCalledTimes(1); expect(releaseRateLimitSlot).not.toHaveBeenCalled(); log.mockRestore();
+const mockSafetyLimit = jest.fn();
+const mockPlanArchetypes = jest.fn();
+const mockCurateArea = jest.fn();
+const mockCurateSpot = jest.fn();
+const mockCurateLiveDrop = jest.fn();
+const mockSaveSample = jest.fn(async (_doc: unknown) => undefined);
+
+jest.mock("../../integrations/safetyLimits", () => ({
+  checkAndConsumeSafetyLimit: (...args: unknown[]) => mockSafetyLimit(...args),
+}));
+
+jest.mock("../../integrations/firestore", () => ({
+  saveGenerationSample: (doc: unknown) => mockSaveSample(doc),
+  recordSiteEvent: jest.fn(async () => undefined),
+}));
+
+jest.mock("../../services/questService", () => ({
+  planArchetypes: (...args: unknown[]) => mockPlanArchetypes(...args),
+  curateArea: (...args: unknown[]) => mockCurateArea(...args),
+  curateSpot: (...args: unknown[]) => mockCurateSpot(...args),
+  curateLiveDrop: (...args: unknown[]) => mockCurateLiveDrop(...args),
+}));
+
+jest.mock("../../llm", () => {
+  class GenerationUnavailable extends Error {
+    constructor(
+      public readonly reason: string,
+      public readonly retryAtMs = Date.now() + 30_000,
+    ) {
+      super("Generation is temporarily unavailable. Please try again shortly.");
+      this.name = "GenerationUnavailable";
+    }
+  }
+  return { GenerationUnavailable };
 });
 
-it("a slow pre-generation enqueue cannot hold an already committed response", async () => {
-  jest.useFakeTimers();
-  const log = jest.spyOn(console, "warn").mockImplementation(() => {});
-  (registerPregenJob as jest.Mock).mockImplementationOnce(() => new Promise(() => {}));
-  const response = call(generateCuratedQuests, { profile });
-  await jest.advanceTimersByTimeAsync(3001);
-  expect(await response).toEqual({ quests });
-  expect(commitRateLimitSlot).toHaveBeenCalledTimes(1);
-  log.mockRestore(); jest.useRealTimers();
+import { generateQuests } from "../../controllers/quests";
+import * as rootExports from "../../index";
+import { GenerationUnavailable } from "../../llm";
+
+// Helper to invoke a Gen 2 onCall function handler directly in unit tests.
+const invokeGenerateQuests = (req: { auth?: { uid: string }; data: unknown }) =>
+  (generateQuests as unknown as { run: (r: unknown) => Promise<unknown> }).run(req);
+
+const validPreferences = {
+  interests: ["coffee"],
+  budget: ["cheap"],
+  transportation: ["walking"],
+};
+const validBoldness = { baseline: 2, effective: 2.5 };
+const validLocal = { localHour: 14, dayOfWeek: 5 };
+const validCandidate = {
+  pid: "p0",
+  name: "Metric Coffee",
+  category: "cafe",
+  distanceMeters: 420,
+  isExploredArea: false,
+  isIconicCandidate: false,
+  densityTier: "urbanCore",
+  localDensityRadiusMeters: 180,
+};
+
+describe("generateQuests callable controller", () => {
+  beforeEach(() => {
+    mockSafetyLimit.mockReset();
+    mockPlanArchetypes.mockReset();
+    mockCurateArea.mockReset();
+    mockCurateSpot.mockReset();
+    mockCurateLiveDrop.mockReset();
+    mockSaveSample.mockClear();
+  });
+
+  it("exports both generateQuests and intact trackEvent from src/index.ts", () => {
+    expect(rootExports.generateQuests).toBeDefined();
+    expect(rootExports.trackEvent).toBeDefined();
+    expect("generateCuratedQuests" in rootExports).toBe(false);
+    expect("generateUserDescribedQuest" in rootExports).toBe(false);
+    expect("pregenerateCuratedBatch" in rootExports).toBe(false);
+  });
+
+  it("rejects unauthenticated callers before validation or safety limits", async () => {
+    await expect(
+      invokeGenerateQuests({ data: { mode: "planArchetypes" } }),
+    ).rejects.toMatchObject({ code: "unauthenticated" });
+    expect(mockSafetyLimit).not.toHaveBeenCalled();
+  });
+
+  it("validates payload BEFORE touching safety limits or LLM", async () => {
+    await expect(
+      invokeGenerateQuests({
+        auth: { uid: "u1" },
+        data: { mode: "area", candidates: [] },
+      }),
+    ).rejects.toMatchObject({ code: "invalid-argument" });
+    expect(mockSafetyLimit).not.toHaveBeenCalled();
+    expect(mockCurateArea).not.toHaveBeenCalled();
+  });
+
+  it("maps daily safety limit to resource-exhausted and burst limit to unavailable", async () => {
+    mockSafetyLimit.mockResolvedValueOnce({
+      allowed: false,
+      scope: "generations",
+      reason: "daily_safety_limit",
+      retryAt: "2026-06-16T00:00:00.000Z",
+    });
+
+    await expect(
+      invokeGenerateQuests({
+        auth: { uid: "u1" },
+        data: {
+          mode: "area",
+          preferences: validPreferences,
+          boldness: validBoldness,
+          localContext: validLocal,
+          candidates: [validCandidate],
+        },
+      }),
+    ).rejects.toMatchObject({
+      code: "resource-exhausted",
+      details: {
+        reason: "daily_safety_limit",
+        scope: "generations",
+        retryAt: "2026-06-16T00:00:00.000Z",
+      },
+    });
+
+    mockSafetyLimit.mockResolvedValueOnce({
+      allowed: false,
+      scope: "archetypes",
+      reason: "burst_limit",
+      retryAt: "2026-06-15T12:00:10.000Z",
+    });
+
+    await expect(
+      invokeGenerateQuests({
+        auth: { uid: "u1" },
+        data: {
+          mode: "planArchetypes",
+          preferences: validPreferences,
+          boldness: validBoldness,
+          localContext: validLocal,
+        },
+      }),
+    ).rejects.toMatchObject({
+      code: "unavailable",
+      details: { reason: "burst_limit" },
+    });
+  });
+
+  it("dispatches all 4 modes cleanly", async () => {
+    mockSafetyLimit.mockResolvedValue({ allowed: true, scope: "generations" });
+    mockPlanArchetypes.mockResolvedValueOnce({
+      archetypes: [{ query: "coffee roaster", targetTier: "chill" }],
+    });
+    mockCurateArea.mockResolvedValueOnce({ sidequests: [{ pid: "p0" }] });
+    mockCurateSpot.mockResolvedValueOnce({ sidequests: [{ pid: "p0" }] });
+    mockCurateLiveDrop.mockResolvedValueOnce({
+      sidequests: [{ pid: "p0", discoveryKind: "liveDrop" }],
+      weatherBucket: "clear_mild",
+    });
+
+    const auth = { uid: "u_dispatch" };
+
+    expect(
+      await invokeGenerateQuests({
+        auth,
+        data: {
+          mode: "planArchetypes",
+          preferences: validPreferences,
+          boldness: validBoldness,
+          localContext: validLocal,
+        },
+      }),
+    ).toEqual({ archetypes: [{ query: "coffee roaster", targetTier: "chill" }] });
+
+    expect(
+      await invokeGenerateQuests({
+        auth,
+        data: {
+          mode: "area",
+          preferences: validPreferences,
+          boldness: validBoldness,
+          localContext: validLocal,
+          candidates: [validCandidate],
+        },
+      }),
+    ).toEqual({ sidequests: [{ pid: "p0" }] });
+
+    expect(
+      await invokeGenerateQuests({
+        auth,
+        data: {
+          mode: "spot",
+          preferences: validPreferences,
+          boldness: validBoldness,
+          localContext: validLocal,
+          candidates: [validCandidate],
+        },
+      }),
+    ).toEqual({ sidequests: [{ pid: "p0" }] });
+
+    expect(
+      await invokeGenerateQuests({
+        auth,
+        data: {
+          mode: "liveDrop",
+          latitude: 41.88,
+          longitude: -87.63,
+          preferences: validPreferences,
+          boldness: validBoldness,
+          localContext: validLocal,
+          candidates: [validCandidate],
+        },
+      }),
+    ).toEqual({
+      sidequests: [{ pid: "p0", discoveryKind: "liveDrop" }],
+      weatherBucket: "clear_mild",
+    });
+  });
+
+  it("maps GenerationUnavailable to unavailable and sanitizes unexpected internal errors", async () => {
+    mockSafetyLimit.mockResolvedValue({ allowed: true, scope: "generations" });
+    mockCurateArea.mockRejectedValueOnce(
+      new GenerationUnavailable("provider_http_429", 1_700_000_030_000),
+    );
+
+    await expect(
+      invokeGenerateQuests({
+        auth: { uid: "u1" },
+        data: {
+          mode: "area",
+          preferences: validPreferences,
+          boldness: validBoldness,
+          localContext: validLocal,
+          candidates: [validCandidate],
+        },
+      }),
+    ).rejects.toMatchObject({
+      code: "unavailable",
+      details: {
+        reason: "provider_http_429",
+        retryAt: new Date(1_700_000_030_000).toISOString(),
+      },
+    });
+
+    mockCurateSpot.mockRejectedValueOnce(
+      new Error("upstream secret sk-live-do-not-leak"),
+    );
+
+    await expect(
+      invokeGenerateQuests({
+        auth: { uid: "u1" },
+        data: {
+          mode: "spot",
+          preferences: validPreferences,
+          boldness: validBoldness,
+          localContext: validLocal,
+          candidates: [validCandidate],
+        },
+      }),
+    ).rejects.toMatchObject({
+      code: "internal",
+      message: "Generation failed. Please try again.",
+    });
+  });
 });

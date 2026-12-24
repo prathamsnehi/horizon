@@ -1,7 +1,19 @@
+//
+//  DiscoveryLayer.swift
+//  horizon
+//
+//  Direct GPU SDF Fog view powered by Discovery.metal. Zero FogMask Canvas
+//  redraws, zero 2-pass Gaussian blur, seamless 4-octave UV phase continuity
+//  across rolling world re-anchors, and full Reduce Motion / thermal throttling.
+//
+
 import SwiftUI
+import simd
 
 struct DiscoveryLayer: View {
-    let model: MapScreenModel
+    let camera: MapCameraModel
+    let onRevealComplete: () -> Void
+
     @State private var shaderReady = false
     @State private var thermalState = ProcessInfo.processInfo.thermalState
     @State private var windStart = ContinuousClock.now
@@ -9,42 +21,63 @@ struct DiscoveryLayer: View {
     @State private var revealStart: ContinuousClock.Instant?
 
     var body: some View {
-        let camera = model.camera
         let projection = camera.projection
         let fogOpacity = camera.fogOpacity
-        let previous = model.coverageBeforeReveal
-        let area = previous == nil ? MapAtlas.start
-            : model.completed.first?.pocket(in: model.city.atlas) ?? MapAtlas.start
+        let revealArea = camera.activeRevealArea
         let moving = camera.animateFog && thermalState.rawValue < ProcessInfo.ThermalState.serious.rawValue
-        let mask = FogMask(footprint: camera.footprint, previous: previous == nil ? nil : camera.previousFootprint,
-                           fringe: min(24, 43 / projection.metersPerPoint.x))
+        let isRevealing = revealArea != nil
 
-        // Wind runs independently of camera updates. Keep reveals at 30 Hz in Low Power Mode.
-        let interval = previous == nil && ProcessInfo.processInfo.isLowPowerModeEnabled ? 1.0 / 15 : 1.0 / 30
-        let paused = !shaderReady || fogOpacity == 0 || (!moving && previous == nil)
+        // Wind runs at 30 Hz (15 Hz in Low Power Mode); reveals run smoothly at 30 Hz.
+        let interval = (!isRevealing && ProcessInfo.processInfo.isLowPowerModeEnabled) ? 1.0 / 15 : 1.0 / 30
+        let paused = !shaderReady || fogOpacity <= 0.001 || (!moving && !isRevealing)
+
         TimelineView(.animation(minimumInterval: interval, paused: paused)) { _ in
             let now = ContinuousClock.now
             let time = windStart.duration(to: pausedAt ?? now) / .seconds(1) * 2.4
-            let progress = revealStart.map { min(1, $0.duration(to: now) / .seconds(1.2)) } ?? 0
-            if fogOpacity > 0 && shaderReady {
-                mask.equatable()
-                    .colorEffect(projection.clouds(time: time, area: area, progress: progress))
-                    .onChange(of: progress >= 1, initial: true) {
-                        if progress >= 1, let previous, model.coverageBeforeReveal === previous { model.finishAnimations() }
+            let progress: Double = {
+                guard isRevealing, let revealStart else { return 0 }
+                return min(1.0, revealStart.duration(to: now) / .seconds(1.2))
+            }()
+
+            if fogOpacity > 0.001 && shaderReady {
+                Rectangle()
+                    .fill(.white)
+                    .colorEffect(
+                        Self.cloudShader(
+                            projection: projection,
+                            time: time,
+                            phases: camera.cloudPhases,
+                            revealArea: revealArea,
+                            progress: progress,
+                            pocketFloats: camera.gpuPocketFloats
+                        )
+                    )
+                    .onChange(of: progress >= 1.0, initial: true) { _, done in
+                        if done && isRevealing {
+                            onRevealComplete()
+                        }
                     }
-            } else if fogOpacity > 0 {
-                Color("CloudShadow").mask(mask).opacity(0.8)
+            } else if fogOpacity > 0.001 {
+                Color("CloudShadow").opacity(0.8)
             }
         }
-        .onChange(of: previous.map(ObjectIdentifier.init), initial: true) {
-            revealStart = previous == nil ? nil : .now
-            if previous != nil && (!shaderReady || fogOpacity == 0) { model.finishAnimations() }
+        .onChange(of: camera.revealNonce, initial: true) { _, _ in
+            if camera.activeRevealArea != nil {
+                revealStart = .now
+                if !shaderReady || fogOpacity <= 0.001 {
+                    onRevealComplete()
+                }
+            } else {
+                revealStart = nil
+            }
         }
-        .onChange(of: fogOpacity == 0) {
-            if fogOpacity == 0 && previous != nil { model.finishAnimations() }
+        .onChange(of: fogOpacity <= 0.001) { _, hidden in
+            if hidden && camera.activeRevealArea != nil {
+                onRevealComplete()
+            }
         }
-        .onChange(of: moving, initial: true) {
-            if !moving {
+        .onChange(of: moving, initial: true) { _, isMoving in
+            if !isMoving {
                 pausedAt = .now
             } else if let pausedAt {
                 windStart += pausedAt.duration(to: .now)
@@ -53,10 +86,17 @@ struct DiscoveryLayer: View {
         }
         .task {
             do {
-                try await projection.clouds(time: 0, area: MapAtlas.start, progress: 0).compile(as: .colorEffect)
+                let warmup = Self.cloudShader(
+                    projection: GroundProjection(),
+                    time: 0,
+                    phases: CloudUVPhases(),
+                    revealArea: nil,
+                    progress: 0,
+                    pocketFloats: []
+                )
+                try await warmup.compile(as: .colorEffect)
                 shaderReady = true
             } catch {
-                // Leave a static mask in place if Metal is unavailable.
                 return
             }
             thermalState = ProcessInfo.processInfo.thermalState
@@ -65,51 +105,36 @@ struct DiscoveryLayer: View {
             }
         }
     }
-}
 
-// Soften only the unexplored side. During an unlock, encode the previous
-// mask in white under the new black one so even the feather moves with the wave.
-private struct FogMask: View, Equatable {
-    let footprint: CGPath
-    let previous: CGPath?
-    let fringe: CGFloat
-
-    var body: some View {
-        Canvas { context, size in
-            let bounds = CGRect(origin: .zero, size: size)
-            if let previous {
-                draw(previous, in: bounds, color: .white, context: &context)
-                context.drawLayer { layer in
-                    draw(footprint, in: bounds, color: .black, context: &layer)
-                }
-            } else {
-                draw(footprint, in: bounds, color: .black, context: &context)
-            }
-        }
-    }
-
-    private func draw(_ path: CGPath, in bounds: CGRect, color: Color, context: inout GraphicsContext) {
-        let explored = Path(path)
-        var outside = Path(bounds)
-        outside.addPath(explored)
-        context.fill(outside, with: .color(color), style: FillStyle(eoFill: true))
-        guard !explored.isEmpty else { return }
-        context.blendMode = .destinationOut
-        context.drawLayer { edge in
-            edge.addFilter(.blur(radius: fringe * 0.55))
-            edge.stroke(explored, with: .color(.black),
-                        style: StrokeStyle(lineWidth: 2 * fringe, lineJoin: .round))
-        }
-        context.blendMode = .normal
-    }
-}
-
-private extension GroundProjection {
-    func clouds(time: Double, area: DiscoveryArea, progress: Double) -> Shader {
-        ShaderLibrary.cloudCover(.image(Image("FogDensity")), .float2(screen), .float2(meters),
-                                 .float2(metersPerPoint), .float(perspective), .float(time),
-                                 .color(Color("CloudShadow")), .color(Color("CloudHighlight")),
-                                 .float2(area.center), .float(area.radius), .float(area.seed),
-                                 .float(progress), .color(Color("AppPrimary")))
+    private static func cloudShader(
+        projection: GroundProjection,
+        time: Double,
+        phases: CloudUVPhases,
+        revealArea: DiscoveryArea?,
+        progress: Double,
+        pocketFloats: [Float]
+    ) -> Shader {
+        let rCenter = revealArea?.center ?? .zero
+        let rRadius = Float(revealArea?.radius ?? 0)
+        let rSeed = Float(revealArea?.seed ?? 0)
+        let safePockets: [Float] = pocketFloats.isEmpty ? [0, 0, 0, 0] : pocketFloats
+        return ShaderLibrary.cloudCover(
+            .image(Image("FogDensity")),
+            .float2(projection.screen),
+            .float2(projection.meters),
+            .float2(projection.metersPerPoint),
+            .float(projection.perspective),
+            .float(time),
+            .color(Color("CloudShadow")),
+            .color(Color("CloudHighlight")),
+            .float4(phases.phaseA.x, phases.phaseA.y, phases.phaseA.z, phases.phaseA.w),
+            .float4(phases.phaseB.x, phases.phaseB.y, phases.phaseB.z, phases.phaseB.w),
+            .float2(rCenter),
+            .float(rRadius),
+            .float(rSeed),
+            .float(progress),
+            .color(Color("AppPrimary")),
+            .floatArray(safePockets)
+        )
     }
 }

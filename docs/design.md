@@ -1,36 +1,59 @@
 # Screens and map states
 
+## Design direction
+
+The map is home. Explored places shine clearly against a dimmed veil at every
+zoom level—from street-level satellite pockets up to US States, the 4 US Census
+Regions, and the globe—so people can always see where they have been and where
+they might adventure next.
+
+- **Palette & surfaces:** Neutral surfaces (`AppBackground`, `AppSurface`) and
+  a warm peach accent (`AppPrimary`) for unlock waves, active Sidequest pins,
+  and explored region glows. Support light and dark modes and Dynamic Type up
+  to `.xxxLarge`.
+- **Motion & accessibility:** Use motion to keep people spatially oriented and
+  respect `accessibilityReduceMotion` across every glow, beacon, and loading
+  state. Newly unlocked areas should still stand out clearly with Reduce Motion
+  enabled.
+- **Native map-first card visuals:** Explore cards lead with a pitched 3D
+  realistic satellite preview of the exact dim pocket the Sidequest unlocks,
+  paired with an optional street-level Look Around badge and 1-tap access to
+  Apple's native Place Info sheet (full photos, hours, ratings, directions).
+- **Minimalistic, premium loading:** Most Explore sessions open instantly via
+  silent background pre-fetching. When a live wait does happen (panning to a
+  new city or tapping dim fog), use calm, non-blocking states—an in-place
+  morphing glass pill + subtle target ring on the map, or a sculpted curating
+  card inside the deck frame—never a heavy blocking spinner.
+
+## Multi-scale map states
+
+- **Day 1:** 100% dim map until the first Sidequest is completed.
+- **Street / city (`< 35 km`):** Seamless organic GPU fog pockets that melt
+  together when adjacent, subtle active Sidequest pins, pulsing Live Drop
+  beacons, and completed memory pins that smoothly morph from tiny visited dots
+  at city zoom into Apple Photos–style rounded photo thumbnails up close. When
+  the immediate neighborhood is mostly explored, initial open and re-center
+  gently frame out (staying inside street fog) to keep the nearest dark edge
+  or active pins visible.
+- **US States, 4 US Census Regions & Globe (`>= 35 km`):** Unexplored land sits
+  under a dark veil; explored regions lift the darkness to reveal satellite
+  Earth framed by a subtle warm peach glow and floating video-game `%` labels
+  (shown only when explored and wide enough on screen, hiding cleanly behind
+  the far side of the globe).
+
 ## Map demo
 
-The demo uses fixed starting points and local quests so cities can be compared
-at the same zoom level. Exploration lasts for the session, separately per city.
-Only one quest can be active across cities. Restoring it leaves the current city
-in view. Completing it saves a Logbook entry and returns to its city for the reveal.
-
-Keep these visual constraints when changing the map:
-
-- Keep the satellite view edge to edge, with the camera focus and Maps credit
-  above the tab bar. On tall screens the globe may extend beyond the sides.
-- Snapshots cover gaps while tiles load. The horizon, coastlines and city marker
-  must stay aligned as the snapshot fades, even when safe-area insets change.
-- Anchor fog to the ground. Screen hit tests can land on rooftops and make the
-  mask drift during a pan. Keep streets faintly visible through the fog.
-- Feather the edge outside unlocked ground. Overlapping reveals must never
-  obscure a previously clear area.
-- Touch interrupts flights. Reduce Motion skips flights and reveal waves and
-  pauses the wind.
+The six-city demo currently in the repository previews satellite imagery,
+organic reveals, and globe flights using hardcoded city lists. Stage 3 replaces
+it with the live world-scale map engine.
 
 ## Planned screens
 
-| Screen | What to design |
+| Screen | Purpose and content |
 | --- | --- |
-| **Home map** | A full-screen map centered on the user. Unlocked areas are clear and everything else is very dim. Include a recenter control and one action that opens the sidequest cards. Show the active sidequest's destination if there is one. Keep Logbook and Settings reachable. |
-| **Sidequest cards** | Reuse the old full-screen swipe deck. Each card shows the place, what to do there, and the area it would unlock, for example as a small map preview. Left passes; right chooses with a confirmation. Returning to the map keeps its position. |
-| **Tap-to-sidequest** | Tapping a dim area offers a sidequest for that area, which the user can take or dismiss. Needs a loading state and a response for when nothing good is nearby. |
-| **Active sidequest** | Adapt the old Quest view: place, short description, directions, and a complete action. The way back to it from the map should be obvious. |
-| **Completion and unlock** | Reuse the old completion form. After it is submitted, return to the map, focus on the area, and brighten it. End with a quiet action to find the next sidequest. |
-| **Unlocked place** | Tapping a completed place shows what you did there and links to its Logbook entry. |
-| **Onboarding** | Short. Explain the loop, ask for location permission, and land on the real map with one clear next action. |
-
-Keep the map legible on first open, when most of it is dim, and when markers
-overlap. Check light and dark appearances, Reduce Motion and large text.
+| **Home map** | Full-screen world map with Area Selector pill, `"Explore this area"` trigger, dim-fog tap callout, active & Live Drop beacons, and zoom-morphing memory pins. |
+| **Floating Sidequest card** | Non-modal card docked above the tab bar for active pins, Live Drops (with countdown), and dim-fog previews—showing essential place/mission info, 1-tap Apple Place Info, and **inline photo upload + Unlock & Complete** that transitions directly into the fog-reveal wave. |
+| **Explore deck** | 6-card swipe deck (shared by Tab 2 and the Map `"Explore this area"` modal sheet) blending `MUST-SEE` and `FOR YOU` Sidequests across `Chill · Spontaneous · Adventurous`, with 3D unlock previews and instant multi-active pinning + Undo toast. |
+| **Logbook** | Chronological archive of completed Sidequests, photos, notes, and exploration milestones, deep-linked from map memory pins. |
+| **Settings** | Lightweight editor for tastes, starting boldness, mobility, budget, default Explore Area, optional notes, and local reset. |
+| **Onboarding** | Interactive ~45-second flow: tap-to-unlock hero using the real fog shader, 8-card taste swipe deck (with early `"Done"` after ≥ 2 picks), boldness/mobility/budget calibration, and starting Explore Area picker with action-triggered location access. |

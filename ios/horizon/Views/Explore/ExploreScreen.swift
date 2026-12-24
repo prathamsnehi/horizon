@@ -2,156 +2,90 @@
 //  ExploreScreen.swift
 //  horizon
 //
-//  Tab 2 — the swipe deck. Left = not now (never destructive), right =
-//  commit. Owns state and actions; the machinery is in DeckStack.swift.
+//  Tab 2 — 6-card multi-active Sidequest swipe deck (~2 Must-See + ~4 Personal),
+//  plus ExploreAreaDeckSheet reused by MapScreen's "Explore this area" pill.
+//  Right swipe = instant pin to map + non-blocking "Pinned · Undo" toast.
+//  Left swipe = 14-day cooldown via RecentlyPassedStore.
 //
 
-import SwiftUI
+import CoreLocation
+import MapKit
 import SwiftData
+import SwiftUI
 
 struct ExploreScreen: View {
-    let mapSession: MapSession
-    let onQuestActivated: () -> Void
+    let mapModel: MapScreenModel
+    let onOpenMap: () -> Void
 
+    @Environment(WorldStore.self) private var worldStore
+    @Environment(ExplorePrefetcher.self) private var prefetcher
     @Environment(\.modelContext) private var modelContext
-    @Environment(\.accessibilityReduceMotion) private var reducedMotion
-    @Query private var quests: [Quest]
-    @Query private var profiles: [UserProfile]
 
-    @State private var deckIndex = 0
-    @State private var dragOffset: CGSize = .zero
-    @State private var crossedThreshold = false
-    @State private var pendingCommit: MapQuestOffer?
+    @State private var showAreaPicker = false
     @State private var showSettingsSheet = false
-    // Set when Settings confirms "Delete all data"; the wipe runs from the
-    // sheet's onDismiss so the deleted profile isn't referenced mid-teardown.
     @State private var pendingReset = false
 
-    private let swipeThreshold: CGFloat = 120
-
-    private var flyOutDistance: CGFloat { UIScreen.main.bounds.width * 1.5 }
-
-    // MARK: Deck contents
-
-    private var currentModel: MapScreenModel { mapSession.current }
-    private var currentCity: MapCity { currentModel.city }
-    private var availableQuests: [MapQuestOffer] { currentModel.availableQuests }
-
-    private var activeSwiftDataQuest: Quest? {
-        quests.first { $0.status == .active }
+    private var currentTarget: AreaTarget {
+        if let profile = worldStore.profile,
+           let coord = profile.exploreCoordinate,
+           !profile.exploreAreaName.isEmpty {
+            return AreaTarget(
+                name: profile.exploreAreaName,
+                latitude: coord.latitude,
+                longitude: coord.longitude,
+                searchRadiusMeters: profile.defaultMobilityRadiusMeters
+            )
+        }
+        return AreaTarget(
+            name: mapModel.activeAreaName,
+            latitude: mapModel.activeAreaCoordinate.latitude,
+            longitude: mapModel.activeAreaCoordinate.longitude,
+            searchRadiusMeters: 6_000
+        )
     }
-
-    private var deck: [DeckEntry] {
-        [.base] + availableQuests.enumerated().map { .quest($1, position: $0 + 1) }
-    }
-
-    /// -1…1, left…right.
-    private var dragProgress: CGFloat {
-        max(-1, min(1, dragOffset.width / swipeThreshold))
-    }
-
-    // MARK: Body
 
     var body: some View {
-        let entries = deck
-        let isBaseCard = deckIndex % entries.count == 0
-        ZStack {
-            AmbientBackground()
-
-            // Warms with the brand color on a right-drag over a quest card.
-            DirectionTint(strength: isBaseCard ? 0 : Double(max(0, dragProgress)) * 0.08)
-
-            VStack(spacing: 12) {
-                topBar
-                    .padding(.horizontal, 20)
-                    .padding(.top, 8)
-                    .zIndex(1)
-
-                DeckStack(
-                    deckIndex: deckIndex,
-                    deck: entries,
-                    dragProgress: dragProgress,
-                    dragOffset: dragOffset,
-                    gesture: dragGesture,
-                    city: currentCity,
-                    activeQuest: currentModel.activeQuest,
-                    hasCompletedAny: !currentModel.completed.isEmpty,
-                    actions: DeckActions(
-                        onBrowse: swipeLeft,
-                        onViewActive: onQuestActivated,
-                        onResetCity: resetCurrentCity,
-                        onPass: swipeLeft,
-                        onCommit: swipeRight
-                    )
-                )
-                .padding(.horizontal, 20)
-                .padding(.bottom, 24)
+        SidequestDeckCore(
+            target: currentTarget,
+            header: { topBar },
+            onSwitchArea: { showAreaPicker = true },
+            onViewMap: onOpenMap,
+            onPinnedFocus: nil
+        )
+        .sheet(isPresented: $showAreaPicker) {
+            AreaPickerSheet(currentAreaName: currentTarget.name) { area in
+                applyNewArea(area)
             }
-
-            if let offer = pendingCommit {
-                CommitConfirmCard(
-                    questTitle: offer.quest.title,
-                    hasActiveQuest: activeSwiftDataQuest != nil,
-                    onCommit: { commit(offer) },
-                    onCancel: cancelCommit
-                )
-                .transition(.opacity)
-            }
-        }
-        .animation(.easeInOut(duration: 0.2), value: pendingCommit != nil)
-        .sensoryFeedback(.selection, trigger: crossedThreshold)
-        .onChange(of: currentCity.id) {
-            resetDeckPosition()
-        }
-        .onChange(of: entries.count == 1) { _, isEmpty in
-            if isEmpty {
-                resetDeckPosition()
-            }
+            .presentationDetents([.medium, .large])
         }
         .sheet(isPresented: $showSettingsSheet, onDismiss: {
-            // The sheet is fully gone now, so wiping (which flips
-            // hasCompletedOnboarding and swaps the root to onboarding)
-            // has no live view holding the deleted profile.
             if pendingReset {
                 pendingReset = false
                 LocalDataReset.wipe(context: modelContext)
+                worldStore.refresh()
             }
         }) {
-            if let profile = profiles.first {
+            if let profile = worldStore.profile {
                 SettingsScreen(profile: profile, onRequestReset: { pendingReset = true })
             }
         }
     }
 
-    // MARK: Top bar
-
     private var topBar: some View {
-        HStack {
-            Menu {
-                ForEach(MapCity.all) { city in
-                    Button {
-                        mapSession.choose(city)
-                    } label: {
-                        if city.id == currentCity.id {
-                            Label(cityMenuLabel(for: city), systemImage: "checkmark")
-                        } else {
-                            Text(cityMenuLabel(for: city))
-                        }
-                    }
-                }
+        HStack(spacing: 10) {
+            Button {
+                showAreaPicker = true
             } label: {
                 HStack(spacing: 6) {
                     Image(systemName: "mappin.and.ellipse")
                         .font(.subheadline)
                         .foregroundStyle(Color("AppPrimary"))
-                    Text(currentCity.name)
-                        .font(.subheadline)
-                        .fontWeight(.semibold)
+                    Text(currentTarget.name.isEmpty ? "Choose Area" : currentTarget.name)
+                        .font(.subheadline.weight(.semibold))
                         .foregroundStyle(Color("AppPrimaryText"))
                         .lineLimit(1)
                     Image(systemName: "chevron.down")
-                        .font(.caption2)
-                        .fontWeight(.semibold)
+                        .font(.caption2.weight(.semibold))
                         .foregroundStyle(Color("AppSecondaryText"))
                 }
                 .padding(.horizontal, 14)
@@ -160,22 +94,36 @@ struct ExploreScreen: View {
                 .overlay(
                     Capsule().strokeBorder(Color("AppSecondaryText").opacity(0.18), lineWidth: 1)
                 )
-                .shadow(color: .black.opacity(0.06), radius: 6, y: 2)
                 .contentShape(Capsule())
             }
-            .menuOrder(.fixed)
-            .accessibilityLabel("City: \(currentCity.name)")
-            .accessibilityHint("Switch city")
+            .buttonStyle(PressableButtonStyle())
+            .accessibilityLabel("Explore area: \(currentTarget.name)")
 
-            Spacer()
+            Spacer(minLength: 4)
 
-            if profiles.first != nil {
+            if !worldStore.activeQuests.isEmpty {
+                Button(action: onOpenMap) {
+                    HStack(spacing: 5) {
+                        Text("\(worldStore.activeQuests.count) on map")
+                            .font(.caption.weight(.bold))
+                            .foregroundStyle(.black)
+                        Image(systemName: "arrow.right")
+                            .font(.caption2.weight(.bold))
+                            .foregroundStyle(.black)
+                    }
+                    .padding(.horizontal, 12)
+                    .frame(height: 36)
+                    .background(Color("AppPrimary"), in: Capsule())
+                }
+                .buttonStyle(PressableButtonStyle())
+            }
+
+            if worldStore.profile != nil {
                 Button {
                     showSettingsSheet = true
                 } label: {
                     Image(systemName: "gearshape")
-                        .font(.body)
-                        .fontWeight(.medium)
+                        .font(.body.weight(.medium))
                         .foregroundStyle(Color("AppPrimaryText"))
                         .frame(width: 40, height: 40)
                         .contentShape(Circle())
@@ -187,128 +135,400 @@ struct ExploreScreen: View {
         }
     }
 
-    private func cityMenuLabel(for city: MapCity) -> String {
-        city.country == city.name ? city.name : "\(city.name), \(city.country)"
+    private func applyNewArea(_ area: SelectedExploreArea) {
+        if let profile = worldStore.profile {
+            profile.exploreAreaName = area.name
+            profile.exploreLatitude = area.latitude
+            profile.exploreLongitude = area.longitude
+            profile.updatedAt = .now
+            try? modelContext.save()
+        }
+        mapModel.jumpToArea(
+            area,
+            pockets: worldStore.fogPockets,
+            activePins: worldStore.activePins,
+            reducedMotion: false
+        )
+        let target = AreaTarget(
+            name: area.name,
+            latitude: area.latitude,
+            longitude: area.longitude,
+            searchRadiusMeters: worldStore.profile?.defaultMobilityRadiusMeters ?? 6_000
+        )
+        Task {
+            await prefetcher.ensureAreaReady(for: target, forceRefresh: false, worldStore: worldStore, context: modelContext)
+            await prefetcher.refreshDailyLiveDropIfNeeded(for: target, worldStore: worldStore, context: modelContext)
+        }
+    }
+}
+
+// MARK: - Modal Sheet Reused by MapScreen's "Explore this area" Pill
+
+struct ExploreAreaDeckSheet: View {
+    let target: AreaTarget
+    let onPinnedFocus: (CLLocationCoordinate2D) -> Void
+
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        SidequestDeckCore(
+            target: target,
+            header: {
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("EXPLORE THIS AREA")
+                            .font(.caption2.weight(.bold))
+                            .tracking(1.2)
+                            .foregroundStyle(Color("AppPrimary"))
+                        Text(target.name)
+                            .font(.headline.weight(.bold))
+                            .foregroundStyle(Color("AppPrimaryText"))
+                            .lineLimit(1)
+                    }
+                    Spacer()
+                    Button {
+                        dismiss()
+                    } label: {
+                        Image(systemName: "xmark")
+                            .font(.caption.weight(.bold))
+                            .foregroundStyle(Color("AppSecondaryText"))
+                            .frame(width: 34, height: 34)
+                            .background(Color("AppSurface"), in: Circle())
+                    }
+                    .buttonStyle(PressableButtonStyle())
+                    .accessibilityLabel("Close")
+                }
+            },
+            onSwitchArea: nil,
+            onViewMap: { dismiss() },
+            onPinnedFocus: onPinnedFocus
+        )
+    }
+}
+
+// MARK: - Shared Stable-UUID Deck Core
+
+private struct SidequestDeckCore<Header: View>: View {
+    let target: AreaTarget
+    @ViewBuilder let header: () -> Header
+    let onSwitchArea: (() -> Void)?
+    let onViewMap: () -> Void
+    let onPinnedFocus: ((CLLocationCoordinate2D) -> Void)?
+
+    @Environment(WorldStore.self) private var worldStore
+    @Environment(ExplorePrefetcher.self) private var prefetcher
+    @Environment(\.modelContext) private var modelContext
+    @Environment(\.accessibilityReduceMotion) private var reducedMotion
+
+    @State private var queueIDs: [UUID] = []
+    @State private var initialBatchCount = 0
+    @State private var dragOffset: CGSize = .zero
+    @State private var crossedThreshold = false
+    @State private var isAnimatingOut = false
+
+    // Non-blocking "Pinned · Undo" toast
+    @State private var lastPinned: Quest?
+    @State private var undoDismissTask: Task<Void, Never>?
+
+    // Single-slot root native modals
+    @State private var showPlaceInfo = false
+    @State private var placeInfoItem: MKMapItem?
+    @State private var lookAroundScene: MKLookAroundScene?
+    @State private var showLookAround = false
+
+    private let swipeThreshold: CGFloat = 115
+    private var flyOutDistance: CGFloat { UIScreen.main.bounds.width * 1.45 }
+
+    private var loadState: AreaLoadState {
+        prefetcher.state(for: target.key)
     }
 
-    private func resetDeckPosition() {
-        pendingCommit = nil
-        var transaction = Transaction()
-        transaction.disablesAnimations = true
-        withTransaction(transaction) {
-            deckIndex = 0
-            dragOffset = .zero
+    private var queuedQuests: [Quest] {
+        queueIDs.compactMap { id in
+            guard let quest = worldStore.quest(withID: id),
+                  quest.status == .available else { return nil }
+            return quest
         }
     }
 
-    private func resetCurrentCity() {
-        for oldActive in quests where oldActive.status == .active {
-            if let mapQuestID = oldActive.mapQuestID,
-               MapCity.find(mapQuestID: mapQuestID)?.city.id == currentCity.id {
-                modelContext.delete(oldActive)
+    private var slots: [DeckSlot] {
+        switch loadState {
+        case .loading(let startedAt) where queuedQuests.isEmpty:
+            return [.curating(startedAt: startedAt, isCompleting: false)]
+        case .completing where queuedQuests.isEmpty:
+            return [.curating(startedAt: .now, isCompleting: true)]
+        default:
+            break
+        }
+
+        let total = max(initialBatchCount, queuedQuests.count)
+        let offset = max(0, total - queuedQuests.count)
+        var result: [DeckSlot] = queuedQuests.enumerated().map { idx, quest in
+            .quest(quest, position: offset + idx + 1)
+        }
+        result.append(.bookend)
+        return result
+    }
+
+    private var dragProgress: CGFloat {
+        max(-1, min(1, dragOffset.width / swipeThreshold))
+    }
+
+    private var emptyMessage: String? {
+        if case .empty(let msg) = loadState { return msg }
+        return nil
+    }
+
+    private var errorMessage: String? {
+        if case .failed(let msg) = loadState { return msg }
+        return nil
+    }
+
+    var body: some View {
+        ZStack {
+            AmbientBackground()
+
+            DirectionTint(strength: Double(max(0, dragProgress)) * 0.08)
+
+            VStack(spacing: 12) {
+                header()
+                    .padding(.horizontal, 20)
+                    .padding(.top, 10)
+                    .zIndex(2)
+
+                DeckStack(
+                    slots: slots,
+                    totalCount: max(initialBatchCount, queuedQuests.count),
+                    areaName: target.name,
+                    activePinCount: worldStore.activeQuests.count,
+                    emptyMessage: emptyMessage,
+                    errorMessage: errorMessage,
+                    dragProgress: dragProgress,
+                    dragOffset: dragOffset,
+                    gesture: dragGesture,
+                    actions: DeckActions(
+                        onPass: { pass($0) },
+                        onPin: { pin($0) },
+                        onOpenPlaceInfo: { openPlaceInfo(for: $0) },
+                        onOpenLookAround: { scene in
+                            lookAroundScene = scene
+                            showLookAround = true
+                        },
+                        onRefresh: { refresh(force: true) },
+                        onViewMap: onViewMap,
+                        onSwitchArea: onSwitchArea
+                    )
+                )
+                .padding(.horizontal, 20)
+                .padding(.bottom, 22)
+            }
+
+            if let pinned = lastPinned {
+                VStack {
+                    Spacer()
+                    pinnedUndoToast(for: pinned)
+                        .padding(.horizontal, 20)
+                        .padding(.bottom, 22)
+                }
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+                .zIndex(5)
             }
         }
-        currentModel.reset(reducedMotion: reducedMotion)
-        resetDeckPosition()
+        .animation(reducedMotion ? nil : .snappy(duration: 0.24), value: lastPinned?.id)
+        .sensoryFeedback(.selection, trigger: crossedThreshold)
+        .task(id: target.key) {
+            syncQueueFromStore()
+            await prefetcher.ensureAreaReady(for: target, forceRefresh: false, worldStore: worldStore, context: modelContext)
+            syncQueueFromStore()
+        }
+        .onChange(of: worldStore.availableQuests.map(\.id)) {
+            syncQueueFromStore()
+        }
+        .mapItemDetailSheet(isPresented: $showPlaceInfo, item: placeInfoItem, displaysMap: true)
+        .lookAroundViewer(isPresented: $showLookAround, initialScene: lookAroundScene)
     }
 
-    // MARK: Gesture
+    // MARK: Stable Queue Sync
+
+    private func syncQueueFromStore() {
+        let matching = worldStore.availableQuests
+            .filter { $0.areaKey == target.key && !$0.isLiveDrop }
+            .sorted { lhs, rhs in
+                // Keep Must-See cards near the front of a fresh batch.
+                if lhs.discoveryKind != rhs.discoveryKind {
+                    return lhs.discoveryKind == .iconic
+                }
+                return lhs.curatedAt > rhs.curatedAt
+            }
+
+        let validSet = Set(matching.map(\.id))
+        var updated = queueIDs.filter { validSet.contains($0) }
+        for quest in matching where !updated.contains(quest.id) {
+            updated.append(quest.id)
+        }
+        queueIDs = updated
+        if initialBatchCount < updated.count || updated.isEmpty {
+            initialBatchCount = updated.count
+        }
+        PlaceSnapshotService.shared.prewarm(quests: matching)
+    }
+
+    // MARK: Drag Gesture
 
     private var dragGesture: some Gesture {
         DragGesture()
             .onChanged { value in
-                guard pendingCommit == nil, !availableQuests.isEmpty else { return }
+                guard !isAnimatingOut, !queuedQuests.isEmpty else { return }
                 dragOffset = value.translation
                 crossedThreshold = abs(value.translation.width) > swipeThreshold
             }
             .onEnded { value in
                 crossedThreshold = false
-                guard pendingCommit == nil, !availableQuests.isEmpty else { return }
+                guard !isAnimatingOut, let top = queuedQuests.first else { return }
                 let projected = value.predictedEndTranslation.width
-
-                if value.translation.width > swipeThreshold || projected > swipeThreshold * 2.5 {
-                    swipeRight()
-                } else if value.translation.width < -1 * swipeThreshold || projected < -1 * swipeThreshold * 2.5 {
-                    swipeLeft()
+                if value.translation.width > swipeThreshold || projected > swipeThreshold * 2.4 {
+                    pin(top)
+                } else if value.translation.width < -swipeThreshold || projected < -swipeThreshold * 2.4 {
+                    pass(top)
                 } else {
-                    withAnimation(.spring(response: 0.4, dampingFraction: 0.75)) {
+                    withAnimation(.spring(response: 0.36, dampingFraction: 0.78)) {
                         dragOffset = .zero
                     }
                 }
             }
     }
 
-    // MARK: Swipe actions
+    // MARK: Pin / Pass / Undo
 
-    private func swipeLeft() {
-        guard !availableQuests.isEmpty else { return }
-        UIImpactFeedbackGenerator(style: .light).impactOccurred()
-        flyOutAndAdvance(toX: -1 * flyOutDistance)
-    }
-
-    private func swipeRight() {
-        let entries = deck
-        guard entries.count > 1 else { return }
-        switch entries[deckIndex % entries.count] {
-        case .base:
-            UIImpactFeedbackGenerator(style: .light).impactOccurred()
-            flyOutAndAdvance(toX: flyOutDistance)
-        case .quest(let offer, _):
-            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-            withAnimation(.spring(response: 0.4, dampingFraction: 0.8)) {
-                dragOffset = CGSize(width: 340, height: dragOffset.height * 0.4)
-            }
-            pendingCommit = offer
+    private func pin(_ quest: Quest) {
+        guard !isAnimatingOut else { return }
+        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        flyOut(toX: flyOutDistance) {
+            quest.pinToMap()
+            try? modelContext.save()
+            queueIDs.removeAll { $0 == quest.id }
+            worldStore.refresh()
+            UINotificationFeedbackGenerator().notificationOccurred(.success)
+            showUndoToast(for: quest)
         }
     }
 
-    private func flyOutAndAdvance(toX x: CGFloat) {
-        let cityID = currentCity.id
-        let expectedCount = availableQuests.count
-        withAnimation(.easeOut(duration: 0.3)) {
-            dragOffset = CGSize(width: x, height: dragOffset.height)
+    private func pass(_ quest: Quest) {
+        guard !isAnimatingOut else { return }
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        flyOut(toX: -flyOutDistance) {
+            RecentlyPassedStore.record(
+                identifier: quest.mkMapItemIdentifier,
+                name: quest.placeDisplayName,
+                coordinate: quest.coordinate
+            )
+            queueIDs.removeAll { $0 == quest.id }
+            modelContext.delete(quest)
+            try? modelContext.save()
+            worldStore.refresh()
+        }
+    }
+
+    private func flyOut(toX targetX: CGFloat, completion: @escaping () -> Void) {
+        isAnimatingOut = true
+        if reducedMotion {
+            dragOffset = .zero
+            completion()
+            isAnimatingOut = false
+            return
+        }
+        withAnimation(.easeOut(duration: 0.24)) {
+            dragOffset = CGSize(width: targetX, height: dragOffset.height * 0.4)
         }
         Task {
-            try? await Task.sleep(for: .milliseconds(150))
-            var transaction = Transaction()
-            transaction.disablesAnimations = true
-            withTransaction(transaction) {
-                if currentCity.id == cityID && availableQuests.count == expectedCount {
-                    deckIndex += 1
-                }
+            try? await Task.sleep(for: .milliseconds(160))
+            var tx = Transaction()
+            tx.disablesAnimations = true
+            withTransaction(tx) {
+                completion()
                 dragOffset = .zero
             }
+            isAnimatingOut = false
         }
     }
 
-    private func cancelCommit() {
-        pendingCommit = nil
-        withAnimation(.spring(response: 0.45, dampingFraction: 0.8)) {
-            dragOffset = .zero
+    private func showUndoToast(for quest: Quest) {
+        undoDismissTask?.cancel()
+        lastPinned = quest
+        undoDismissTask = Task {
+            try? await Task.sleep(for: .seconds(4.2))
+            guard !Task.isCancelled else { return }
+            lastPinned = nil
         }
     }
 
-    private func commit(_ offer: MapQuestOffer) {
-        for oldActive in quests where oldActive.status == .active {
-            if oldActive.mapQuestID != nil {
-                modelContext.delete(oldActive)
-            } else {
-                oldActive.returnToDeck()
+    private func undoLastPin(_ quest: Quest) {
+        undoDismissTask?.cancel()
+        lastPinned = nil
+        quest.unpin()
+        try? modelContext.save()
+        if !queueIDs.contains(quest.id) {
+            queueIDs.insert(quest.id, at: 0)
+        }
+        worldStore.refresh()
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+    }
+
+    private func pinnedUndoToast(for quest: Quest) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: "mappin.circle.fill")
+                .foregroundStyle(Color("AppPrimary"))
+            Text("Pinned \"\(quest.title)\"")
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(Color("AppPrimaryText"))
+                .lineLimit(1)
+
+            Spacer(minLength: 4)
+
+            if let onPinnedFocus {
+                Button("Show") {
+                    lastPinned = nil
+                    onPinnedFocus(quest.coordinate)
+                }
+                .font(.footnote.weight(.bold))
+                .foregroundStyle(Color("AppPrimary"))
             }
+
+            Button("Undo") {
+                undoLastPin(quest)
+            }
+            .font(.footnote.weight(.bold))
+            .foregroundStyle(Color("AppPrimaryText"))
+            .padding(.horizontal, 10)
+            .padding(.vertical, 5)
+            .background(Color("AppBackground"), in: Capsule())
         }
-
-        let quest = offer.makeQuest(in: currentCity)
-        quest.activate(replacing: nil)
-        modelContext.insert(quest)
-        mapSession.activate(offer.quest)
-
-        UINotificationFeedbackGenerator().notificationOccurred(.success)
-        resetDeckPosition()
-        onQuestActivated()
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .liquidGlass(in: Capsule())
+        .shadow(color: .black.opacity(0.18), radius: 12, y: 4)
     }
-}
 
-#Preview {
-    ExploreScreen(mapSession: MapSession(), onQuestActivated: {})
-        .modelContainer(PreviewSwiftData.container)
+    private func refresh(force: Bool) {
+        Task {
+            await prefetcher.ensureAreaReady(for: target, forceRefresh: force, worldStore: worldStore, context: modelContext)
+            syncQueueFromStore()
+        }
+    }
+
+    private func openPlaceInfo(for quest: Quest) {
+        Task {
+            placeInfoItem = await MKMapItemHydrator.shared.resolve(
+                identifierRaw: quest.mkMapItemIdentifier,
+                fallbackCoordinate: quest.coordinate,
+                fallbackName: quest.placeDisplayName,
+                onIdentifierRotated: { latest in
+                    quest.mkMapItemIdentifier = latest
+                    quest.updatedAt = .now
+                    try? modelContext.save()
+                }
+            )
+            showPlaceInfo = true
+        }
+    }
 }

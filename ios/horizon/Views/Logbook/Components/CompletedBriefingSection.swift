@@ -2,37 +2,38 @@
 //  CompletedBriefingSection.swift
 //  horizon
 //
-//  The original quest, kept with the log for context: description,
-//  place, and categories.
+//  The original Sidequest prompt, why-here note, and tags.
 //
 
 import SwiftUI
 
 struct CompletedBriefingSection: View {
     let quest: Quest
-    var number: String = "03"
+    var number: String = "04"
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Eyebrow(text: "The Quest", color: Color("AppPrimary"), number: number)
+            Eyebrow(text: "The Sidequest", color: Color("AppPrimary"), number: number)
 
-            Text(quest.questDescription)
+            Text(quest.actionDescription)
                 .font(.body)
                 .lineSpacing(5)
                 .foregroundStyle(Color("AppPrimaryText"))
 
-            // The whole point of the log: which edges this one crossed.
-            EdgeBadge(edges: quest.pushesComfortZoneEdges)
+            if !quest.whyHere.isEmpty {
+                Text(quest.whyHere)
+                    .font(.subheadline)
+                    .foregroundStyle(Color("AppSecondaryText"))
+            }
 
-            if let location = quest.locationInformation {
+            if let perceived = quest.perceivedBoldness {
                 HStack(spacing: 6) {
-                    Image(systemName: "mappin.and.ellipse")
+                    Image(systemName: "flame.fill")
                         .foregroundStyle(Color("AppPrimary"))
-                    Text(location.name)
+                    Text("Felt \(perceived.displayName.lowercased())")
                         .foregroundStyle(Color("AppSecondaryText"))
                 }
-                .font(.footnote)
-                .fontWeight(.medium)
+                .font(.footnote.weight(.medium))
             }
 
             CategoryChips(categories: quest.categories)

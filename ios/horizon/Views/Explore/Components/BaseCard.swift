@@ -2,36 +2,29 @@
 //  BaseCard.swift
 //  horizon
 //
-//  Bookends the feed: the first page (city intro / actions) and the page
-//  after the last quest (end-of-feed form, since the feed loops).
+//  End-of-deck / empty / retry bookend card for an Explore area.
 //
 
 import SwiftUI
 
 struct BaseCard: View {
-    enum Form {
-        case start, end
-    }
-
-    let form: Form
-    let city: MapCity
-    let hasQuests: Bool
-    let activeQuest: MapQuest?
-    let hasCompletedAny: Bool
-    let onBrowse: () -> Void
-    let onViewActive: () -> Void
-    let onResetCity: () -> Void
+    let areaName: String
+    let activePinCount: Int
+    let emptyMessage: String?
+    let errorMessage: String?
+    let onRefresh: () -> Void
+    let onViewMap: () -> Void
+    let onSwitchArea: (() -> Void)?
 
     var body: some View {
         ZStack {
-            VStack(spacing: 14) {
+            VStack(spacing: 16) {
                 Spacer()
 
-                Eyebrow(text: eyebrow, color: Color("AppPrimary"))
+                Eyebrow(text: areaName.isEmpty ? "EXPLORE" : areaName, color: Color("AppPrimary"))
 
                 Text(headline)
-                    .font(.largeTitle)
-                    .fontWeight(.bold)
+                    .font(.largeTitle.weight(.bold))
                     .foregroundStyle(Color("AppPrimaryText"))
                     .multilineTextAlignment(.center)
 
@@ -40,194 +33,67 @@ struct BaseCard: View {
                     .foregroundStyle(Color("AppSecondaryText"))
                     .multilineTextAlignment(.center)
 
-                actionSection
-                    .padding(.top, 18)
-
-                Spacer()
-
-                if hasQuests {
-                    SwipeCue(text: form == .start ? "swipe to view quests" : "keep swiping to browse again")
-                        .padding(.bottom, 20)
-                }
-            }
-            .padding(.horizontal, 32)
-        }
-        .background(
-            RoundedRectangle(cornerRadius: 32)
-                .fill(Color("AppSurface"))
-        )
-    }
-
-    // MARK: Copy
-
-    private var eyebrow: String {
-        if hasQuests && form == .end {
-            return "End of the Line"
-        }
-        return city.name
-    }
-
-    private var headline: String {
-        if hasQuests {
-            return switch form {
-            case .start: "Where will \(city.name) take you?"
-            case .end: "You've seen these."
-            }
-        }
-        if activeQuest != nil {
-            return "Final quest in progress"
-        }
-        return "All explored."
-    }
-
-    private var subtitle: String {
-        if hasQuests {
-            switch form {
-            case .start:
-                if activeQuest != nil {
-                    return "Curated stops are ready around \(city.name), and you have an active quest in progress."
-                }
-                return "Curated stops are ready around \(city.name). Swipe through to pick your next adventure."
-            case .end:
-                if activeQuest != nil {
-                    return "Keep swiping to browse them again, or jump back to your active quest."
-                }
-                return "Keep swiping to browse them again, or switch cities above."
-            }
-        }
-        if let activeQuest {
-            return "Complete \"\(activeQuest.title)\" to finish unlocking \(city.name)."
-        }
-        return "You've uncovered every stop in \(city.name). Switch cities above or reset to explore again."
-    }
-
-    // MARK: Actions
-
-    @ViewBuilder
-    private var actionSection: some View {
-        if hasQuests {
-            VStack(spacing: 12) {
-                if form == .start {
-                    Button(action: onBrowse) {
+                VStack(spacing: 12) {
+                    Button(action: onRefresh) {
                         HStack(spacing: 8) {
-                            Image(systemName: "safari")
-                            Text("Browse Quests")
+                            Image(systemName: "sparkles")
+                            Text(errorMessage != nil ? "Try Again" : "Find Fresh Sidequests")
                         }
                         .primaryCapsule()
                     }
                     .buttonStyle(PressableButtonStyle())
-                }
 
-                if activeQuest != nil {
-                    SecondaryPillButton(
-                        title: "View Active Quest",
-                        systemImage: "bookmark.fill",
-                        action: onViewActive
-                    )
-                }
+                    if activePinCount > 0 {
+                        Button(action: onViewMap) {
+                            HStack(spacing: 8) {
+                                Image(systemName: "map.fill")
+                                Text(activePinCount == 1 ? "View 1 Pinned on Map" : "View \(activePinCount) Pinned on Map")
+                            }
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(Color("AppPrimaryText"))
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 15)
+                            .background(
+                                Capsule().strokeBorder(Color("AppSecondaryText").opacity(0.32), lineWidth: 1)
+                            )
+                        }
+                        .buttonStyle(PressableButtonStyle())
+                    }
 
-                if form == .end && hasCompletedAny {
-                    QuietPillButton(
-                        title: "Reset \(city.name)",
-                        systemImage: "arrow.counterclockwise",
-                        action: onResetCity
-                    )
-                    .padding(.top, 2)
+                    if let onSwitchArea {
+                        Button(action: onSwitchArea) {
+                            Text("Switch Explore Area")
+                                .font(.footnote.weight(.semibold))
+                                .foregroundStyle(Color("AppSecondaryText"))
+                                .padding(.top, 4)
+                        }
+                        .buttonStyle(.plain)
+                    }
                 }
+                .padding(.top, 14)
+
+                Spacer()
             }
-        } else if activeQuest != nil {
-            Button(action: onViewActive) {
-                HStack(spacing: 8) {
-                    Image(systemName: "bookmark.fill")
-                    Text("View Active Quest")
-                }
-                .primaryCapsule()
-            }
-            .buttonStyle(PressableButtonStyle())
-        } else {
-            Button(action: onResetCity) {
-                HStack(spacing: 8) {
-                    Image(systemName: "arrow.counterclockwise")
-                    Text("Reset \(city.name)")
-                }
-                .primaryCapsule()
-            }
-            .buttonStyle(PressableButtonStyle())
+            .padding(.horizontal, 30)
         }
+        .background(
+            RoundedRectangle(cornerRadius: 32, style: .continuous)
+                .fill(Color("AppSurface"))
+        )
     }
-}
 
-private struct SecondaryPillButton: View {
-    let title: String
-    let systemImage: String
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: 8) {
-                Image(systemName: systemImage)
-                Text(title)
-            }
-            .font(.subheadline)
-            .fontWeight(.medium)
-            .foregroundStyle(Color("AppPrimaryText"))
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 15)
-            // Static stroke, not glass — glass misbehaves on a card
-            // that moves while being swiped.
-            .background(
-                Capsule().strokeBorder(Color("AppSecondaryText").opacity(0.35), lineWidth: 1)
-            )
-        }
-        .buttonStyle(PressableButtonStyle())
+    private var headline: String {
+        if errorMessage != nil { return "Couldn't reach the scout." }
+        if emptyMessage != nil { return "Nothing new right here." }
+        return activePinCount > 0 ? "You're set to explore." : "You've seen this set."
     }
-}
 
-private struct QuietPillButton: View {
-    let title: String
-    let systemImage: String
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: 6) {
-                Image(systemName: systemImage)
-                Text(title)
-            }
-            .font(.footnote)
-            .fontWeight(.medium)
-            .foregroundStyle(Color("AppPrimaryText"))
-            .padding(.horizontal, 16)
-            .padding(.vertical, 9)
-            .background(
-                Capsule().fill(Color("AppPrimary").opacity(0.22))
-            )
+    private var subtitle: String {
+        if let errorMessage { return errorMessage }
+        if let emptyMessage { return emptyMessage }
+        if activePinCount > 0 {
+            return "Head to the Map to unlock your pinned stops, or scout a fresh batch around \(areaName)."
         }
-        .buttonStyle(PressableButtonStyle())
-    }
-}
-
-private struct SwipeCue: View {
-    let text: String
-
-    var body: some View {
-        VStack(spacing: 10) {
-            Text(text)
-                .font(.subheadline)
-                .fontWeight(.semibold)
-                .foregroundStyle(Color("AppPrimaryText"))
-
-            Image(systemName: "arrow.left")
-                .font(.title3)
-                .fontWeight(.semibold)
-                .foregroundStyle(Color("AppPrimary"))
-                .phaseAnimator([false, true]) { view, phase in
-                    view
-                        .offset(x: phase ? -9 : 5)
-                        .opacity(phase ? 1 : 0.45)
-                } animation: { _ in
-                    .easeInOut(duration: 1.1)
-                }
-        }
+        return "Pull a fresh batch of Sidequests around \(areaName), or switch to a new neighborhood."
     }
 }

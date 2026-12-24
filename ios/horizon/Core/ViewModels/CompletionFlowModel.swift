@@ -2,30 +2,40 @@
 //  CompletionFlowModel.swift
 //  horizon
 //
-//  State for the completion form. Nothing touches the quest until
-//  complete(quest:) — dismissing the form beforehand changes nothing.
+//  State for inline Sidequest completion inside FloatingSidequestCard.
+//  Nothing mutates the quest until complete(quest:in:) succeeds.
 //
 
-import SwiftUI
 import PhotosUI
+import SwiftData
+import SwiftUI
 
 @Observable
 @MainActor
 final class CompletionFlowModel {
     var pickedImages: [UIImage] = []
     var journalText = ""
+    var perceivedBoldness: PerceivedBoldness?
     var errorMessage: String?
 
-    /// At least one photo is required to complete a quest.
+    /// Trust-based completion requires at least 1 photo memory (zero GPS policing).
     var canComplete: Bool { !pickedImages.isEmpty }
 
     func add(_ image: UIImage) {
+        errorMessage = nil
         pickedImages.append(image)
     }
 
     func removeImage(at index: Int) {
         guard pickedImages.indices.contains(index) else { return }
         pickedImages.remove(at: index)
+    }
+
+    func reset() {
+        pickedImages = []
+        journalText = ""
+        perceivedBoldness = nil
+        errorMessage = nil
     }
 
     func loadPickedItems(_ items: [PhotosPickerItem]) async {
@@ -35,23 +45,42 @@ final class CompletionFlowModel {
                 pickedImages.append(image)
             }
         }
+        errorMessage = nil
     }
 
-    /// The single place a quest becomes .completed. Returns true when
-    /// everything is saved and the status flip happened.
-    func complete(quest: Quest) -> Bool {
+    /// Compresses full-res photos (2048 px) + 1 cover thumbnail (200 px),
+    /// writes child QuestPhoto records, and flips quest to .completed.
+    func complete(quest: Quest, in context: ModelContext) -> Bool {
         guard canComplete else { return false }
 
-        let photoData = pickedImages.compactMap { $0.jpegData(compressionQuality: 0.85) }
-        guard !photoData.isEmpty else {
-            errorMessage = "Couldn't save your photos. Please try again."
+        var fullPhotos: [Data] = []
+        var coverThumb: Data?
+
+        for (index, image) in pickedImages.enumerated() {
+            let prepared = PhotoCache.prepareForStorage(image)
+            guard let full = prepared.full else { continue }
+            fullPhotos.append(full)
+            if index == 0 {
+                coverThumb = prepared.coverThumbnail
+            }
+        }
+
+        guard !fullPhotos.isEmpty else {
+            errorMessage = "Couldn't prepare your photos. Please try again."
             return false
         }
 
         let trimmed = journalText.trimmingCharacters(in: .whitespacesAndNewlines)
-        quest.markCompleted(journal: trimmed.isEmpty ? nil : trimmed, photoData: photoData)
-
+        quest.markCompleted(
+            journal: trimmed.isEmpty ? nil : trimmed,
+            perceived: perceivedBoldness,
+            fullResolutionPhotos: fullPhotos,
+            coverThumbnail: coverThumb,
+            in: context
+        )
+        try? context.save()
         UINotificationFeedbackGenerator().notificationOccurred(.success)
+        reset()
         return true
     }
 }

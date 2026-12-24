@@ -2,39 +2,29 @@
 //  ProfileFormControls.swift
 //  horizon
 //
-//  Form pieces shared by the questionnaire and the Settings editor: the
-//  how-far dial, and the display names for the preset-only profile enums.
+//  Shared adventure-forward preference controls used in Onboarding and Settings:
+//  the 1–5 Starting Boldness dial + preset display names for Budget & Mobility.
 //
 
 import SwiftUI
 
-/// The 1–5 "How Far" dial: how far past the edge a quest may push. Its
-/// captions deliberately speak the same language the quest cards do
-/// (Within → Far beyond), so what you set here is what you read back on
-/// every card.
-///
-/// Carries no label of its own — both call sites (the questionnaire's
-/// step 02, Settings' section 02) already head it "How Far", and it used
-/// to say so a second time directly underneath.
-struct ComfortZoneDial: View {
+struct BoldnessDial: View {
     @Binding var level: Int
 
     private static let captions = [
-        1: "Right at the edge of comfortable",
-        2: "A step out",
-        3: "A real stretch",
-        4: "Well beyond",
-        5: "Far beyond — surprise me"
+        1: "Easygoing & scenic",
+        2: "Chill with a spark",
+        3: "Spontaneous explorer",
+        4: "Ready for detours",
+        5: "Daring — surprise me"
     ]
 
-    /// What the setting actually buys you, in the terms the quest will
-    /// be felt in — the caption alone never made that clear.
     private static let details = [
-        1: "A nudge. You'll recognise most of it.",
-        2: "Slightly unfamiliar, never alarming.",
-        3: "Enough to make you pause, not enough to talk you out of it.",
-        4: "You'll need a minute before you go in.",
-        5: "Assume the nerves. Go anyway."
+        1: "Great cafes, viewpoints, parks, and iconic spots at your own pace.",
+        2: "Mostly relaxed local finds with an occasional playful twist.",
+        3: "Off-the-beaten-path neighborhoods, new flavors, and hidden gems.",
+        4: "Lively spots, bold local dares, and unfamiliar corners of town.",
+        5: "High-energy adventures and wider fog unlocks. Chill spots always stay available."
     ]
 
     var body: some View {
@@ -49,6 +39,17 @@ struct ComfortZoneDial: View {
             )
             .tint(Color("AppPrimary"))
             .sensoryFeedback(.impact(weight: .light, intensity: 0.5), trigger: level)
+
+            HStack {
+                Text("Chill")
+                Spacer()
+                Text("Spontaneous")
+                Spacer()
+                Text("Adventurous")
+            }
+            .font(.caption2)
+            .fontWeight(.medium)
+            .foregroundStyle(Color("AppSecondaryText"))
 
             VStack(alignment: .leading, spacing: 4) {
                 Text(Self.captions[level] ?? "")
@@ -67,15 +68,13 @@ struct ComfortZoneDial: View {
     }
 }
 
-// MARK: - Display names for preset-only enums
-
 extension BudgetLevel: PillDisplayable {
     var displayName: String {
         switch self {
         case .free: "Free"
-        case .cheap: "Cheap"
-        case .moderate: "Moderate"
-        case .splurge: "Splurge"
+        case .cheap: "Casual $"
+        case .moderate: "Moderate $$"
+        case .splurge: "Splurge $$$"
         }
     }
 }
@@ -84,23 +83,10 @@ extension TransportationMode: PillDisplayable {
     var displayName: String {
         switch self {
         case .walking: "Walking"
-        case .publicTransport: "Public transport"
-        case .car: "Car"
         case .bike: "Bike"
+        case .publicTransport: "Transit"
+        case .car: "Car"
         case .rideshare: "Rideshare"
-        }
-    }
-}
-
-extension LocationPreference: PillDisplayable {
-    var displayName: String {
-        switch self {
-        case .downtown: "Downtown"
-        case .neighborhood: "Neighborhood"
-        case .nature: "Nature"
-        case .indoors: "Indoors"
-        case .waterfront: "Waterfront"
-        case .anywhere: "Anywhere"
         }
     }
 }

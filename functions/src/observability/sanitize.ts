@@ -1,60 +1,80 @@
+import { GenerateQuestsRequest } from "../types";
+
 /**
- * De-identification for the `generation_samples` corpus.
+ * Privacy & Apple Attachment 6 sanitization boundary for `generation_samples`.
  *
- * The corpus is ANONYMOUS by construction: it carries no uid and nothing that
- * could re-link two records to the same person (notably no profile hash, which
- * would be a stable fingerprint wearing a digest's clothing). This module is the
- * single place that decides what survives into a sample — new capture sites
- * should pass user-supplied data through here rather than into a span directly.
+ * STRICT INVARIANTS:
+ * - NEVER include UID, profile hashes, or device identifiers.
+ * - NEVER include MapKit candidate names, coordinates, or domains.
+ * - NEVER include `additionalContext`, `areaName`, `recentArchetypes`,
+ *   rendered prompts, or generated text mentioning venues.
+ *
+ * Only structural counts, boldness buckets, local time buckets, and mode
+ * survive into operational traces.
  */
-import { UserProfile } from "../types";
-
-/** Contact-shaped patterns stripped from user-authored text. */
-const SCRUBBERS: ReadonlyArray<readonly [RegExp, string]> = [
-  [/[\w.+-]+@[\w-]+\.[\w.]+/g, "[email]"],
-  [/\+?\d[\d\s().-]{7,}\d/g, "[phone]"],
-  [/https?:\/\/\S+/g, "[url]"],
-  [/@[A-Za-z0-9_]{2,}/g, "[handle]"],
-];
-
-/**
- * Best-effort removal of obvious identifiers from freeform text. Users can type
- * anything, so this is a floor rather than a guarantee — it exists so the corpus
- * doesn't accumulate contact details, which matters doubly if it is ever used as
- * training data (models memorize verbatim strings).
- */
-export function scrubText(text: string): string;
-export function scrubText(text: string | undefined): string | undefined;
-export function scrubText(text: string | undefined): string | undefined {
-  if (!text) return text;
-  return SCRUBBERS.reduce((acc, [re, replacement]) => acc.replace(re, replacement), text);
+export interface SanitizedRequestMeta extends Record<string, unknown> {
+  mode: GenerateQuestsRequest["mode"];
+  boldnessBaseline: number;
+  boldnessEffective: number;
+  localHour: number;
+  dayOfWeek: number;
+  interestCount: number;
+  budgetCount: number;
+  transportationCount: number;
+  hasAdditionalContext: boolean;
+  hasTasteSummary: boolean;
+  candidateCount?: number;
+  iconicCandidateCount?: number;
+  exploredCandidateCount?: number;
+  requestedCount?: number;
 }
 
-/** Coordinate precision retained (~1 km) — the city name carries the signal. */
-const COORD_DECIMALS = 2;
-
-function coarsen(n: number | undefined): number | undefined {
-  return n == null ? undefined : Number(n.toFixed(COORD_DECIMALS));
-}
-
-/**
- * The profile as retained in a sample: the enumerated preference fields that
- * carry the training signal, minus `additionalContext` — unbounded free text
- * with the highest re-identification risk and the least value — and with city
- * coordinates coarsened. `comfortZoneEdges` can hold a user-written edge, so it
- * is scrubbed rather than trusted.
- */
-export function sanitizeProfile(profile: UserProfile) {
-  return {
-    interests: profile.interests,
-    comfortZoneEdges: profile.comfortZoneEdges.map((edge) => scrubText(edge)),
-    vibe: profile.vibe,
-    experimentationLevel: profile.experimentationLevel,
-    budget: profile.budget,
-    transportation: profile.transportation,
-    locationPreferences: profile.locationPreferences,
-    city: profile.city,
-    cityLatitude: coarsen(profile.cityLatitude),
-    cityLongitude: coarsen(profile.cityLongitude),
+export function sanitizeRequestMeta(
+  req: GenerateQuestsRequest,
+): SanitizedRequestMeta {
+  const base: SanitizedRequestMeta = {
+    mode: req.mode,
+    boldnessBaseline: req.boldness.baseline,
+    boldnessEffective: Number(req.boldness.effective.toFixed(2)),
+    localHour: req.localContext.localHour,
+    dayOfWeek: req.localContext.dayOfWeek,
+    interestCount: req.preferences.interests.length,
+    budgetCount: req.preferences.budget.length,
+    transportationCount: req.preferences.transportation.length,
+    hasAdditionalContext: Boolean(req.preferences.additionalContext?.trim()),
+    hasTasteSummary: "tasteSummary" in req && Boolean(req.tasteSummary),
   };
+
+  if (req.mode === "planArchetypes") {
+    base.requestedCount = req.count ?? 4;
+  } else {
+    base.candidateCount = req.candidates.length;
+    base.iconicCandidateCount = req.candidates.filter(
+      (c) => c.isIconicCandidate,
+    ).length;
+    base.exploredCandidateCount = req.candidates.filter(
+      (c) => c.isExploredArea,
+    ).length;
+  }
+
+  return base;
+}
+
+/**
+ * Reduce an error to a short safe code/reason string for telemetry so raw
+ * upstream bodies, prompts, or candidate names can never leak into Firestore.
+ */
+export function sanitizeErrorCode(error: unknown): string {
+  const raw =
+    typeof error === "string"
+      ? error
+      : (error as { reason?: string; code?: string; name?: string })?.reason ??
+        (error as { code?: string })?.code ??
+        (error as { name?: string })?.name ??
+        "unknown_error";
+  const cleaned = String(raw)
+    .toLowerCase()
+    .replace(/[^a-z0-9_.-]/g, "_")
+    .slice(0, 64);
+  return cleaned || "unknown_error";
 }

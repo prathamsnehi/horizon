@@ -1,168 +1,376 @@
-import { UserProfile, QuestItem, LocationInformation } from "../../types";
+const mockGenerateStructured = jest.fn();
 
-// Mock the LLM layer and Maps so no network/secrets are touched.
 jest.mock("../../llm", () => ({
-  planDescribedQuest: jest.fn(),
-  generateQuestsWriter: jest.fn(),
-  generateGenericQuests: jest.fn(),
-  generateLocationConcepts: jest.fn(),
-}));
-jest.mock("../../integrations/maps", () => ({
-  getBestLocation: jest.fn(),
-  fetchPlacePhotoBytes: jest.fn(),
+  ...jest.requireActual("../../llm/schemas"),
+  generateStructured: (...args: unknown[]) => mockGenerateStructured(...args),
 }));
 
-import { generateBatch, generateDescribed, attachQuestPhotos } from "../../services/questService";
+jest.mock("../../integrations/firestore", () => ({
+  getDb: () => ({
+    collection: () => ({
+      doc: () => ({
+        get: async () => ({ exists: false }),
+        set: async () => undefined,
+      }),
+    }),
+  }),
+  saveGenerationSample: jest.fn(async () => undefined),
+}));
+
 import {
-  generateLocationConcepts,
-  planDescribedQuest,
-  generateQuestsWriter,
-  generateGenericQuests,
-} from "../../llm";
-import { getBestLocation, fetchPlacePhotoBytes } from "../../integrations/maps";
+  clampTtlHours,
+  curateArea,
+  curateLiveDrop,
+  curateSpot,
+  planArchetypes,
+  sanitizeArchetypeQuery,
+} from "../../services/questService";
+import { CandidatePlace } from "../../types";
+import {
+  resetWeatherCacheForTesting,
+  WeatherProvider,
+} from "../../integrations/weather";
 
-const profile: UserProfile = {
-  interests: ["food"],
-  comfortZoneEdges: ["Talking to strangers"],
-  vibe: ["chill"],
-  experimentationLevel: 3,
-  budget: ["moderate"],
-  transportation: ["walking"],
-  locationPreferences: ["neighborhood"],
-  additionalContext: null,
-  city: "San Francisco",
+const basePrefs = {
+  interests: ["coffee", "music"],
+  budget: ["cheap" as const],
+  transportation: ["walking" as const],
 };
 
-function item(title: string): QuestItem {
+const candidates: CandidatePlace[] = [
+  {
+    pid: "p0",
+    name: "Art Institute",
+    category: "museum",
+    distanceMeters: 900,
+    isExploredArea: false,
+    isIconicCandidate: true,
+    densityTier: "urbanCore",
+    localDensityRadiusMeters: 200,
+    domain: "artic.edu",
+  },
+  {
+    pid: "p1",
+    name: "Metric Coffee",
+    category: "cafe",
+    distanceMeters: 350,
+    isExploredArea: false,
+    isIconicCandidate: false,
+    densityTier: "urbanCore",
+    localDensityRadiusMeters: 200,
+    domain: "metriccoffee.com",
+  },
+  {
+    pid: "p2",
+    name: "Green Mill Jazz",
+    category: "nightlife",
+    distanceMeters: 2400,
+    isExploredArea: false,
+    isIconicCandidate: false,
+    densityTier: "midUrban",
+    localDensityRadiusMeters: 300,
+    domain: "greenmilljazz.com",
+  },
+];
+
+function wrapRouting<T>(object: T) {
   return {
-    title,
-    questDescription: "d",
-    difficulty: "easy",
-    estimatedActivityMinutes: 30,
-    categories: [],
+    object,
+    providerUsed: "tokenrouter",
+    modelUsed: "openai/gpt-6-luna",
+    attempts: 1,
+    latencyMs: 320,
+    attemptLog: [{ provider: "tokenrouter", model: "openai/gpt-6-luna", ok: true, latencyMs: 320 }],
   };
 }
 
-const loc = {
-  name: "Sushi Place",
-  address: "1 Main St",
-  locationDescription: "",
-  latitude: 37.7,
-  longitude: -122.4,
-  photoReference: "",
-  googleMapsURL: "",
-} as LocationInformation;
-
-const plan = planDescribedQuest as jest.Mock;
-const writer = generateQuestsWriter as jest.Mock;
-const generic = generateGenericQuests as jest.Mock;
-const maps = getBestLocation as jest.Mock;
-const photoBytes = fetchPlacePhotoBytes as jest.Mock;
-
-describe("generateDescribed", () => {
+describe("questService", () => {
   beforeEach(() => {
-    plan.mockReset();
-    writer.mockReset();
-    generic.mockReset();
-    maps.mockReset();
+    mockGenerateStructured.mockReset();
+    resetWeatherCacheForTesting();
   });
 
-  it("location mode + Maps resolves → uses the location writer with the user intent", async () => {
-    plan.mockResolvedValue({ mode: "location", textQuery: "sushi in SF" });
-    maps.mockResolvedValue(loc);
-    writer.mockResolvedValue([item("Sushi Quest")]);
+  it("sanitizes Mini-Scout archetypes by stripping banned adjectives and rejecting >3 words", async () => {
+    expect(sanitizeArchetypeQuery("cozy coffee roaster")).toBe("coffee roaster");
+    expect(sanitizeArchetypeQuery("hidden quiet bookstore")).toBe("bookstore");
+    expect(sanitizeArchetypeQuery("best place to get great sushi downtown")).toBeNull();
 
-    const res = await generateDescribed("I want great sushi", profile);
+    mockGenerateStructured.mockResolvedValueOnce(
+      wrapRouting({
+        archetypes: [
+          { query: "cozy coffee roaster", targetTier: "chill" },
+          { query: "Coffee Roaster", targetTier: "chill" }, // dup
+          { query: "very long rambling mapkit breaking query", targetTier: "spontaneous" },
+          { query: "vinyl records", targetTier: "spontaneous" },
+          { query: "jazz club", targetTier: "adventurous" },
+        ],
+      }),
+    );
 
-    expect(res?.title).toBe("Sushi Quest");
-    // userIntent is the 4th positional arg to the writer.
-    expect(writer.mock.calls[0][2]).toBe("I want great sushi"); // userIntent (3rd arg)
-    expect(generic).not.toHaveBeenCalled();
-  });
+    const res = await planArchetypes({
+      mode: "planArchetypes",
+      preferences: basePrefs,
+      boldness: { baseline: 2, effective: 3.0 },
+      localContext: { localHour: 15, dayOfWeek: 6 },
+      count: 4,
+    });
 
-  it("location mode but Maps returns null → falls back to generic", async () => {
-    plan.mockResolvedValue({ mode: "location", textQuery: "nowhere" });
-    maps.mockResolvedValue(null);
-    generic.mockResolvedValue([item("At-home Quest")]);
-
-    const res = await generateDescribed("something local", profile);
-
-    expect(res?.title).toBe("At-home Quest");
-    expect(writer).not.toHaveBeenCalled();
-    expect(generic.mock.calls[0][3]).toBe("something local"); // userIntent (4th arg)
-  });
-
-  it("generic mode → never touches Maps", async () => {
-    plan.mockResolvedValue({ mode: "generic" });
-    generic.mockResolvedValue([item("Journal")]);
-
-    const res = await generateDescribed("help me journal at home", profile);
-
-    expect(res?.title).toBe("Journal");
-    expect(maps).not.toHaveBeenCalled();
-  });
-
-  it("returns null when generation yields nothing", async () => {
-    plan.mockResolvedValue({ mode: "generic" });
-    generic.mockResolvedValue([]);
-
-    const res = await generateDescribed("x", profile);
-    expect(res).toBeNull();
-  });
-});
-
-describe("attachQuestPhotos", () => {
-  beforeEach(() => photoBytes.mockReset());
-
-  function locationItem(title: string, photoReference: string): QuestItem {
-    return { ...item(title), locationInformation: { ...loc, photoReference } };
-  }
-
-  it("embeds base64 + content type for quests with a photo reference", async () => {
-    photoBytes.mockResolvedValue({ base64: "AAAA", contentType: "image/jpeg" });
-
-    const [result] = await attachQuestPhotos([
-      locationItem("Q", "places/a/photos/b"),
+    expect(res.archetypes).toEqual([
+      { query: "coffee roaster", targetTier: "chill" },
+      { query: "vinyl records", targetTier: "spontaneous" },
+      { query: "jazz club", targetTier: "adventurous" },
     ]);
-
-    expect(result.locationInformation?.photoImageBase64).toBe("AAAA");
-    expect(result.locationInformation?.photoContentType).toBe("image/jpeg");
-    expect(photoBytes).toHaveBeenCalledWith("places/a/photos/b");
   });
 
-  it("leaves generic (no-location) quests untouched and never fetches", async () => {
-    const [result] = await attachQuestPhotos([item("Generic")]);
+  it("tolerates partial success in area mode, drops bad/duplicate pids, prevents fake iconic tags, and computes unlockRadiusMeters", async () => {
+    mockGenerateStructured.mockResolvedValueOnce(
+      wrapRouting({
+        sidequests: [
+          {
+            pid: "p0",
+            title: "Sketch a favorite room at the Art Institute",
+            actionDescription: "Pick one wing you have never walked and spend 20 minutes studying three pieces up close.",
+            whyHere: "Landmark collection right on your route.",
+            boldnessTier: "chill",
+            boldnessScore: 4, // should clamp down to 2 for chill
+            discoveryKind: "iconic",
+            unlockScale: "landmark",
+            estimatedActivityMinutes: 90,
+            categories: ["Museum", "Art"],
+          },
+          {
+            pid: "p_hallucinated", // invalid pid -> dropped!
+            title: "Phantom Cafe",
+            actionDescription: "Order coffee.",
+            whyHere: "Fake.",
+            boldnessTier: "chill",
+            boldnessScore: 1,
+            discoveryKind: "personal",
+            unlockScale: "micro",
+            estimatedActivityMinutes: 30,
+            categories: ["cafe"],
+          },
+          {
+            pid: "p1",
+            title: "Grab a single-origin pour-over at Metric",
+            actionDescription: "Order a pour-over at the counter and ask the barista which roast is newest.",
+            whyHere: "Local roaster in an unexplored block.",
+            boldnessTier: "spontaneous",
+            boldnessScore: 5, // clamps to 3 for spontaneous
+            discoveryKind: "iconic", // candidate p1 is NOT iconic -> forced to personal!
+            unlockScale: "micro",
+            estimatedActivityMinutes: 35,
+            categories: ["cafe"],
+          },
+          {
+            pid: "p1", // duplicate pid -> dropped!
+            title: "Duplicate Metric",
+            actionDescription: "Drink coffee again.",
+            whyHere: "Duplicate.",
+            boldnessTier: "chill",
+            boldnessScore: 1,
+            discoveryKind: "personal",
+            unlockScale: "micro",
+            estimatedActivityMinutes: 20,
+            categories: ["cafe"],
+          },
+          {
+            pid: "p2",
+            title: "Catch a late set at the Green Mill",
+            actionDescription: "Claim a booth near the bandstand and stay through a full live jazz set.",
+            whyHere: "Electric live-music institution.",
+            boldnessTier: "adventurous",
+            boldnessScore: 2, // clamps up to 4 for adventurous
+            discoveryKind: "personal",
+            unlockScale: "landmark",
+            estimatedActivityMinutes: 110,
+            categories: ["jazz", "nightlife"],
+          },
+        ],
+      }),
+    );
 
-    expect(result.locationInformation).toBeUndefined();
-    expect(photoBytes).not.toHaveBeenCalled();
+    const res = await curateArea({
+      mode: "area",
+      preferences: basePrefs,
+      boldness: { baseline: 2, effective: 3.4 },
+      localContext: { localHour: 19, dayOfWeek: 6 },
+      candidates,
+    });
+
+    expect(res.sidequests).toHaveLength(3);
+    expect(res.sidequests[0]).toMatchObject({
+      pid: "p0",
+      discoveryKind: "iconic",
+      boldnessTier: "chill",
+      boldnessScore: 2,
+      unlockRadiusMeters: 270, // 200 * 1.35 * 1.0
+      categories: ["museum", "art"],
+    });
+    expect(res.sidequests[1]).toMatchObject({
+      pid: "p1",
+      discoveryKind: "personal", // downgraded from fake iconic
+      boldnessTier: "spontaneous",
+      boldnessScore: 3,
+      unlockRadiusMeters: 150, // 200 * 0.75 * 1.0
+    });
+    expect(res.sidequests[2]).toMatchObject({
+      pid: "p2",
+      discoveryKind: "personal",
+      boldnessTier: "adventurous",
+      boldnessScore: 4,
+      unlockRadiusMeters: 490, // 300 * 1.35 * 1.2 = 486 -> 490
+    });
   });
 
-  it("skips quests with an empty photo reference", async () => {
-    const [result] = await attachQuestPhotos([locationItem("Q", "")]);
+  it("curates 1-2 spot sidequests and throws when zero valid survive", async () => {
+    mockGenerateStructured.mockResolvedValueOnce(
+      wrapRouting({
+        sidequests: [
+          {
+            pid: "p999",
+            title: "Bad",
+            actionDescription: "Bad",
+            whyHere: "Bad",
+            boldnessTier: "chill",
+            boldnessScore: 1,
+            discoveryKind: "personal",
+            unlockScale: "micro",
+            estimatedActivityMinutes: 30,
+            categories: ["cafe"],
+          },
+        ],
+      }),
+    );
 
-    expect(result.locationInformation?.photoImageBase64).toBeUndefined();
-    expect(photoBytes).not.toHaveBeenCalled();
+    await expect(
+      curateSpot({
+        mode: "spot",
+        preferences: basePrefs,
+        boldness: { baseline: 2, effective: 2.0 },
+        localContext: { localHour: 11, dayOfWeek: 2 },
+        candidates: [candidates[1]!],
+      }),
+    ).rejects.toThrow("no_valid_sidequests");
   });
 
-  it("tolerates a failed fetch (best-effort) — no image, no throw", async () => {
-    photoBytes.mockResolvedValue(null);
+  it("curates Live Drops with weatherBucket, clamped ttlHours (3..24), and expiresAtMs", async () => {
+    expect(clampTtlHours(1)).toBe(3);
+    expect(clampTtlHours(48)).toBe(24);
+    expect(clampTtlHours(6)).toBe(6);
 
-    const [result] = await attachQuestPhotos([
-      locationItem("Q", "places/a/photos/b"),
-    ]);
+    const weatherProvider: WeatherProvider = {
+      fetchCurrent: async () => ({
+        temperatureC: 19,
+        weatherCode: 0,
+        isDay: true,
+        windSpeedKmh: 10,
+        bucket: "clear_mild",
+        summary: "Clear & mild, 19°C (66°F), daytime",
+      }),
+    };
 
-    expect(result.locationInformation?.photoImageBase64).toBeUndefined();
+    mockGenerateStructured.mockResolvedValueOnce(
+      wrapRouting({
+        sidequests: [
+          {
+            pid: "p0",
+            title: "Walk the sunlit museum steps",
+            actionDescription: "Walk the front terrace and check out two galleries before dusk.",
+            whyHere: "Ideal light and calm afternoon energy.",
+            boldnessTier: "chill",
+            boldnessScore: 2,
+            unlockScale: "landmark",
+            estimatedActivityMinutes: 60,
+            categories: ["museum"],
+            liveReason: "Clear mild light before sunset.",
+            ttlHours: 1, // clamped to 3!
+          },
+          {
+            pid: "p2",
+            title: "Drop into an evening jazz set",
+            actionDescription: "Grab a seat near the stage for the opening set.",
+            whyHere: "Friday night energy.",
+            boldnessTier: "adventurous",
+            boldnessScore: 4,
+            unlockScale: "neighborhood",
+            estimatedActivityMinutes: 90,
+            categories: ["jazz"],
+            liveReason: "Crisp Friday night out.",
+            ttlHours: 99, // clamped to 24!
+          },
+        ],
+      }),
+    );
+
+    const nowMs = 1_700_000_000_000;
+    const res = await curateLiveDrop(
+      {
+        mode: "liveDrop",
+        latitude: 41.88,
+        longitude: -87.63,
+        preferences: basePrefs,
+        boldness: { baseline: 3, effective: 3.2 },
+        localContext: { localHour: 17, dayOfWeek: 6 },
+        candidates,
+      },
+      { weatherProvider, nowMs },
+    );
+
+    expect(res.weatherBucket).toBe("clear_mild");
+    expect(res.sidequests).toHaveLength(2);
+    expect(res.sidequests[0]).toMatchObject({
+      pid: "p0",
+      discoveryKind: "liveDrop",
+      ttlHours: 3,
+      expiresAtMs: nowMs + 3 * 3_600_000,
+      liveReason: "Clear mild light before sunset.",
+    });
+    expect(res.sidequests[1]).toMatchObject({
+      pid: "p2",
+      discoveryKind: "liveDrop",
+      ttlHours: 24,
+      expiresAtMs: nowMs + 24 * 3_600_000,
+    });
   });
-});
 
-it("returns valid writer quests when generic deficit filling fails", async () => {
-  (generateLocationConcepts as jest.Mock).mockResolvedValue([{ textQuery: "cafe", intendedDifficulty: "easy" }]);
-  maps.mockResolvedValue(loc); writer.mockResolvedValue([item("Valid")]);
-  generic.mockRejectedValue(new Error("busy"));
-  expect(await generateBatch(profile, 3)).toEqual([item("Valid")]);
-});
-it("does not claim success when deficit filling fails with no quests", async () => {
-  (generateLocationConcepts as jest.Mock).mockResolvedValue([{ textQuery: "cafe", intendedDifficulty: "easy" }]);
-  maps.mockResolvedValue(null); generic.mockRejectedValue(new Error("busy"));
-  await expect(generateBatch(profile, 3)).rejects.toThrow("busy");
+  it("still succeeds in liveDrop mode when weather provider returns null", async () => {
+    const nullWeather: WeatherProvider = { fetchCurrent: async () => null };
+    mockGenerateStructured.mockResolvedValueOnce(
+      wrapRouting({
+        sidequests: [
+          {
+            pid: "p1",
+            title: "Afternoon espresso stop",
+            actionDescription: "Try a single-origin espresso at the bar.",
+            whyHere: "Mid-afternoon pick-me-up.",
+            boldnessTier: "chill",
+            boldnessScore: 1,
+            unlockScale: "micro",
+            estimatedActivityMinutes: 25,
+            categories: ["cafe"],
+            liveReason: "Mid-afternoon coffee window.",
+            ttlHours: 5,
+          },
+        ],
+      }),
+    );
+
+    const res = await curateLiveDrop(
+      {
+        mode: "liveDrop",
+        latitude: 41.88,
+        longitude: -87.63,
+        preferences: basePrefs,
+        boldness: { baseline: 2, effective: 2.0 },
+        localContext: { localHour: 15, dayOfWeek: 3 },
+        candidates: [candidates[1]!],
+      },
+      { weatherProvider: nullWeather, nowMs: 1_700_000_000_000 },
+    );
+
+    expect(res.weatherBucket).toBeUndefined();
+    expect(res.sidequests).toHaveLength(1);
+    expect(res.sidequests[0]?.discoveryKind).toBe("liveDrop");
+  });
 });

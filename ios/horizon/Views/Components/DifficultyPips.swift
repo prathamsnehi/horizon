@@ -2,29 +2,26 @@
 //  DifficultyPips.swift
 //  horizon
 //
-//  Four dot pips filled up to the quest's difficulty level.
+//  Three intensity pips representing Chill · Spontaneous · Adventurous.
 //
 
 import SwiftUI
 
-struct DifficultyPips: View {
-    let difficulty: DifficultyRating
+struct BoldnessPips: View {
+    let tier: BoldnessTier
 
     var body: some View {
-        let level = DifficultyRating.allCases.firstIndex(of: difficulty) ?? 0
-
         HStack(spacing: 3) {
-            ForEach(0..<4) { index in
+            ForEach(0..<3, id: \.self) { index in
                 Image(systemName: "circle.fill")
-                    .font(.system(size: 8))
+                    .font(.system(size: 7))
                     .foregroundStyle(
-                        index <= level
-                            ? difficulty.displayColor
-                            : Color("AppSecondaryText").opacity(0.3)
+                        index < tier.pipCount
+                            ? tier.displayColor
+                            : Color("AppSecondaryText").opacity(0.28)
                     )
             }
         }
-        // Decorative — the difficulty's displayName is shown beside it.
         .accessibilityHidden(true)
     }
 }

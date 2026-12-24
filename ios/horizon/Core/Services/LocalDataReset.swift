@@ -2,8 +2,8 @@
 //  LocalDataReset.swift
 //  horizon
 //
-//  "Delete all data" in Settings: wipes the profile and every quest, then
-//  drops back to onboarding. CloudKit mirroring propagates the deletions.
+//  "Delete all data" in Settings: wipes profiles, Sidequests, and photos,
+//  then returns to onboarding. Preserves the anonymous Firebase Auth session.
 //
 
 import Foundation
@@ -12,13 +12,15 @@ import UIKit
 
 @MainActor
 enum LocalDataReset {
-    /// Removes everything the app stores locally and returns to onboarding.
-    /// Deliberately does NOT delete the anonymous Firebase user: a fresh uid
-    /// would hand out a fresh 24h quota, making this a rate-limit bypass.
     static func wipe(context: ModelContext) {
         let quests = (try? context.fetch(FetchDescriptor<Quest>())) ?? []
         for quest in quests {
             context.delete(quest)
+        }
+
+        let photos = (try? context.fetch(FetchDescriptor<QuestPhoto>())) ?? []
+        for photo in photos {
+            context.delete(photo)
         }
 
         let profiles = (try? context.fetch(FetchDescriptor<UserProfile>())) ?? []

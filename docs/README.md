@@ -2,18 +2,20 @@
 
 Docs are split into the new direction and the old app.
 
-- **New** (`docs/`): the map-first rebrand and the [map demo](design.md#map-demo).
+- **New** (`docs/`): the map-first world-unlock direction, architecture, and
+  5-stage build plan.
 - **Old** (`docs/old/`): the app, backend, and operations as the code
   implements them today. These stay accurate until new work replaces them.
 
-## New: the rebrand
+## New: world-unlock overhaul
 
 | Doc | What it covers |
 | --- | --- |
-| [Vision](vision.md) | The core loop, what carries over, what is new, and open questions. |
-| [Screens and map states](design.md) | What to design for the map, cards, and unlock. |
-| [Roadmap](roadmap.md) | Build stages, notes from the old code, and parked ideas. |
-| [Current assignment](todo.md) | The next small task. |
+| [Vision](vision.md) | Brand soul, core loop, settled product decisions, and what changes. |
+| [Screens and map states](design.md) | Design direction, multi-scale map states, and planned screens. |
+| [Architecture](architecture.md) | Locked technical decisions across iOS, MapKit, Metal fog, and backend. |
+| [Roadmap](roadmap.md) | The 5 build stages, v1.1/v1.5 follow-ups, and parked ideas. |
+| [Current assignment](todo.md) | Active Stage 1 checklist and carry-forward device checks. |
 
 ## Old: the app as implemented
 

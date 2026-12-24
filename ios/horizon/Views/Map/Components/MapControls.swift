@@ -1,34 +1,69 @@
+//
+//  MapControls.swift
+//  horizon
+//
+//  Top floating Map HUD: always-visible Area Selector pill + live pinned
+//  Sidequests pill + Nearby/Country/Globe perspective stack.
+//
+
 import SwiftUI
 
 struct MapControls: View {
     let model: MapScreenModel
+    let worldStore: WorldStore
     let mapAvailable: Bool
-    let openQuest: () -> Void
+    let onOpenAreaPicker: () -> Void
+    let onOpenExplore: () -> Void
+
     @Environment(\.accessibilityReduceMotion) private var reducedMotion
 
     var body: some View {
-        let perspective = model.camera.perspective
-        let distant = perspective != .nearby
-        HStack(alignment: .top) {
-            Button(action: openQuest) {
-                Image(systemName: "bookmark.fill")
-                    .font(.title3)
-                    .frame(width: 46, height: 46)
+        HStack(alignment: .top, spacing: 10) {
+            // Always-visible Area Selector pill (explore anywhere on Earth!)
+            Button(action: onOpenAreaPicker) {
+                HStack(spacing: 6) {
+                    Image(systemName: "mappin.and.ellipse")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Color("AppPrimary"))
+                    Text(model.activeAreaName)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Color("AppPrimaryText"))
+                        .lineLimit(1)
+                    Image(systemName: "chevron.down")
+                        .font(.caption2.weight(.bold))
+                        .foregroundStyle(Color("AppSecondaryText"))
+                }
+                .padding(.horizontal, 14)
+                .frame(height: 44)
+                .contentShape(Capsule())
             }
-            .liquidGlass(in: Circle())
-            .accessibilityLabel("My quest")
+            .liquidGlass(in: Capsule())
+            .buttonStyle(PressableButtonStyle())
+            .accessibilityLabel("Explore area: \(model.activeAreaName)")
+            .accessibilityHint("Switch city, neighborhood, or campus")
 
             Spacer(minLength: 4)
 
             if mapAvailable {
-                VStack(spacing: 10) {
-                    ForEach(MapPerspective.allCases.filter { $0 != perspective }, id: \.self) { level in
+                VStack(alignment: .trailing, spacing: 10) {
+                    ForEach(MapPerspective.allCases, id: \.self) { level in
+                        let isCurrent = model.camera.perspective == level
                         Button {
-                            model.navigate(level, reducedMotion: reducedMotion)
+                            model.navigate(
+                                level,
+                                pockets: worldStore.fogPockets,
+                                activePins: worldStore.activePins,
+                                reducedMotion: reducedMotion
+                            )
                         } label: {
                             Image(systemName: level.icon)
-                                .font(.title3)
-                                .frame(width: 46, height: 46)
+                                .font(.body.weight(.semibold))
+                                .foregroundStyle(
+                                    isCurrent
+                                        ? Color("AppPrimary")
+                                        : (model.camera.perspective == .nearby ? Color("AppPrimaryText") : .white)
+                                )
+                                .frame(width: 44, height: 44)
                         }
                         .liquidGlass(in: Circle())
                         .accessibilityLabel(level.rawValue)
@@ -38,6 +73,5 @@ struct MapControls: View {
         }
         .buttonStyle(PressableButtonStyle())
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-        .foregroundStyle(distant ? Color.white : Color("AppPrimaryText"))
     }
 }

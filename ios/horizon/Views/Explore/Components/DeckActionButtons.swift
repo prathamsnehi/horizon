@@ -13,6 +13,7 @@ struct DeckActionButtons: View {
     var passLabel = "Not now"
     var commitIcon = "heart.fill"
     var commitLabel = "Commit"
+    var captionColor: Color = Color("AppSecondaryText")
     /// VoiceOver labels. Default to the visible captions, but the edge
     /// deck overrides them — its captions carry directional arrows
     /// ("← Not really") that read awkwardly aloud.
@@ -36,8 +37,8 @@ struct DeckActionButtons: View {
                 .accessibilityLabel(passAccessibilityLabel ?? passLabel)
 
                 Text(passLabel)
-                    .font(.caption2)
-                    .foregroundStyle(Color("AppSecondaryText"))
+                    .font(.caption2.weight(.medium))
+                    .foregroundStyle(captionColor)
             }
 
             VStack(spacing: 6) {
@@ -53,8 +54,8 @@ struct DeckActionButtons: View {
                 .accessibilityLabel(commitAccessibilityLabel ?? commitLabel)
 
                 Text(commitLabel)
-                    .font(.caption2)
-                    .foregroundStyle(Color("AppSecondaryText"))
+                    .font(.caption2.weight(.medium))
+                    .foregroundStyle(captionColor)
             }
         }
     }

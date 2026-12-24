@@ -142,9 +142,15 @@ final class ExploreAreaSearch: NSObject, MKLocalSearchCompleterDelegate {
     }
 
     nonisolated func completer(_ completer: MKLocalSearchCompleter, didFailWithError error: Error) {
+        let nsError = error as NSError
+        let isBenign = (nsError.domain == NSURLErrorDomain && nsError.code == NSURLErrorCancelled)
+            || (nsError.domain == MKError.errorDomain && nsError.code == MKError.placemarkNotFound.rawValue)
         Task { @MainActor [weak self] in
             guard let self else { return }
             self.isSearching = false
+            if !isBenign && !self.query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                self.errorMessage = "Couldn't load suggestions. Check your connection and try again."
+            }
         }
     }
 

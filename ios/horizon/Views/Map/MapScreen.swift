@@ -31,6 +31,7 @@ struct MapScreen: View {
 
     // Non-modal floating card state
     @State private var spotPreviewQuest: Quest?
+    @State private var lastScoutedSpotCoord: CLLocationCoordinate2D?
 
     // Single-slot root modal state (NEVER nested inside a sheet!)
     @State private var showAreaPicker = false
@@ -239,9 +240,15 @@ struct MapScreen: View {
             .padding(.vertical, 10)
             .liquidGlass(in: Capsule())
         } else if case .empty(let msg) = prefetcher.spotLoadState {
-            statusToastPill(message: msg) { prefetcher.cancelSpot() }
+            SubtleErrorPill(message: msg, onDismiss: { prefetcher.cancelSpot() })
         } else if case .failed(let msg) = prefetcher.spotLoadState {
-            statusToastPill(message: msg) { prefetcher.cancelSpot() }
+            SubtleErrorPill(
+                message: msg,
+                onRetry: lastScoutedSpotCoord.map { coord in
+                    { Task { await scoutDimSpot(at: coord) } }
+                },
+                onDismiss: { prefetcher.cancelSpot() }
+            )
         } else if model.showExploreThisAreaPill && model.camera.perspective == .nearby {
             Button {
                 let target = model.currentViewportAreaTarget()
@@ -261,60 +268,65 @@ struct MapScreen: View {
             }
             .liquidGlass(in: Capsule())
             .buttonStyle(PressableButtonStyle())
-        } else if model.camera.perspective == .nearby && worldStore.activeQuests.isEmpty {
-            // Calm Day-1 / empty-pins invite
-            let homeKey = currentHomeAreaTarget().key
-            let isWarming: Bool = {
-                if case .loading = prefetcher.state(for: homeKey) { return true }
-                return false
-            }()
-            Button {
-                selectedTab = .explore
-            } label: {
-                HStack(spacing: 8) {
-                    if isWarming {
-                        ProgressView()
-                            .controlSize(.small)
-                            .tint(Color("AppPrimary"))
-                        Text("Finding Sidequests nearby…")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(Color("AppPrimaryText"))
-                    } else {
-                        Image(systemName: "sparkles")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(Color("AppPrimary"))
-                        Text(worldStore.completedQuests.isEmpty ? "Tap dark areas or explore nearby" : "Explore Sidequests nearby")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(Color("AppPrimaryText"))
-                        Image(systemName: "chevron.right")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(Color("AppSecondaryText"))
+        } else if model.camera.perspective == .nearby {
+            let homeTarget = currentHomeAreaTarget()
+            let homeState = prefetcher.state(for: homeTarget.key)
+            if case .failed(let msg) = homeState {
+                SubtleErrorPill(
+                    message: msg,
+                    onRetry: {
+                        Task {
+                            await prefetcher.ensureAreaReady(for: homeTarget, forceRefresh: true, worldStore: worldStore, context: modelContext)
+                        }
+                    },
+                    onDismiss: { prefetcher.dismissAreaError(for: homeTarget.key) }
+                )
+            } else if let liveErr = prefetcher.liveDropError, worldStore.activeQuests.isEmpty {
+                SubtleErrorPill(
+                    message: liveErr,
+                    onRetry: {
+                        Task {
+                            await prefetcher.refreshDailyLiveDropIfNeeded(for: homeTarget, worldStore: worldStore, context: modelContext)
+                        }
+                    },
+                    onDismiss: { prefetcher.dismissLiveDropError() }
+                )
+            } else if worldStore.activeQuests.isEmpty {
+                let isWarming: Bool = {
+                    if case .loading = homeState { return true }
+                    return false
+                }()
+                Button {
+                    selectedTab = .explore
+                } label: {
+                    HStack(spacing: 8) {
+                        if isWarming {
+                            ProgressView()
+                                .controlSize(.small)
+                                .tint(Color("AppPrimary"))
+                            Text("Finding Sidequests nearby…")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(Color("AppPrimaryText"))
+                        } else {
+                            Image(systemName: "sparkles")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(Color("AppPrimary"))
+                            Text(worldStore.completedQuests.isEmpty ? "Tap dark areas or explore nearby" : "Explore Sidequests nearby")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(Color("AppPrimaryText"))
+                            Image(systemName: "chevron.right")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(Color("AppSecondaryText"))
+                        }
                     }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 11)
+                    .contentShape(Capsule())
                 }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 11)
-                .contentShape(Capsule())
-            }
-            .liquidGlass(in: Capsule())
-            .buttonStyle(PressableButtonStyle())
-        }
-    }
-
-    private func statusToastPill(message: String, onDismiss: @escaping () -> Void) -> some View {
-        HStack(spacing: 8) {
-            Text(message)
-                .font(.footnote.weight(.medium))
-                .foregroundStyle(Color("AppPrimaryText"))
-                .lineLimit(2)
-            Button(action: onDismiss) {
-                Image(systemName: "xmark")
-                    .font(.caption.weight(.bold))
-                    .foregroundStyle(Color("AppSecondaryText"))
+                .liquidGlass(in: Capsule())
+                .buttonStyle(PressableButtonStyle())
             }
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 10)
-        .liquidGlass(in: Capsule())
     }
 
     private var unavailableView: some View {
@@ -362,6 +374,7 @@ struct MapScreen: View {
     }
 
     private func scoutDimSpot(at coord: CLLocationCoordinate2D) async {
+        lastScoutedSpotCoord = coord
         if let spot = await prefetcher.generateSpotSidequest(at: coord, worldStore: worldStore, context: modelContext) {
             model.tappedDimCoordinate = nil
             spotPreviewQuest = spot

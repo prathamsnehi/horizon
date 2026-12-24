@@ -19,6 +19,7 @@ struct SettingsScreen: View {
     @State private var model: SettingsScreenModel
     @State private var showDeleteConfirm = false
     @State private var showAreaPicker = false
+    @State private var saveError: String?
 
     init(profile: UserProfile, onRequestReset: @escaping () -> Void) {
         self.profile = profile
@@ -64,8 +65,13 @@ struct SettingsScreen: View {
             Text("This permanently deletes your profile, Sidequests, and Logbook memories, and starts you over at onboarding. This can't be undone.")
         }
         .safeAreaInset(edge: .bottom) {
-            SaveButton(isEnabled: model.canSave, action: saveAndDismiss)
-                .padding(.horizontal, 24)
+            VStack(spacing: 10) {
+                if let saveError {
+                    SubtleInlineError(message: saveError)
+                }
+                SaveButton(isEnabled: model.canSave, action: saveAndDismiss)
+            }
+            .padding(.horizontal, 24)
                 .padding(.top, 28)
                 .padding(.bottom, 12)
                 .background(
@@ -94,10 +100,15 @@ struct SettingsScreen: View {
     }
 
     private func saveAndDismiss() {
+        saveError = nil
         model.save(to: profile)
-        try? modelContext.save()
-        worldStore.refresh()
-        dismiss()
+        do {
+            try modelContext.save()
+            worldStore.refresh()
+            dismiss()
+        } catch {
+            saveError = "Couldn't save your changes right now. Please try again."
+        }
     }
 }
 

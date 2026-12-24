@@ -48,7 +48,7 @@ Source layout:
 - **Multi-active Sidequests:** Users may pin multiple `.active` Sidequests to the map simultaneously alongside daily time-limited Live Drops (`3h–24h`). Replacing an area batch deletes only unaccepted `.available` non-Live-Drop cards for that `areaKey`, leaving `.active`, `.completed`, and other areas untouched.
 - **Derived boldness & progress:** Effective boldness (`Chill · Spontaneous · Adventurous`) and US/Global regional `%` are derived deterministically in `WorldStore` from completed Sidequests—never stored as mutable counters on `UserProfile`.
 - **Map & modal choreography:** `SatelliteMap` uses `.ignoresSafeArea(.all)` so keyboard focus never jumps the camera. Active/Live/Spot details use the non-modal `FloatingSidequestCard` above the Tab Bar, with single-slot root native modals (`.mapItemDetailSheet`, `AreaPickerSheet`, `CameraPicker`, `ExploreAreaDeckSheet`). Use vanilla `MKMultiPolygonRenderer` (`lineWidth = 0`) for regional overlays—never mutate `lineWidth` inside `draw(_:zoomScale:in:)`.
-- **Auth & privacy:** Authentication is anonymous and lazy (`AnonymousSession`); `request.auth.uid` is the sole server identity. Location access (`CurrentAreaLocator`) is strictly action-triggered—never prompt passively on launch.
+- **Auth & privacy:** Authentication is anonymous and lazy (`AnonymousSession`); `request.auth.uid` is the sole server identity. App Check is temporarily disabled during development and tracked as a required pre-prod blocker in `../docs/todo.md`. Location access (`CurrentAreaLocator`) is strictly action-triggered—never prompt passively on launch.
 
 ## Development and verification
 

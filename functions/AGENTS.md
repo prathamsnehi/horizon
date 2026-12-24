@@ -56,7 +56,9 @@ configuration unless the user explicitly asks.
 ## Load-bearing invariants
 
 - Derive identity only from `request.auth.uid`; never accept a UID or device ID
-  in a payload. `generateQuests` requires both Auth and App Check.
+  in a payload. `generateQuests` requires Firebase Auth (`enforceAppCheck` is
+  temporarily `false` during dev and tracked as a mandatory pre-prod blocker in
+  `docs/todo.md`).
 - Validate the complete payload with Zod `discriminatedUnion("mode", ...)`
   before touching safety limits, weather, or LLM providers.
 - Flip primary/fallback LLM providers via the single `PRIMARY_LLM_PROVIDER`

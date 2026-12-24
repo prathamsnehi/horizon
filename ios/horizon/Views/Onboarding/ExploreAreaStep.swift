@@ -55,9 +55,7 @@ struct ExploreAreaStep: View {
                     currentLocationButton
 
                     if let locationError {
-                        Text(locationError)
-                            .font(.caption)
-                            .foregroundStyle(.red)
+                        SubtleInlineError(message: locationError)
                     }
 
                     searchBar
@@ -71,9 +69,7 @@ struct ExploreAreaStep: View {
                     }
 
                     if let searchError = search.errorMessage {
-                        Text(searchError)
-                            .font(.caption)
-                            .foregroundStyle(.red)
+                        SubtleInlineError(message: searchError)
                     }
                 }
                 .padding(.horizontal, 24)

@@ -53,9 +53,7 @@ struct AreaPickerSheet: View {
                     .disabled(isLocating || search.isResolving)
 
                     if locationDeniedHint {
-                        Text("Location access is off — search any neighborhood, campus, or city below.")
-                            .font(.caption)
-                            .foregroundStyle(Color("AppSecondaryText"))
+                        SubtleInlineError(message: "Location access is off — search any neighborhood, campus, or city below.")
                     }
 
                     HStack(spacing: 10) {
@@ -89,9 +87,7 @@ struct AreaPickerSheet: View {
                     .background(Color("AppSurface"), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
 
                     if let error = search.errorMessage {
-                        Text(error)
-                            .font(.caption)
-                            .foregroundStyle(.red)
+                        SubtleInlineError(message: error)
                     }
 
                     if search.isResolving {

@@ -149,6 +149,7 @@ nonisolated struct GenerateQuestsResponse: Decodable, Sendable {
 
 enum CloudFunctionError: LocalizedError {
     case offline
+    case unauthenticated
     case invalidArgument(String)
     case serverError(String)
     case malformedResponse
@@ -160,6 +161,8 @@ enum CloudFunctionError: LocalizedError {
         switch self {
         case .offline:
             return "You're offline. Connect to the internet to find new Sidequests."
+        case .unauthenticated:
+            return "Couldn't verify your session. Check your connection and try again."
         case .invalidArgument(let message):
             return message.isEmpty ? "The request couldn't be processed." : message
         case .serverError(let message):
@@ -171,7 +174,9 @@ enum CloudFunctionError: LocalizedError {
         case .rateLimited:
             return "You've explored a lot today! Check back tomorrow for fresh Sidequests."
         case .temporarilyUnavailable(let message, _):
-            return message.isEmpty ? "Sidequests are temporarily busy. Try again in a moment." : message
+            let raw = message.trimmingCharacters(in: .whitespacesAndNewlines)
+            let isRawCode = raw.isEmpty || raw == raw.uppercased()
+            return isRawCode ? "Sidequests are temporarily busy. Try again in a moment." : raw
         case .timedOut:
             return "That took a bit too long. Please try again."
         }
@@ -296,9 +301,11 @@ final class CloudFunctionService {
         if nsError.domain == FunctionsErrorDomain {
             let message = nsError.localizedDescription
             switch FunctionsErrorCode(rawValue: nsError.code) {
+            case .unauthenticated, .permissionDenied: return .unauthenticated
             case .invalidArgument: return .invalidArgument(message)
             case .resourceExhausted: return .rateLimited(retryAt: retryAt(from: nsError))
-            case .unavailable: return .temporarilyUnavailable(message: message, retryAt: retryAt(from: nsError))
+            case .unavailable, .failedPrecondition:
+                return .temporarilyUnavailable(message: message, retryAt: retryAt(from: nsError))
             case .deadlineExceeded: return .timedOut
             default: return .serverError(message)
             }

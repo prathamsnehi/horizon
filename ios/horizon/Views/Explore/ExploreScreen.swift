@@ -296,6 +296,17 @@ private struct SidequestDeckCore<Header: View>: View {
                     .padding(.top, 10)
                     .zIndex(2)
 
+                if let errorMessage, !queuedQuests.isEmpty {
+                    SubtleErrorPill(
+                        message: errorMessage,
+                        onRetry: { refresh(force: true) },
+                        onDismiss: { prefetcher.dismissAreaError(for: target.key) }
+                    )
+                    .padding(.horizontal, 20)
+                    .transition(.move(edge: .top).combined(with: .opacity))
+                    .zIndex(3)
+                }
+
                 DeckStack(
                     slots: slots,
                     totalCount: max(initialBatchCount, queuedQuests.count),

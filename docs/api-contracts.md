@@ -12,9 +12,11 @@ and [`functions/src/controllers/quests.ts`](../functions/src/controllers/quests.
 - **Region:** `us-central1`
 - **Runtime:** Firebase Functions Gen 2 (Node 22), `maxInstances: 10`,
   `timeoutSeconds: 45`, `memory: "512MiB"`.
-- **Auth & App Check:** Both Firebase Auth (`request.auth`) and Firebase App
-  Check (`enforceAppCheck: true`) are mandatory. `request.auth.uid` is the sole
-  user identity; clients never pass a UID or device ID in the payload.
+- **Auth & App Check:** Firebase Auth (`request.auth`) is mandatory; `request.auth.uid`
+  is the sole user identity and clients never pass a UID or device ID in the payload.
+  Firebase App Check (`enforceAppCheck`) is temporarily disabled (`false`) during
+  active development and **must be re-enabled (`true`) end-to-end before production**
+  (tracked in [`docs/todo.md`](todo.md)).
 - **Validation ordering:** Every request is validated with Zod
   `z.discriminatedUnion("mode", ...)` before safety counters, weather lookups,
   or LLM calls run.

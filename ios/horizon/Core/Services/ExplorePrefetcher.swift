@@ -48,6 +48,7 @@ final class ExplorePrefetcher {
     private(set) var areaStates: [String: AreaLoadState] = [:]
     private(set) var spotLoadState: AreaLoadState = .idle
     private(set) var liveDropRefreshing = false
+    private(set) var liveDropError: String?
 
     @ObservationIgnored private let service = CloudFunctionService()
     @ObservationIgnored private let discovery = MapKitDiscoveryService.shared
@@ -117,6 +118,18 @@ final class ExplorePrefetcher {
         inFlightAreas[areaKey]?.cancel()
         inFlightAreas[areaKey] = nil
         areaStates[areaKey] = .idle
+    }
+
+    func dismissAreaError(for areaKey: String) {
+        if case .failed = areaStates[areaKey] {
+            areaStates[areaKey] = .idle
+        } else if case .empty = areaStates[areaKey] {
+            areaStates[areaKey] = .idle
+        }
+    }
+
+    func dismissLiveDropError() {
+        liveDropError = nil
     }
 
     // MARK: Tap-in-Fog Spot Curation
@@ -228,6 +241,7 @@ final class ExplorePrefetcher {
         let task = Task { [weak self] in
             guard let self else { return }
             self.liveDropRefreshing = true
+            self.liveDropError = nil
             defer {
                 self.liveDropRefreshing = false
                 self.liveDropTask = nil
@@ -274,7 +288,9 @@ final class ExplorePrefetcher {
                     UserDefaults.standard.set(refreshToken, forKey: Self.liveDropRefreshKey)
                 }
             } catch {
-                // Live drops are silent background magic—never show noisy error alerts.
+                if !Task.isCancelled {
+                    self.liveDropError = "Couldn't refresh today's Live Drop. \(error.localizedDescription)"
+                }
             }
         }
         liveDropTask = task

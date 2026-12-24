@@ -18,6 +18,7 @@ struct CompletedGallerySection: View {
     @Environment(WorldStore.self) private var worldStore
     @State private var pickerItems: [PhotosPickerItem] = []
     @State private var showCamera = false
+    @State private var errorMessage: String?
 
     private let columns = [GridItem(.adaptive(minimum: 96), spacing: 10)]
 
@@ -38,6 +39,10 @@ struct CompletedGallerySection: View {
                         }
                     }
                 }
+            }
+
+            if let errorMessage {
+                SubtleInlineError(message: errorMessage)
             }
 
             if isEditing {
@@ -65,11 +70,17 @@ struct CompletedGallerySection: View {
         .onChange(of: pickerItems) { _, items in
             guard !items.isEmpty else { return }
             Task {
+                var failed = 0
                 for item in items {
                     if let data = try? await item.loadTransferable(type: Data.self),
                        let image = UIImage(data: data) {
                         add(image)
+                    } else {
+                        failed += 1
                     }
+                }
+                if failed > 0 {
+                    errorMessage = "One or more photos couldn't be loaded."
                 }
                 pickerItems = []
             }
@@ -81,23 +92,36 @@ struct CompletedGallerySection: View {
     }
 
     private func add(_ image: UIImage) {
+        errorMessage = nil
         let prepared = PhotoCache.prepareForStorage(image)
-        guard let full = prepared.full else { return }
+        guard let full = prepared.full else {
+            errorMessage = "Couldn't prepare that photo. Try another image."
+            return
+        }
         quest.addJournalPhoto(full, coverThumbnail: prepared.coverThumbnail, in: modelContext)
-        try? modelContext.save()
-        PhotoCache.invalidate(id: quest.id)
-        worldStore.refresh()
-        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        do {
+            try modelContext.save()
+            PhotoCache.invalidate(id: quest.id)
+            worldStore.refresh()
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        } catch {
+            errorMessage = "Couldn't save your photo right now. Please try again."
+        }
     }
 
     private func remove(_ photo: QuestPhoto) {
+        errorMessage = nil
         let remaining = quest.orderedPhotos.filter { $0.id != photo.id }
         let newCover = remaining.first?.imageData.flatMap { PhotoCache.makeCoverThumbnail(from: $0) }
         quest.removeJournalPhoto(photo, newCoverThumbnail: newCover, in: modelContext)
-        try? modelContext.save()
-        PhotoCache.invalidate(id: quest.id)
-        PhotoCache.invalidate(id: photo.id)
-        worldStore.refresh()
-        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        do {
+            try modelContext.save()
+            PhotoCache.invalidate(id: quest.id)
+            PhotoCache.invalidate(id: photo.id)
+            worldStore.refresh()
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        } catch {
+            errorMessage = "Couldn't remove that photo right now. Please try again."
+        }
     }
 }

@@ -56,7 +56,9 @@ function mapGenerationError(error: unknown): functions.https.HttpsError {
 export const generateQuests = functions.https.onCall(
   {
     region: FUNCTIONS_REGION,
-    enforceAppCheck: true,
+    // TODO(pre-prod): Re-enable `enforceAppCheck: true` together with iOS App Attest
+    // before launching to production (tracked in docs/todo.md).
+    enforceAppCheck: false,
     maxInstances: GENERATE_QUESTS_MAX_INSTANCES,
     timeoutSeconds: GENERATE_QUESTS_TIMEOUT_SECONDS,
     memory: GENERATE_QUESTS_MEMORY,

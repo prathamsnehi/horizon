@@ -2,12 +2,12 @@
 //  horizonApp.swift
 //  horizon
 //
-//  App entry point: configures Firebase Auth/App Check, CloudKit-backed
-//  SwiftData (Quest, QuestPhoto, UserProfile), and root WorldStore +
-//  ExplorePrefetcher injection.
+//  App entry point: configures Firebase Auth, CloudKit-backed SwiftData
+//  (Quest, QuestPhoto, UserProfile), and root WorldStore + ExplorePrefetcher.
+//  TODO(pre-prod): Re-enable Firebase App Check (AppAttestProvider / Debug)
+//  before production release (tracked in docs/todo.md).
 //
 
-import FirebaseAppCheck
 import FirebaseCore
 import SwiftData
 import SwiftUI
@@ -22,11 +22,6 @@ struct horizonApp: App {
     @State private var prefetcher = ExplorePrefetcher()
 
     init() {
-        #if DEBUG
-        AppCheck.setAppCheckProviderFactory(AppCheckDebugProviderFactory())
-        #else
-        AppCheck.setAppCheckProviderFactory(HorizonAppCheckProviderFactory())
-        #endif
         FirebaseApp.configure()
 
         let schema = Schema([
@@ -84,12 +79,5 @@ struct horizonApp: App {
             }
         }
         .modelContainer(sharedContainer)
-    }
-}
-
-/// App Attest for release builds (falls back per Firebase defaults).
-final class HorizonAppCheckProviderFactory: NSObject, AppCheckProviderFactory {
-    func createProvider(with app: FirebaseApp) -> AppCheckProvider? {
-        AppAttestProvider(app: app)
     }
 }

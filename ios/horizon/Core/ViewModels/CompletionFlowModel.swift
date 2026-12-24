@@ -39,13 +39,18 @@ final class CompletionFlowModel {
     }
 
     func loadPickedItems(_ items: [PhotosPickerItem]) async {
+        var failedCount = 0
         for item in items {
             if let data = try? await item.loadTransferable(type: Data.self),
                let image = UIImage(data: data) {
                 pickedImages.append(image)
+            } else {
+                failedCount += 1
             }
         }
-        errorMessage = nil
+        errorMessage = failedCount > 0
+            ? "One or more photos couldn't be loaded. Try a different image."
+            : nil
     }
 
     /// Compresses full-res photos (2048 px) + 1 cover thumbnail (200 px),
@@ -78,7 +83,12 @@ final class CompletionFlowModel {
             coverThumbnail: coverThumb,
             in: context
         )
-        try? context.save()
+        do {
+            try context.save()
+        } catch {
+            errorMessage = "Couldn't save your completion right now. Please try again."
+            return false
+        }
         UINotificationFeedbackGenerator().notificationOccurred(.success)
         reset()
         return true

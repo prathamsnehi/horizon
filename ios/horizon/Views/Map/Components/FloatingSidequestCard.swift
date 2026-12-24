@@ -343,9 +343,7 @@ struct FloatingSidequestCard: View {
             }
 
             if let error = completion.errorMessage {
-                Text(error)
-                    .font(.caption)
-                    .foregroundStyle(.red)
+                SubtleInlineError(message: error)
             }
 
             // Primary Unlock CTA

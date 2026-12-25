@@ -16,9 +16,17 @@ enum MapPerspective: String, CaseIterable {
 
     var icon: String {
         switch self {
-        case .nearby: "location.fill"
-        case .country: "map"
+        case .nearby: "building.2.fill"
+        case .country: "map.fill"
         case .globe: "globe"
+        }
+    }
+
+    var accessibilityTitle: String {
+        switch self {
+        case .nearby: "City view"
+        case .country: "Region view"
+        case .globe: "Globe view"
         }
     }
 }
@@ -77,7 +85,7 @@ struct MapPose: Equatable {
     }
 
     var perspective: MapPerspective {
-        if scaleDistance > 16_000_000 { return .globe }
+        if scaleDistance > 18_500_000 { return .globe }
         if distance >= 35_000 { return .country }
         return .nearby
     }

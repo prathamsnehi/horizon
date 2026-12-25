@@ -145,7 +145,7 @@ final class MapSurface: UIView, MKMapViewDelegate, UIGestureRecognizerDelegate {
             await WorldAtlas.shared.ensureAllLoaded()
             guard let self, let store = self.lastWorldStore else { return }
             self.regionalManager?.updateProgress(store.regionProgress, forceRebuild: true)
-            self.regionalManager?.syncCamera(pose: self.camera.pose)
+            self.regionalManager?.syncCamera(pose: self.camera.pose, obstacleRects: self.overviewObstacleRects())
         }
     }
 
@@ -167,7 +167,7 @@ final class MapSurface: UIView, MKMapViewDelegate, UIGestureRecognizerDelegate {
         regionalManager?.updateProgress(worldStore.regionProgress)
         refreshGPUFog(worldStore: worldStore)
         refreshPins(worldStore: worldStore)
-        regionalManager?.syncCamera(pose: camera.pose)
+        regionalManager?.syncCamera(pose: camera.pose, obstacleRects: overviewObstacleRects())
     }
 
     override func layoutSubviews() {
@@ -530,7 +530,7 @@ final class MapSurface: UIView, MKMapViewDelegate, UIGestureRecognizerDelegate {
             refreshGPUFog(worldStore: store)
             refreshPins(worldStore: store)
         }
-        regionalManager?.syncCamera(pose: camera.pose)
+        regionalManager?.syncCamera(pose: camera.pose, obstacleRects: overviewObstacleRects())
     }
 
     private func refreshGPUFog(worldStore: WorldStore) {
@@ -578,7 +578,9 @@ final class MapSurface: UIView, MKMapViewDelegate, UIGestureRecognizerDelegate {
             reducedMotion: reducedMotion
         )
 
-        let wantOverviewPins = distance >= 38_000
+        // Hide overview visited dots/clusters once zoomed out to US Region / Globe
+        // so regional progress pills sit unobstructed over the Earth.
+        let wantOverviewPins = distance >= 38_000 && camera.pose.scaleDistance < 1_600_000
         if wantOverviewPins != showingOverviewPins {
             showingOverviewPins = wantOverviewPins
             if wantOverviewPins {
@@ -602,6 +604,19 @@ final class MapSurface: UIView, MKMapViewDelegate, UIGestureRecognizerDelegate {
         overviewAnnotations = completedPins.map { OverviewVisitedAnnotation(pin: $0) }
         overviewPinIDs = currentIDs
         map.addAnnotations(overviewAnnotations)
+    }
+
+    private func overviewObstacleRects() -> [CGRect] {
+        guard showingOverviewPins else { return [] }
+        return map.annotations.compactMap { ann in
+            guard ann is OverviewVisitedAnnotation || ann is MKClusterAnnotation,
+                  let view = map.view(for: ann),
+                  !view.isHidden,
+                  view.alpha > 0.05 else {
+                return nil
+            }
+            return view.frame
+        }
     }
 
     // MARK: Renderers & Native Globe Annotations
@@ -629,11 +644,15 @@ final class MapSurface: UIView, MKMapViewDelegate, UIGestureRecognizerDelegate {
             view.annotation = visited
             view.clusteringIdentifier = "horizon.visited.overview"
             view.canShowCallout = false
-            view.frame = CGRect(x: 0, y: 0, width: 12, height: 12)
-            view.layer.cornerRadius = 6
-            view.backgroundColor = UIColor(named: "AppPrimary") ?? .systemOrange
-            view.layer.borderWidth = 1.8
-            view.layer.borderColor = UIColor.white.cgColor
+            view.frame = CGRect(x: 0, y: 0, width: 10, height: 10)
+            view.layer.cornerRadius = 5
+            view.backgroundColor = .white
+            view.layer.borderWidth = 1.5
+            view.layer.borderColor = (UIColor(named: "AppMapAccent") ?? UIColor(red: 1.0, green: 0.7137, blue: 0.5765, alpha: 1.0)).cgColor
+            view.layer.shadowColor = UIColor.black.cgColor
+            view.layer.shadowOpacity = 0.35
+            view.layer.shadowRadius = 3
+            view.layer.shadowOffset = CGSize(width: 0, height: 1)
             return view
         }
 
@@ -645,15 +664,15 @@ final class MapSurface: UIView, MKMapViewDelegate, UIGestureRecognizerDelegate {
             view.canShowCallout = false
             view.frame = CGRect(x: 0, y: 0, width: 24, height: 24)
             view.layer.cornerRadius = 12
-            view.backgroundColor = UIColor(named: "AppPrimary") ?? .systemOrange
-            view.layer.borderWidth = 2
+            view.backgroundColor = UIColor(red: 0.071, green: 0.086, blue: 0.125, alpha: 0.90)
+            view.layer.borderWidth = 1.5
             view.layer.borderColor = UIColor.white.cgColor
             view.subviews.forEach { $0.removeFromSuperview() }
             let lbl = UILabel(frame: view.bounds)
             lbl.text = "\(cluster.memberAnnotations.count)"
             lbl.textAlignment = .center
-            lbl.font = .systemFont(ofSize: 10, weight: .bold)
-            lbl.textColor = .black
+            lbl.font = .monospacedDigitSystemFont(ofSize: 10, weight: .bold)
+            lbl.textColor = .white
             view.addSubview(lbl)
             return view
         }

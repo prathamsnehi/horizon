@@ -2,12 +2,11 @@
 //  SwipeQuestCard.swift
 //  horizon
 //
-//  A Sidequest card for the 6-card Explore deck (and Map "Explore this area"
-//  modal deck). Uses 100% native Apple MapKit visuals:
-//  - 3D realistic satellite MKMapSnapshotter unlock-pocket hero
-//  - Optional MKLookAroundSnapshotter corner storefront badge (when covered)
-//  - 1-tap Apple Maps Place Info (.mapItemDetailSheet)
-//  Static scrims only on the moving card so glass never refracts mid-drag.
+//  Minimal, editorial Sidequest card for the 6-card Explore deck (and Map
+//  "Explore this area" modal sheet). Uses 100% native Apple MapKit visuals:
+//  - Width-constrained 3D realistic satellite unlock hero (unobstructed Maps)
+//  - Optional Look Around storefront inset bottom-right
+//  - Clean, breathable lower half with zero truncation and 1-tap Place Info.
 //
 
 import MapKit
@@ -30,7 +29,7 @@ struct SwipeQuestCard: View {
     var body: some View {
         GeometryReader { geo in
             VStack(spacing: 0) {
-                heroSection(height: geo.size.height * 0.48)
+                heroSection(width: geo.size.width, height: min(geo.size.height * 0.42, 270))
                 detailsSection
             }
         }
@@ -40,6 +39,8 @@ struct SwipeQuestCard: View {
             RoundedRectangle(cornerRadius: 32, style: .continuous)
                 .fill(Color("AppSurface"))
         )
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("\(quest.title), card \(position) of \(total)")
         .task(id: quest.id) {
             if let cached = PlaceSnapshotService.shared.cachedSatelliteHero(questID: quest.id) {
                 satelliteSnapshot = cached
@@ -63,134 +64,87 @@ struct SwipeQuestCard: View {
         }
     }
 
-    // MARK: Native MapKit 3D Satellite Hero + Look Around Badge
+    // MARK: Native MapKit 3D Satellite Hero + Optional Look Around Inset
 
-    private func heroSection(height: CGFloat) -> some View {
+    private func heroSection(width: CGFloat, height: CGFloat) -> some View {
         ZStack {
             if let snapshot = satelliteSnapshot {
                 Image(uiImage: snapshot)
                     .resizable()
                     .scaledToFill()
+                    .frame(width: width, height: height)
+                    .clipped()
             } else {
                 LinearGradient(
                     colors: [
-                        Color("AppPrimary").opacity(0.28),
+                        Color("AppMapAccent").opacity(0.24),
                         Color(red: 0.08, green: 0.11, blue: 0.15)
                     ],
                     startPoint: .topLeading,
                     endPoint: .bottomTrailing
                 )
                 .overlay {
-                    VStack(spacing: 8) {
-                        Image(systemName: "map.fill")
-                            .font(.title2)
-                            .foregroundStyle(Color("AppPrimary").opacity(0.65))
-                        Text(quest.placeDisplayName)
-                            .font(.caption.weight(.medium))
-                            .foregroundStyle(.white.opacity(0.7))
-                            .lineLimit(1)
-                    }
-                    .padding(.horizontal, 24)
+                    Image(systemName: "map.fill")
+                        .font(.title2)
+                        .foregroundStyle(Color("AppMapAccent").opacity(0.6))
                 }
             }
 
-            // Subtle bottom vignette for crisp badge legibility
             LinearGradient(
-                colors: [.clear, .black.opacity(0.55)],
+                colors: [.clear, .black.opacity(0.32)],
                 startPoint: .center,
                 endPoint: .bottom
             )
             .allowsHitTesting(false)
         }
-        .frame(height: height)
+        .frame(width: width, height: height)
         .clipped()
         .overlay(alignment: .topLeading) {
-            HStack(spacing: 6) {
-                if quest.discoveryKind == .iconic {
+            if quest.discoveryKind == .iconic {
+                HStack(spacing: 5) {
                     Image(systemName: "star.fill")
                         .font(.caption2)
-                        .foregroundStyle(Color("AppPrimary"))
+                        .foregroundStyle(Color("AppMapAccent"))
+                    Text("MUST-SEE")
+                        .font(.caption2.weight(.bold))
+                        .tracking(1.1)
+                        .foregroundStyle(Color("AppMapAccent"))
                 }
-                Text(quest.discoveryKind.badgeText)
-                    .font(.caption2.weight(.bold))
-                    .tracking(1.2)
-                    .foregroundStyle(quest.discoveryKind == .iconic ? Color("AppPrimary") : .white)
+                .padding(.horizontal, 11)
+                .padding(.vertical, 6)
+                .background(.black.opacity(0.56), in: Capsule())
+                .padding(14)
             }
-            .padding(.horizontal, 11)
-            .padding(.vertical, 6)
-            .background(.black.opacity(0.56), in: Capsule())
-            .padding(14)
         }
-        .overlay(alignment: .topTrailing) {
-            VStack(alignment: .trailing, spacing: 8) {
-                Text("\(position) of \(total)")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 6)
-                    .background(.black.opacity(0.52), in: Capsule())
+        .overlay(alignment: .bottomTrailing) {
+            if let lookAroundBadge {
+                Button {
+                    onOpenLookAround(lookAroundBadge.scene)
+                } label: {
+                    ZStack(alignment: .bottomTrailing) {
+                        Image(uiImage: lookAroundBadge.image)
+                            .resizable()
+                            .scaledToFill()
+                            .frame(width: 62, height: 46)
+                            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                    .strokeBorder(.white.opacity(0.75), lineWidth: 1.25)
+                            )
 
-                if let lookAroundBadge {
-                    Button {
-                        onOpenLookAround(lookAroundBadge.scene)
-                    } label: {
-                        ZStack(alignment: .bottomTrailing) {
-                            Image(uiImage: lookAroundBadge.image)
-                                .resizable()
-                                .scaledToFill()
-                                .frame(width: 66, height: 50)
-                                .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 11, style: .continuous)
-                                        .strokeBorder(.white.opacity(0.75), lineWidth: 1.5)
-                                )
-
-                            Image(systemName: "binoculars.fill")
-                                .font(.system(size: 10, weight: .bold))
-                                .foregroundStyle(.white)
-                                .padding(4)
-                                .background(.black.opacity(0.65), in: Circle())
-                                .padding(4)
-                        }
-                        .shadow(color: .black.opacity(0.35), radius: 6, y: 2)
-                    }
-                    .buttonStyle(PressableButtonStyle())
-                    .accessibilityLabel("Preview street view")
-                }
-            }
-            .padding(14)
-        }
-        .overlay(alignment: .bottomLeading) {
-            HStack(spacing: 8) {
-                Button(action: onOpenPlaceInfo) {
-                    HStack(spacing: 5) {
-                        Image(systemName: "mappin.and.ellipse")
-                            .foregroundStyle(Color("AppPrimary"))
-                        Text(quest.placeLine)
+                        Image(systemName: "binoculars.fill")
+                            .font(.system(size: 9, weight: .bold))
                             .foregroundStyle(.white)
-                            .lineLimit(1)
-                        Image(systemName: "info.circle")
-                            .font(.caption2)
-                            .foregroundStyle(.white.opacity(0.75))
+                            .padding(3.5)
+                            .background(.black.opacity(0.65), in: Circle())
+                            .padding(3.5)
                     }
-                    .font(.footnote.weight(.semibold))
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 7)
-                    .background(.black.opacity(0.58), in: Capsule())
+                    .shadow(color: .black.opacity(0.35), radius: 6, y: 2)
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Place info for \(quest.placeDisplayName)")
-
-                Spacer(minLength: 4)
-
-                Label(quest.formattedUnlockRadius, systemImage: "rays")
-                    .font(.caption.weight(.bold))
-                    .foregroundStyle(Color("AppPrimary"))
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 7)
-                    .background(.black.opacity(0.58), in: Capsule())
+                .buttonStyle(PressableButtonStyle())
+                .padding(12)
+                .accessibilityLabel("Preview street view")
             }
-            .padding(14)
         }
         .overlay {
             swipeStampOverlay
@@ -204,7 +158,7 @@ struct SwipeQuestCard: View {
             Text("PIN TO MAP")
                 .font(.headline.weight(.black))
                 .tracking(1.6)
-                .foregroundStyle(.black)
+                .foregroundStyle(Color("AppOnPrimary"))
                 .padding(.horizontal, 16)
                 .padding(.vertical, 9)
                 .background(Color("AppPrimary"), in: Capsule())
@@ -226,59 +180,82 @@ struct SwipeQuestCard: View {
         }
     }
 
-    // MARK: Card Details
+    // MARK: Card Details (Spacious, Zero Truncation)
 
     private var detailsSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            ViewThatFits(in: .vertical) {
+                detailsTextBlock
+                ScrollView(showsIndicators: false) {
+                    detailsTextBlock
+                }
+            }
+
+            Spacer(minLength: 6)
+
+            DeckActionButtons(
+                passIcon: "xmark",
+                passLabel: "Pass",
+                commitIcon: "mappin.and.ellipse",
+                commitLabel: "Pin",
+                onPass: onPass,
+                onCommit: onPin
+            )
+            .frame(maxWidth: .infinity)
+            .padding(.bottom, 2)
+        }
+        .padding(.horizontal, 20)
+        .padding(.vertical, 16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var detailsTextBlock: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(quest.title)
                 .font(.title2.weight(.bold))
                 .foregroundStyle(Color("AppPrimaryText"))
                 .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
 
-            HStack(spacing: 8) {
-                BoldnessPips(tier: quest.boldnessTier)
+            Button(action: onOpenPlaceInfo) {
+                HStack(spacing: 6) {
+                    Image(systemName: "mappin.and.ellipse")
+                        .foregroundStyle(Color("AppPrimary"))
+                    Text(quest.placeLine)
+                        .foregroundStyle(Color("AppPrimaryText"))
+                        .lineLimit(1)
+                    Image(systemName: "chevron.right")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(Color("AppSecondaryText"))
+                }
+                .font(.footnote.weight(.semibold))
+                .padding(.horizontal, 11)
+                .padding(.vertical, 7)
+                .background(Color("AppBackground"), in: Capsule())
+            }
+            .buttonStyle(PressableButtonStyle())
+            .accessibilityLabel("Place info for \(quest.placeDisplayName)")
 
+            HStack(spacing: 6) {
                 Text(quest.boldnessTier.displayName)
                     .foregroundStyle(quest.boldnessTier.displayColor)
-
                 Text("·")
                     .foregroundStyle(Color("AppSecondaryText"))
-
-                Image(systemName: "clock")
-                    .foregroundStyle(Color("AppSecondaryText"))
                 Text(quest.formattedActivityTime)
-                    .foregroundStyle(Color("AppPrimaryText"))
+                    .foregroundStyle(Color("AppSecondaryText"))
+                Text("·")
+                    .foregroundStyle(Color("AppSecondaryText"))
+                Text(quest.formattedUnlockRadius)
+                    .foregroundStyle(Color("AppSecondaryText"))
             }
             .font(.footnote.weight(.medium))
 
             Text(quest.actionDescription)
                 .font(.subheadline)
                 .foregroundStyle(Color("AppPrimaryText").opacity(0.9))
-                .lineLimit(3)
-
-            if !quest.whyHere.isEmpty {
-                Text(quest.whyHere)
-                    .font(.caption)
-                    .foregroundStyle(Color("AppSecondaryText"))
-                    .lineLimit(2)
-            }
-
-            CategoryChips(categories: quest.categories, limit: 4)
-
-            Spacer(minLength: 4)
-
-            DeckActionButtons(
-                passIcon: "xmark",
-                passLabel: "Not now",
-                commitIcon: "mappin.and.ellipse",
-                commitLabel: "Pin to map",
-                onPass: onPass,
-                onCommit: onPin
-            )
-            .frame(maxWidth: .infinity)
-            .padding(.bottom, 4)
+                .lineSpacing(2)
+                .lineLimit(4)
+                .fixedSize(horizontal: false, vertical: true)
         }
-        .padding(20)
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }

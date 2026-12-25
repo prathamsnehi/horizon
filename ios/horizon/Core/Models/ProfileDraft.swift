@@ -64,7 +64,8 @@ extension ProfileDraft {
             ? Array(ProfileVocabulary.interests.prefix(4))
             : interests
 
-        if recordManualBoldnessOverride && profile.boldnessBaseline != boldnessBaseline {
+        let effectiveBaseline = profile.manualBoldnessOverride ?? profile.boldnessBaseline
+        if recordManualBoldnessOverride && effectiveBaseline != boldnessBaseline {
             profile.manualBoldnessOverride = boldnessBaseline
             profile.manualBoldnessOverrideAt = .now
         }

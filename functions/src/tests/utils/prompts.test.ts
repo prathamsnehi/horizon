@@ -108,10 +108,11 @@ describe("prompt builders & compact candidate table", () => {
         isDay: true,
         windSpeedKmh: 20,
         bucket: "rain",
-        summary: "Rainy, 15°C (59°F), daytime",
+        summary: "Rainy, cool, daytime",
       },
     );
-    expect(liveWithWeather).toContain("Rainy, 15°C");
+    expect(liveWithWeather).toContain("Rainy, cool, daytime");
+    expect(liveWithWeather).toContain("NEVER include raw temperature");
 
     const liveNoWeather = buildLiveDropPrompt(
       {

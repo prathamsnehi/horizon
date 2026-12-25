@@ -32,7 +32,7 @@ struct SubtleErrorPill: View {
             if let onRetry {
                 Button(retryTitle, action: onRetry)
                     .font(.footnote.weight(.bold))
-                    .foregroundStyle(.black)
+                    .foregroundStyle(Color("AppOnPrimary"))
                     .padding(.horizontal, 11)
                     .padding(.vertical, 6)
                     .background(Color("AppPrimary"), in: Capsule())

@@ -229,8 +229,14 @@ final class ExplorePrefetcher {
         let dayString = Date.now.formatted(.iso8601.year().month().day())
         let refreshToken = "\(dayString):\(area.key)"
 
-        let hasLiveForArea = worldStore.liveDrops.contains { !$0.isExpired && $0.areaKey == area.key }
-        if hasLiveForArea || UserDefaults.standard.string(forKey: Self.liveDropRefreshKey) == refreshToken {
+        let minSeparation = max(8_000.0, profile.defaultMobilityRadiusMeters)
+        let targetLocation = CLLocation(latitude: area.coordinate.latitude, longitude: area.coordinate.longitude)
+        let hasNearbyLive = worldStore.liveDrops.contains { drop in
+            guard !drop.isExpired else { return false }
+            let loc = CLLocation(latitude: drop.latitude, longitude: drop.longitude)
+            return loc.distance(from: targetLocation) < minSeparation
+        }
+        if hasNearbyLive || UserDefaults.standard.string(forKey: Self.liveDropRefreshKey) == refreshToken {
             return
         }
         if let existing = liveDropTask {
@@ -274,8 +280,19 @@ final class ExplorePrefetcher {
                     tasteSummary: worldStore.tasteSummary,
                     candidates: batch.candidates
                 )
+                // Enforce strict global cap <= 1 uncompleted Live Drop so the map stays calm.
+                let liveOrigin = QuestOrigin.liveDrop.rawValue
+                let completedStatus = QuestStatus.completed.rawValue
+                let existingLiveDesc = FetchDescriptor<Quest>(
+                    predicate: #Predicate { $0.originRaw == liveOrigin && $0.statusRaw != completedStatus }
+                )
+                let existingLive = (try? context.fetch(existingLiveDesc)) ?? []
+                for staleDrop in existingLive {
+                    context.delete(staleDrop)
+                }
+
                 let inserted = await self.materialize(
-                    payloads: response.sidequests,
+                    payloads: Array(response.sidequests.prefix(1)),
                     candidates: batch.candidates,
                     origin: .liveDrop,
                     areaKey: area.key,

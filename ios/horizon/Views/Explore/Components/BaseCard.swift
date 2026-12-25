@@ -16,20 +16,33 @@ struct BaseCard: View {
     let onViewMap: () -> Void
     let onSwitchArea: (() -> Void)?
 
+    private var shortArea: String {
+        AreaLabelFormatter.shortDisplayName(areaName)
+    }
+
     var body: some View {
         ZStack {
-            VStack(spacing: 16) {
+            VStack(spacing: 14) {
                 Spacer()
 
-                Eyebrow(text: areaName.isEmpty ? "EXPLORE" : areaName, color: Color("AppPrimary"))
+                HStack(spacing: 5) {
+                    Image(systemName: "mappin.and.ellipse")
+                        .font(.caption2.weight(.semibold))
+                    Text(shortArea)
+                        .font(.caption.weight(.semibold))
+                }
+                .foregroundStyle(Color("AppPrimary"))
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .background(Color("AppPrimary").opacity(0.12), in: Capsule())
 
                 Text(headline)
-                    .font(.largeTitle.weight(.bold))
+                    .font(.title.weight(.bold))
                     .foregroundStyle(Color("AppPrimaryText"))
                     .multilineTextAlignment(.center)
 
                 Text(subtitle)
-                    .font(.body)
+                    .font(.subheadline)
                     .foregroundStyle(Color("AppSecondaryText"))
                     .multilineTextAlignment(.center)
 
@@ -52,9 +65,9 @@ struct BaseCard: View {
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(Color("AppPrimaryText"))
                             .frame(maxWidth: .infinity)
-                            .padding(.vertical, 15)
+                            .padding(.vertical, 14)
                             .background(
-                                Capsule().strokeBorder(Color("AppSecondaryText").opacity(0.32), lineWidth: 1)
+                                Capsule().strokeBorder(Color("AppSecondaryText").opacity(0.30), lineWidth: 1)
                             )
                         }
                         .buttonStyle(PressableButtonStyle())
@@ -70,11 +83,11 @@ struct BaseCard: View {
                         .buttonStyle(.plain)
                     }
                 }
-                .padding(.top, 14)
+                .padding(.top, 12)
 
                 Spacer()
             }
-            .padding(.horizontal, 30)
+            .padding(.horizontal, 28)
         }
         .background(
             RoundedRectangle(cornerRadius: 32, style: .continuous)
@@ -83,7 +96,7 @@ struct BaseCard: View {
     }
 
     private var headline: String {
-        if errorMessage != nil { return "Couldn't reach the scout." }
+        if errorMessage != nil { return "Couldn't load Sidequests." }
         if emptyMessage != nil { return "Nothing new right here." }
         return activePinCount > 0 ? "You're set to explore." : "You've seen this set."
     }
@@ -92,8 +105,8 @@ struct BaseCard: View {
         if let errorMessage { return errorMessage }
         if let emptyMessage { return emptyMessage }
         if activePinCount > 0 {
-            return "Head to the Map to unlock your pinned stops, or scout a fresh batch around \(areaName)."
+            return "Head to the Map to unlock your pinned stops, or find a fresh batch around \(shortArea)."
         }
-        return "Pull a fresh batch of Sidequests around \(areaName), or switch to a new neighborhood."
+        return "Find a fresh batch of Sidequests around \(shortArea), or switch to a new neighborhood."
     }
 }

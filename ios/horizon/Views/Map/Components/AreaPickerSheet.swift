@@ -23,7 +23,7 @@ struct AreaPickerSheet: View {
     var body: some View {
         NavigationStack {
             ZStack {
-                AmbientBackground()
+                Color("AppBackground").ignoresSafeArea()
 
                 VStack(alignment: .leading, spacing: 16) {
                     Button {

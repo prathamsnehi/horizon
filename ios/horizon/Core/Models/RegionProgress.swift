@@ -2,8 +2,10 @@
 //  RegionProgress.swift
 //  horizon
 //
-//  Universal forgiving exploration progress engine across US States (Admin-1),
-//  4 Official US Census Regions (Macro-Region), and World Countries (Admin-0).
+//  Spatial-breadth + hierarchical exploration progress engine across US States
+//  (Admin-1), 4 Official US Census Regions (Macro-Region), and World Countries
+//  (Admin-0). Rewards spreading out across real neighborhoods/states while
+//  preventing single-block completions from inflating regional scores.
 //
 
 import Foundation
@@ -32,6 +34,8 @@ struct CompletedGeoRecord: Equatable, Sendable {
     let admin1Code: String?
     let macroRegionCode: String?
     let countryCode: String?
+    let latitude: Double
+    let longitude: Double
 }
 
 enum USRegions {
@@ -80,38 +84,38 @@ enum USRegions {
 }
 
 enum RegionProgressEngine {
-    /// Universal forgiving concave progress formula used identically across
-    /// US States, US Census Regions, and World Countries.
-    static func score(questCount: Int, distinctSubAreas: Int, target: Double) -> Double {
-        guard questCount > 0, target > 0 else { return 0 }
-        let effective = Double(questCount) + 1.5 * Double(max(0, distinctSubAreas - 1))
-        return min(1.0, pow(effective / target, 0.55))
+    /// Cosine-corrected spatial grid key (`cellDeg` in degrees of latitude).
+    private static func spatialCellKey(lat: Double, lon: Double, cellDeg: Double) -> String {
+        let cosLat = max(0.25, cos(lat * .pi / 180.0))
+        let gx = Int(floor(lat / cellDeg))
+        let gy = Int(floor(lon / (cellDeg / cosLat)))
+        return "\(gx):\(gy)"
     }
 
-    static func targetQuests(for regionID: String, level: RegionLevel) -> Double {
-        switch level {
-        case .admin1: 10
-        case .macroRegion: 28
-        case .country: regionID == "US" ? 65 : 12
+    private static func cellCredits(from countsByCell: [String: Int]) -> Double {
+        countsByCell.values.reduce(0.0) { acc, count in
+            acc + min(3.0, sqrt(Double(max(0, count))))
         }
     }
 
     static func aggregate(_ records: [CompletedGeoRecord]) -> [String: RegionProgressValue] {
         var stateCounts: [String: Int] = [:]
-        var stateLocalities: [String: Set<String>] = [:]
+        var stateCells: [String: [String: Int]] = [:]
 
         var regionCounts: [String: Int] = [:]
         var regionStates: [String: Set<String>] = [:]
 
         var countryCounts: [String: Int] = [:]
-        var countrySubAreas: [String: Set<String>] = [:]
+        var countryCells: [String: [String: Int]] = [:]
+        var usTaggedStates: Set<String> = []
 
         for rec in records {
             if let state = rec.admin1Code, !state.isEmpty {
                 stateCounts[state, default: 0] += 1
-                if let loc = rec.locality?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
-                   !loc.isEmpty {
-                    stateLocalities[state, default: []].insert(loc)
+                let cell = spatialCellKey(lat: rec.latitude, lon: rec.longitude, cellDeg: 0.0315) // ~3.5 km
+                stateCells[state, default: [:]][cell, default: 0] += 1
+                if rec.countryCode?.uppercased() == "US" || state.uppercased().hasPrefix("US-") {
+                    usTaggedStates.insert(state)
                 }
             }
 
@@ -125,30 +129,77 @@ enum RegionProgressEngine {
 
             if let country = rec.countryCode?.uppercased(), !country.isEmpty {
                 countryCounts[country, default: 0] += 1
-                if let sub = rec.admin1Code ?? rec.locality?.lowercased(), !sub.isEmpty {
-                    countrySubAreas[country, default: []].insert(sub)
-                }
+                let cell = spatialCellKey(lat: rec.latitude, lon: rec.longitude, cellDeg: 0.108) // ~12 km
+                countryCells[country, default: [:]][cell, default: 0] += 1
             }
         }
 
         var result: [String: RegionProgressValue] = [:]
 
+        // 1. US States (~3.5 km spatial cells, target 30 credits, exponent 0.90)
         for (id, count) in stateCounts {
-            let sub = max(1, stateLocalities[id]?.count ?? 1)
-            let p = score(questCount: count, distinctSubAreas: sub, target: targetQuests(for: id, level: .admin1))
-            result[id] = RegionProgressValue(regionID: id, level: .admin1, questCount: count, distinctSubAreas: sub, progress: p)
+            let cells = stateCells[id] ?? [:]
+            let credits = cellCredits(from: cells)
+            let p = min(1.0, pow(credits / 30.0, 0.90))
+            result[id] = RegionProgressValue(
+                regionID: id,
+                level: .admin1,
+                questCount: count,
+                distinctSubAreas: max(1, cells.count),
+                progress: p
+            )
         }
 
+        // 2. US Census Regions (hierarchical rollup from constituent states / 6.0)
         for (id, count) in regionCounts {
-            let sub = max(1, regionStates[id]?.count ?? 1)
-            let p = score(questCount: count, distinctSubAreas: sub, target: targetQuests(for: id, level: .macroRegion))
-            result[id] = RegionProgressValue(regionID: id, level: .macroRegion, questCount: count, distinctSubAreas: sub, progress: p)
+            let states = regionStates[id] ?? []
+            let stateProgressSum = states.reduce(0.0) { $0 + (result[$1]?.progress ?? 0) }
+            let p: Double
+            if stateProgressSum > 0 {
+                p = min(1.0, stateProgressSum / 6.0)
+            } else {
+                p = min(1.0, pow(Double(count) / 180.0, 0.90))
+            }
+            result[id] = RegionProgressValue(
+                regionID: id,
+                level: .macroRegion,
+                questCount: count,
+                distinctSubAreas: max(1, states.count),
+                progress: p
+            )
         }
 
+        // 3. World Countries (US rolls up hierarchically across all US states / 20.0;
+        //    non-US countries use ~12 km spatial cells with target 24 credits)
         for (id, count) in countryCounts {
-            let sub = max(1, countrySubAreas[id]?.count ?? 1)
-            let p = score(questCount: count, distinctSubAreas: sub, target: targetQuests(for: id, level: .country))
-            result[id] = RegionProgressValue(regionID: id, level: .country, questCount: count, distinctSubAreas: sub, progress: p)
+            if id == "US" {
+                let allUSProgressSum = usTaggedStates.reduce(0.0) { $0 + (result[$1]?.progress ?? 0) }
+                let p: Double
+                if allUSProgressSum > 0 {
+                    p = min(1.0, allUSProgressSum / 20.0)
+                } else {
+                    let credits = cellCredits(from: countryCells[id] ?? [:])
+                    p = min(1.0, pow(credits / 120.0, 0.90))
+                }
+                result[id] = RegionProgressValue(
+                    regionID: id,
+                    level: .country,
+                    questCount: count,
+                    distinctSubAreas: max(1, usTaggedStates.count),
+                    progress: p
+                )
+            } else {
+                let cells = countryCells[id] ?? [:]
+                let credits = cellCredits(from: cells)
+                let p = min(1.0, pow(credits / 24.0, 0.90))
+                result[id] = RegionProgressValue(
+                    regionID: id,
+                    level: .country,
+                    questCount: count,
+                    distinctSubAreas: max(1, cells.count),
+                    progress: p
+                )
+            }
         }
 
         return result

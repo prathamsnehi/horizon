@@ -2,9 +2,7 @@
 //  CalibrationStep.swift
 //  horizon
 //
-//  Screen 3 — Adventure Intensity (BoldnessDial) + Mobility + Budget.
-//  Zero clinical self-help framing; focused solely on signals that directly
-//  shape MapKit search radii and Sidequest curation.
+//  Screen 3 — Adventure Pace (BoldnessDial) + Mobility + Budget.
 //
 
 import SwiftUI
@@ -16,7 +14,7 @@ struct CalibrationStep: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack {
+            HStack(spacing: 12) {
                 Button(action: onBack) {
                     Image(systemName: "chevron.left")
                         .font(.body.weight(.semibold))
@@ -27,21 +25,20 @@ struct CalibrationStep: View {
                 .buttonStyle(PressableButtonStyle())
                 .accessibilityLabel("Back")
 
-                Spacer()
+                OnboardingProgressBar(currentStep: 2)
 
-                MicroLabel(text: "STEP 3 OF 4")
+                Color.clear.frame(width: 38, height: 38)
             }
             .padding(.horizontal, 24)
             .padding(.top, 12)
 
             ScrollView(showsIndicators: false) {
-                VStack(alignment: .leading, spacing: 28) {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Eyebrow(text: "CALIBRATE", color: Color("AppPrimary"))
+                VStack(alignment: .leading, spacing: 26) {
+                    VStack(alignment: .leading, spacing: 6) {
                         Text("How do you like to explore?")
-                            .font(.largeTitle.weight(.bold))
+                            .font(.title.weight(.bold))
                             .foregroundStyle(Color("AppPrimaryText"))
-                        Text("This sets your starting pace — as you unlock spots, future sets naturally mix in bolder options too.")
+                        Text("Sets your starting pace — bolder options mix in naturally as you unlock places.")
                             .font(.subheadline)
                             .foregroundStyle(Color("AppSecondaryText"))
                     }

@@ -104,21 +104,32 @@ function buildSummary(
   isDay: boolean,
   windSpeedKmh: number,
 ): string {
-  const tempF = Math.round((temperatureC * 9) / 5 + 32);
+  const tempFeel =
+    temperatureC < 2
+      ? "freezing"
+      : temperatureC < 11
+        ? "chilly"
+        : temperatureC < 17
+          ? "cool"
+          : temperatureC < 24
+            ? "mild"
+            : temperatureC < 30
+              ? "warm"
+              : "hot";
   const label: Record<WeatherBucket, string> = {
     clear_warm: "Clear & warm",
     clear_mild: "Clear & mild",
     clear_cold: "Clear & chilly",
-    cloudy: "Cloudy",
-    rain: "Rainy",
-    snow: "Snowy",
-    storm: "Stormy",
-    windy: "Very windy",
-    fog: "Foggy",
+    cloudy: `Cloudy, ${tempFeel}`,
+    rain: `Rainy, ${tempFeel}`,
+    snow: `Snowy, ${tempFeel}`,
+    storm: `Stormy, ${tempFeel}`,
+    windy: `Very windy, ${tempFeel}`,
+    fog: `Foggy, ${tempFeel}`,
   };
-  const windNote = windSpeedKmh >= 35 ? `, gusty (${Math.round(windSpeedKmh)} km/h wind)` : "";
+  const windNote = windSpeedKmh >= 35 ? ", gusty winds" : "";
   const daylight = isDay ? "daytime" : "after dark";
-  return `${label[bucket]}, ${Math.round(temperatureC)}°C (${tempF}°F)${windNote}, ${daylight}`;
+  return `${label[bucket]}${windNote}, ${daylight}`;
 }
 
 interface OpenMeteoCurrentPayload {

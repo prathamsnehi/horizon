@@ -3,9 +3,9 @@
 //  horizon
 //
 //  Stable-UUID swipe-deck machinery for Explore & Map "Explore this area".
-//  Replaces legacy modulo indexing so popping/undoing cards never causes
-//  visual jumps. Renders the sculpted "Curating Card" inside the exact
-//  same rounded card frame whenever generation is in flight.
+//  Only the top card accepts hits and exposes accessibility elements.
+//  Renders a calm, full-bleed loading card inside the same card frame while
+//  curating fresh Sidequests.
 //
 
 import MapKit
@@ -72,12 +72,14 @@ struct DeckStack<SwipeGesture: Gesture>: View {
                     let shadowStrength = Double(isTop ? 1 : lift)
 
                     slotView(for: item.slot, isTop: isTop)
+                        .allowsHitTesting(isTop)
+                        .accessibilityHidden(!isTop)
                         .frame(width: geo.size.width, height: max(200, geo.size.height - 12))
                         .background(
                             RoundedRectangle(cornerRadius: 32, style: .continuous)
                                 .fill(Color("AppSurface"))
-                                .shadow(color: .black.opacity(0.07 * shadowStrength), radius: 4, y: 3)
-                                .shadow(color: .black.opacity(0.18 * shadowStrength), radius: 22, y: 14)
+                                .shadow(color: .black.opacity(0.06 * shadowStrength), radius: 4, y: 3)
+                                .shadow(color: .black.opacity(0.14 * shadowStrength), radius: 20, y: 12)
                         )
                         .scaleEffect(isTop ? 1 : 1 - 0.055 * CGFloat(item.depth) + 0.055 * lift)
                         .offset(y: isTop ? 0 : CGFloat(item.depth) * 14 - lift * 14)
@@ -129,41 +131,67 @@ struct DeckStack<SwipeGesture: Gesture>: View {
     }
 }
 
-/// Sculpted, minimalistic premium loading card rendered right inside the
-/// deck frame when a fresh set is being curated (never a bare spinner!).
+/// Calm, full-bleed loading card rendered directly inside the deck frame.
 private struct CuratingDeckCard: View {
     let areaName: String
     let startedAt: Date
     let isCompleting: Bool
 
+    @Environment(\.accessibilityReduceMotion) private var reducedMotion
+
+    private var shortArea: String {
+        AreaLabelFormatter.shortDisplayName(areaName)
+    }
+
     var body: some View {
         ZStack {
-            BreathingGlow()
-                .frame(width: 280, height: 280)
-                .opacity(0.75)
+            // Transparent full-bleed ambient glow — zero clipped inner square!
+            if reducedMotion {
+                RadialGradient(
+                    colors: [Color("AppPrimary").opacity(0.10), .clear],
+                    center: .center,
+                    startRadius: 0,
+                    endRadius: 240
+                )
+                .allowsHitTesting(false)
+            } else {
+                TimelineView(.animation(minimumInterval: 1 / 30)) { context in
+                    let phase = (sin(context.date.timeIntervalSinceReferenceDate * 0.7) + 1) / 2
+                    RadialGradient(
+                        colors: [Color("AppPrimary").opacity(0.08 + 0.05 * phase), .clear],
+                        center: .center,
+                        startRadius: 0,
+                        endRadius: 220 + 45 * phase
+                    )
+                }
+                .allowsHitTesting(false)
+            }
 
-            VStack(spacing: 18) {
+            VStack(spacing: 16) {
                 Spacer()
 
-                Eyebrow(text: areaName.isEmpty ? "EXPLORING" : areaName.uppercased(), color: Color("AppPrimary"))
+                HStack(spacing: 5) {
+                    Image(systemName: "mappin.and.ellipse")
+                        .font(.caption2.weight(.semibold))
+                    Text(shortArea)
+                        .font(.caption.weight(.semibold))
+                }
+                .foregroundStyle(Color("AppPrimary"))
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .background(Color("AppPrimary").opacity(0.12), in: Capsule())
 
-                Text("Curating your Sidequests.")
+                Text("Finding Sidequests.")
                     .font(.title.weight(.bold))
                     .foregroundStyle(Color("AppPrimaryText"))
                     .multilineTextAlignment(.center)
 
-                Text("Blending must-see local icons with spots tailored to your taste.")
-                    .font(.subheadline)
-                    .foregroundStyle(Color("AppSecondaryText"))
-                    .multilineTextAlignment(.center)
-                    .padding(.horizontal, 12)
-
                 CuratingProgressView(startedAt: startedAt, isComplete: isCompleting)
-                    .padding(.top, 16)
+                    .padding(.top, 10)
 
                 Spacer()
             }
-            .padding(.horizontal, 28)
+            .padding(.horizontal, 32)
         }
         .clipShape(RoundedRectangle(cornerRadius: 32, style: .continuous))
         .background(

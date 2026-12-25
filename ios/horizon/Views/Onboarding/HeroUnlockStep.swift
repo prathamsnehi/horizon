@@ -3,11 +3,12 @@
 //  horizon
 //
 //  Screen 1 — Interactive "Tap to Unlock" Hero.
-//  Shows a dimmed aerial map plate with a pulsing peach pin. Tapping triggers
-//  Horizon's real Discovery.metal 1.2s fog-reveal wave, illuminates the pocket,
-//  pops a photo memory pin, and ticks the exploration counter up.
+//  Loads a real 3D satellite MKMapSnapshotter plate (with an instant dark-earth
+//  0 ms fallback) behind Horizon's real Discovery.metal fog-reveal wave.
 //
 
+import CoreLocation
+import MapKit
 import SwiftUI
 
 struct HeroUnlockStep: View {
@@ -16,12 +17,11 @@ struct HeroUnlockStep: View {
     @Environment(\.accessibilityReduceMotion) private var reducedMotion
     @State private var unlocked = false
     @State private var revealStart: Date?
-    @State private var percentLabel = 0
+    @State private var satellitePlate: UIImage?
 
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                Eyebrow(text: "HORIZON", color: Color("AppPrimary"))
                 Spacer()
                 if !unlocked {
                     Button("Skip") { onContinue() }
@@ -29,12 +29,12 @@ struct HeroUnlockStep: View {
                         .foregroundStyle(Color("AppSecondaryText"))
                 }
             }
+            .frame(height: 32)
             .padding(.horizontal, 24)
-            .padding(.top, 14)
+            .padding(.top, 12)
 
-            Spacer(minLength: 16)
+            Spacer(minLength: 12)
 
-            // Interactive Fog-Unlock Showcase Plate
             interactiveMapPlate
                 .frame(maxWidth: .infinity)
                 .frame(height: 360)
@@ -42,7 +42,7 @@ struct HeroUnlockStep: View {
 
             Spacer(minLength: 20)
 
-            VStack(spacing: 12) {
+            VStack(spacing: 10) {
                 Text(unlocked ? "Every place leaves a mark." : "Unlock your world.")
                     .font(.largeTitle.weight(.bold))
                     .foregroundStyle(Color("AppPrimaryText"))
@@ -50,8 +50,8 @@ struct HeroUnlockStep: View {
                     .contentTransition(.numericText())
 
                 Text(unlocked
-                     ? "Complete real-world Sidequests with a photo to clear the fog, build your memory map, and grow your city, state, and global score."
-                     : "Your map starts completely dark. Tap the glowing Sidequest pin above to see how unlocking works.")
+                     ? "Snap a photo at each Sidequest to clear the fog and build your map."
+                     : "Your map starts dark. Tap the pin above to clear the fog.")
                     .font(.body)
                     .foregroundStyle(Color("AppSecondaryText"))
                     .multilineTextAlignment(.center)
@@ -70,7 +70,7 @@ struct HeroUnlockStep: View {
             } label: {
                 HStack(spacing: 8) {
                     Image(systemName: unlocked ? "arrow.right" : "sparkles")
-                    Text(unlocked ? "Pick Your Tastes" : "Tap to Unlock")
+                    Text(unlocked ? "Continue" : "Tap to Unlock")
                 }
                 .primaryCapsule()
             }
@@ -78,12 +78,15 @@ struct HeroUnlockStep: View {
             .padding(.horizontal, 24)
             .padding(.bottom, 24)
         }
+        .task {
+            satellitePlate = await Self.loadSatellitePlate()
+        }
     }
 
     private var interactiveMapPlate: some View {
         GeometryReader { geo in
             let size = geo.size
-            let pinPoint = CGPoint(x: size.width * 0.52, y: size.height * 0.48)
+            let pinPoint = CGPoint(x: size.width * 0.5, y: size.height * 0.48)
             let pocketRadius = min(size.width, size.height) * 0.34
 
             TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: reducedMotion)) { timeline in
@@ -103,8 +106,24 @@ struct HeroUnlockStep: View {
                 let timePhase = timeline.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 3600) * 2.2
 
                 ZStack {
-                    // Stylized vibrant aerial city plate underneath the real fog shader
-                    StylizedAerialPlate()
+                    // Instant 0 ms dark twilight-earth fallback
+                    LinearGradient(
+                        colors: [
+                            Color(red: 0.071, green: 0.102, blue: 0.129),
+                            Color(red: 0.094, green: 0.125, blue: 0.149)
+                        ],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+
+                    if let satellitePlate {
+                        Image(uiImage: satellitePlate)
+                            .resizable()
+                            .scaledToFill()
+                            .frame(width: size.width, height: size.height)
+                            .clipped()
+                            .transition(.opacity)
+                    }
 
                     // Real Horizon GPU SDF Cloud Fog Shader (Discovery.metal -> cloudCover)
                     Rectangle()
@@ -125,67 +144,44 @@ struct HeroUnlockStep: View {
                                 .float(isRevealing ? Float(pocketRadius * 3.0) : 0.0),
                                 .float(1.73),
                                 .float(isRevealing ? waveProgress : 0.0),
-                                .color(Color("AppPrimary")),
+                                .color(Color("AppMapAccent")),
                                 .floatArray(pocketData)
                             )
                         )
                         .allowsHitTesting(false)
 
-                    // Exploration % badge top-leading
-                    VStack {
-                        HStack {
-                            HStack(spacing: 6) {
-                                Circle()
-                                    .fill(Color("AppPrimary"))
-                                    .frame(width: 7, height: 7)
-                                Text("DOWNTOWN · \(percentLabel)%")
-                                    .font(.caption2.weight(.bold).monospacedDigit())
-                                    .tracking(1.0)
-                                    .foregroundStyle(.white)
-                                    .contentTransition(.numericText())
-                            }
-                            .padding(.horizontal, 11)
-                            .padding(.vertical, 6)
-                            .background(.black.opacity(0.62), in: Capsule())
-
-                            Spacer()
-                        }
-                        Spacer()
-                    }
-                    .padding(14)
-
                     // Interactive Pin -> Memory Photo Thumbnail Morph
                     Button(action: triggerUnlock) {
                         if unlocked {
                             ZStack {
-                                Circle()
+                                RoundedRectangle(cornerRadius: 14, style: .continuous)
                                     .fill(.white)
-                                    .frame(width: 56, height: 56)
+                                    .frame(width: 54, height: 54)
                                     .shadow(color: .black.opacity(0.42), radius: 10, y: 4)
-                                Image("unfamiliar-town")
+                                Image("sunset-sample")
                                     .resizable()
                                     .scaledToFill()
-                                    .frame(width: 50, height: 50)
-                                    .clipShape(Circle())
+                                    .frame(width: 48, height: 48)
+                                    .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
                             }
                             .transition(.scale.combined(with: .opacity))
                         } else {
                             ZStack {
                                 Circle()
-                                    .stroke(Color("AppPrimary").opacity(0.5), lineWidth: 2)
-                                    .frame(width: 60, height: 60)
-                                    .scaleEffect(reducedMotion ? 1 : 1.18)
+                                    .stroke(Color("AppMapAccent").opacity(0.45), lineWidth: 2)
+                                    .frame(width: 58, height: 58)
+                                    .scaleEffect(reducedMotion ? 1 : 1.16)
                                     .opacity(reducedMotion ? 0.5 : 0.4)
 
                                 Circle()
-                                    .fill(Color("AppPrimary"))
+                                    .fill(Color("AppMapAccent"))
                                     .frame(width: 40, height: 40)
                                     .overlay(
-                                        Image(systemName: "sparkles")
+                                        Image(systemName: "flag.fill")
                                             .font(.subheadline.weight(.bold))
-                                            .foregroundStyle(.black)
+                                            .foregroundStyle(Color(white: 0.07))
                                     )
-                                    .shadow(color: Color("AppPrimary").opacity(0.6), radius: 12)
+                                    .shadow(color: Color("AppMapAccent").opacity(0.55), radius: 10)
                             }
                         }
                     }
@@ -199,19 +195,19 @@ struct HeroUnlockStep: View {
                             .foregroundStyle(.white)
                             .padding(.horizontal, 12)
                             .padding(.vertical, 6)
-                            .background(.black.opacity(0.68), in: Capsule())
-                            .position(x: pinPoint.x, y: pinPoint.y + 52)
+                            .background(.black.opacity(0.62), in: Capsule())
+                            .position(x: pinPoint.x, y: pinPoint.y + 50)
                             .allowsHitTesting(false)
                     }
                 }
             }
-            .clipShape(RoundedRectangle(cornerRadius: 30, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
             .overlay(
-                RoundedRectangle(cornerRadius: 30, style: .continuous)
-                    .strokeBorder(Color("AppPrimary").opacity(unlocked ? 0.45 : 0.18), lineWidth: 1)
+                RoundedRectangle(cornerRadius: 28, style: .continuous)
+                    .strokeBorder(Color("AppMapAccent").opacity(unlocked ? 0.35 : 0.16), lineWidth: 1)
             )
-            .shadow(color: .black.opacity(0.28), radius: 22, y: 10)
-            .contentShape(RoundedRectangle(cornerRadius: 30, style: .continuous))
+            .shadow(color: .black.opacity(0.22), radius: 18, y: 8)
+            .contentShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
             .onTapGesture {
                 if !unlocked { triggerUnlock() }
             }
@@ -225,77 +221,21 @@ struct HeroUnlockStep: View {
         withAnimation(reducedMotion ? .easeInOut(duration: 0.35) : .spring(response: 0.5, dampingFraction: 0.78)) {
             unlocked = true
         }
-        Task {
-            for target in [4, 9, 14] {
-                try? await Task.sleep(for: .milliseconds(reducedMotion ? 60 : 220))
-                withAnimation(.easeOut(duration: 0.2)) {
-                    percentLabel = target
-                }
-            }
-            UINotificationFeedbackGenerator().notificationOccurred(.success)
-        }
+        UINotificationFeedbackGenerator().notificationOccurred(.success)
     }
-}
 
-/// Rich dark-emerald & warm-amber aerial map motif rendered cleanly on-device
-/// behind the real Discovery.metal fog shader (zero network wait on launch).
-private struct StylizedAerialPlate: View {
-    var body: some View {
-        Canvas { ctx, size in
-            // Warm sunlit twilight satellite base
-            let bg = Gradient(colors: [
-                Color(red: 0.16, green: 0.25, blue: 0.29),
-                Color(red: 0.22, green: 0.30, blue: 0.26),
-                Color(red: 0.27, green: 0.24, blue: 0.21)
-            ])
-            ctx.fill(
-                Path(CGRect(origin: .zero, size: size)),
-                with: .linearGradient(bg, startPoint: .zero, endPoint: CGPoint(x: size.width, y: size.height))
-            )
-
-            // Winding river band
-            var river = Path()
-            river.move(to: CGPoint(x: -20, y: size.height * 0.72))
-            river.addCurve(
-                to: CGPoint(x: size.width + 20, y: size.height * 0.22),
-                control1: CGPoint(x: size.width * 0.34, y: size.height * 0.65),
-                control2: CGPoint(x: size.width * 0.62, y: size.height * 0.28)
-            )
-            ctx.stroke(river, with: .color(Color(red: 0.14, green: 0.36, blue: 0.48).opacity(0.85)), lineWidth: 34)
-
-            // Park green pockets
-            let parks = [
-                CGRect(x: size.width * 0.32, y: size.height * 0.30, width: 92, height: 64),
-                CGRect(x: size.width * 0.56, y: size.height * 0.50, width: 84, height: 58)
-            ]
-            for rect in parks {
-                ctx.fill(Path(roundedRect: rect, cornerRadius: 18), with: .color(Color(red: 0.24, green: 0.46, blue: 0.31).opacity(0.75)))
-            }
-
-            // Crisp urban avenue grid
-            var roads = Path()
-            for idx in 1..<8 {
-                let x = size.width * CGFloat(idx) / 8.0
-                roads.move(to: CGPoint(x: x, y: 0))
-                roads.addLine(to: CGPoint(x: x, y: size.height))
-            }
-            for idx in 1..<7 {
-                let y = size.height * CGFloat(idx) / 7.0
-                roads.move(to: CGPoint(x: 0, y: y))
-                roads.addLine(to: CGPoint(x: size.width, y: y))
-            }
-            ctx.stroke(roads, with: .color(Color.white.opacity(0.16)), lineWidth: 1.2)
-
-            // Warm golden streetlights glow near center
-            let center = CGPoint(x: size.width * 0.52, y: size.height * 0.48)
-            let glow = Gradient(colors: [
-                Color("AppPrimary").opacity(0.35),
-                Color("AppPrimary").opacity(0.0)
-            ])
-            ctx.fill(
-                Path(ellipseIn: CGRect(x: center.x - 130, y: center.y - 130, width: 260, height: 260)),
-                with: .radialGradient(glow, center: center, startRadius: 8, endRadius: 130)
-            )
-        }
+    private static func loadSatellitePlate() async -> UIImage? {
+        let options = MKMapSnapshotter.Options()
+        options.preferredConfiguration = MKImageryMapConfiguration(elevationStyle: .realistic)
+        options.size = CGSize(width: 390, height: 360)
+        options.camera = MKMapCamera(
+            lookingAtCenter: CLLocationCoordinate2D(latitude: 41.8826, longitude: -87.6226),
+            fromDistance: 1_100,
+            pitch: 48,
+            heading: 0
+        )
+        let snapshotter = MKMapSnapshotter(options: options)
+        let snapshot = try? await snapshotter.start()
+        return snapshot?.image
     }
 }

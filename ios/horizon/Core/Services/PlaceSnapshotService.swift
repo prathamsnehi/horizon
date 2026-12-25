@@ -48,7 +48,7 @@ final class PlaceSnapshotService {
         questID: UUID,
         coordinate: CLLocationCoordinate2D,
         unlockRadiusMeters: Double,
-        size: CGSize = CGSize(width: 390, height: 320),
+        size: CGSize = CGSize(width: 390, height: 265),
         traitCollection: UITraitCollection = .current
     ) async -> UIImage? {
         let key = questID.uuidString as NSString
@@ -218,30 +218,49 @@ final class PlaceSnapshotService {
             let edgePoint = snapshot.point(for: edgeCoord)
             let projectedR = max(36, min(min(size.width, size.height) * 0.38, hypot(edgePoint.x - center.x, edgePoint.y - center.y)))
 
-            // Subtle dark dim veil around the outer edge so the unlock pocket glows clearly.
+            // Subtle dark edge vignette so the unlock pocket breathes clearly.
             let cg = ctx.cgContext
             let dimColors = [
                 UIColor.clear.cgColor,
-                UIColor.black.withAlphaComponent(0.12).cgColor,
-                UIColor.black.withAlphaComponent(0.58).cgColor
+                UIColor.black.withAlphaComponent(0.10).cgColor,
+                UIColor.black.withAlphaComponent(0.48).cgColor
             ] as CFArray
             if let radial = CGGradient(
                 colorsSpace: CGColorSpaceCreateDeviceRGB(),
                 colors: dimColors,
-                locations: [0.0, 0.72, 1.0]
+                locations: [0.0, 0.65, 1.0]
             ) {
                 cg.drawRadialGradient(
                     radial,
                     startCenter: center,
-                    startRadius: projectedR * 0.5,
+                    startRadius: projectedR * 0.45,
                     endCenter: center,
                     endRadius: max(size.width, size.height) * 0.78,
                     options: [.drawsAfterEndLocation]
                 )
             }
 
-            // Warm peach unlock preview perimeter ring.
-            let accent = UIColor(named: "AppPrimary") ?? UIColor.systemOrange
+            // Soft cartographic radial glow + delicate hairline perimeter ring.
+            let accent = UIColor(named: "AppMapAccent") ?? UIColor(red: 1.0, green: 0.7137, blue: 0.5765, alpha: 1.0)
+            let glowColors = [
+                accent.withAlphaComponent(0.18).cgColor,
+                accent.withAlphaComponent(0.0).cgColor
+            ] as CFArray
+            if let innerGlow = CGGradient(
+                colorsSpace: CGColorSpaceCreateDeviceRGB(),
+                colors: glowColors,
+                locations: [0.0, 1.0]
+            ) {
+                cg.drawRadialGradient(
+                    innerGlow,
+                    startCenter: center,
+                    startRadius: 2,
+                    endCenter: center,
+                    endRadius: projectedR,
+                    options: []
+                )
+            }
+
             let ringRect = CGRect(
                 x: center.x - projectedR,
                 y: center.y - projectedR * 0.72,
@@ -249,17 +268,21 @@ final class PlaceSnapshotService {
                 height: projectedR * 1.44
             )
             let ring = UIBezierPath(ovalIn: ringRect)
-            accent.withAlphaComponent(0.12).setFill()
-            ring.fill()
-            accent.withAlphaComponent(0.85).setStroke()
-            ring.lineWidth = 2.0
+            cg.saveGState()
+            cg.setShadow(offset: .zero, blur: 6, color: accent.withAlphaComponent(0.45).cgColor)
+            accent.withAlphaComponent(0.55).setStroke()
+            ring.lineWidth = 1.25
             ring.stroke()
+            cg.restoreGState()
 
-            // Crisp glowing destination dot at center.
-            let dotRect = CGRect(x: center.x - 6, y: center.y - 6, width: 12, height: 12)
+            // Refined glowing destination dot at center.
+            let dotRect = CGRect(x: center.x - 5, y: center.y - 5, width: 10, height: 10)
             let dot = UIBezierPath(ovalIn: dotRect)
+            cg.saveGState()
+            cg.setShadow(offset: .zero, blur: 6, color: accent.withAlphaComponent(0.6).cgColor)
             accent.setFill()
             dot.fill()
+            cg.restoreGState()
             UIColor.white.setStroke()
             dot.lineWidth = 2.0
             dot.stroke()

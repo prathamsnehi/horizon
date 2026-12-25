@@ -3,8 +3,8 @@
 //  horizon
 //
 //  Screen 4 — Starting Explore Area.
-//  Action-triggered "Use my current area" (zero passive GPS prompt!) plus
-//  debounced neighborhood / downtown / campus / city search.
+//  Action-triggered "Use my current area" plus debounced neighborhood /
+//  downtown / campus / city search.
 //
 
 import MapKit
@@ -22,7 +22,7 @@ struct ExploreAreaStep: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack {
+            HStack(spacing: 12) {
                 Button(action: onBack) {
                     Image(systemName: "chevron.left")
                         .font(.body.weight(.semibold))
@@ -33,21 +33,20 @@ struct ExploreAreaStep: View {
                 .buttonStyle(PressableButtonStyle())
                 .accessibilityLabel("Back")
 
-                Spacer()
+                OnboardingProgressBar(currentStep: 3)
 
-                MicroLabel(text: "STEP 4 OF 4")
+                Color.clear.frame(width: 38, height: 38)
             }
             .padding(.horizontal, 24)
             .padding(.top, 12)
 
             ScrollView(showsIndicators: false) {
-                VStack(alignment: .leading, spacing: 20) {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Eyebrow(text: "STARTING POINT", color: Color("AppPrimary"))
-                        Text("Where do you want to explore first?")
-                            .font(.largeTitle.weight(.bold))
+                VStack(alignment: .leading, spacing: 18) {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("Where do you want to start?")
+                            .font(.title.weight(.bold))
                             .foregroundStyle(Color("AppPrimaryText"))
-                        Text("Pick downtown, your campus, your neighborhood, or anywhere else — you can switch freely anytime.")
+                        Text("Pick downtown, your campus, or any neighborhood — switch freely anytime.")
                             .font(.subheadline)
                             .foregroundStyle(Color("AppSecondaryText"))
                     }
@@ -110,7 +109,7 @@ struct ExploreAreaStep: View {
             HStack(spacing: 12) {
                 ZStack {
                     Circle()
-                        .fill(Color("AppPrimary").opacity(0.18))
+                        .fill(Color("AppPrimary").opacity(0.14))
                         .frame(width: 38, height: 38)
                     if isLocating {
                         ProgressView()
@@ -135,7 +134,11 @@ struct ExploreAreaStep: View {
                     .foregroundStyle(Color("AppSecondaryText"))
             }
             .padding(14)
-            .background(Color("AppSurface"), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .background(Color("AppSurface"), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .strokeBorder(Color("AppSecondaryText").opacity(0.16), lineWidth: 0.5)
+            )
         }
         .buttonStyle(PressableButtonStyle())
         .disabled(isLocating)
@@ -171,7 +174,11 @@ struct ExploreAreaStep: View {
             }
         }
         .padding(14)
-        .background(Color("AppSurface"), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .background(Color("AppSurface"), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .strokeBorder(Color("AppSecondaryText").opacity(0.16), lineWidth: 0.5)
+        )
     }
 
     private func selectedAreaBanner(_ selected: SelectedExploreArea) -> some View {
@@ -190,7 +197,7 @@ struct ExploreAreaStep: View {
             .foregroundStyle(Color("AppSecondaryText"))
         }
         .padding(14)
-        .background(Color("AppPrimary").opacity(0.14), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .background(Color("AppPrimary").opacity(0.12), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 
     private var suggestionsList: some View {
@@ -231,6 +238,10 @@ struct ExploreAreaStep: View {
                 }
             }
         }
-        .background(Color("AppSurface"), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .background(Color("AppSurface"), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .strokeBorder(Color("AppSecondaryText").opacity(0.16), lineWidth: 0.5)
+        )
     }
 }

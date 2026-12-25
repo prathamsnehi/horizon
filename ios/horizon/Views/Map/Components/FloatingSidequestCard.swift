@@ -2,13 +2,9 @@
 //  FloatingSidequestCard.swift
 //  horizon
 //
-//  Non-modal floating card docked cleanly above the Tab Bar on MapScreen.
-//  - Active Sidequests & Live Drops: shows essential place/mission info,
-//    1-tap Apple Place Info, and inline photo upload + Unlock & Complete
-//    right near the top (no full-page detour!).
-//  - Dim-Fog Spot Previews: 1-tap Pin to Map or Dismiss.
-//  Drag-to-dismiss attaches strictly to the top grabber/header bar so it
-//  never fights the inner ScrollView.
+//  Compact, content-hugging non-modal floating card docked cleanly above the
+//  Tab Bar on MapScreen. Five crisp blocks, zero dead space, 1-tap Directions
+//  and Place Info, and direct inline photo upload -> fog-reveal wave.
 //
 
 import PhotosUI
@@ -21,8 +17,10 @@ struct FloatingSidequestCard: View {
     }
 
     let mode: Mode
+    let maxCardHeight: CGFloat
     @Bindable var completion: CompletionFlowModel
     let onOpenPlaceInfo: (Quest) -> Void
+    let onOpenDirections: (Quest) -> Void
     let onOpenCamera: () -> Void
     let onPinSpot: (Quest) -> Void
     let onComplete: (Quest) -> Void
@@ -31,6 +29,7 @@ struct FloatingSidequestCard: View {
 
     @State private var pickerItems: [PhotosPickerItem] = []
     @State private var dragY: CGFloat = 0
+    @State private var contentHeight: CGFloat = 0
     @State private var showNoteField = false
     @FocusState private var noteFocused: Bool
 
@@ -47,28 +46,17 @@ struct FloatingSidequestCard: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            // Grabber + Header Bar (ONLY this zone owns drag-to-dismiss!)
             headerDragBar
 
             ScrollView(showsIndicators: false) {
-                VStack(alignment: .leading, spacing: 14) {
-                    // Place + metadata row + 1-tap Apple Place Info
-                    placeAndMetaRow
+                VStack(alignment: .leading, spacing: 12) {
+                    placeAndDirectionsRow
+                    metadataBlock
 
-                    // Action mission + why here
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(quest.actionDescription)
-                            .font(.subheadline)
-                            .foregroundStyle(Color("AppPrimaryText"))
-                            .fixedSize(horizontal: false, vertical: true)
-
-                        if !quest.whyHere.isEmpty {
-                            Text(quest.whyHere)
-                                .font(.caption)
-                                .foregroundStyle(Color("AppSecondaryText"))
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                    }
+                    Text(quest.actionDescription)
+                        .font(.subheadline)
+                        .foregroundStyle(Color("AppPrimaryText").opacity(0.92))
+                        .fixedSize(horizontal: false, vertical: true)
 
                     if isSpotPreview {
                         spotPreviewActions
@@ -79,9 +67,13 @@ struct FloatingSidequestCard: View {
                     }
                 }
                 .padding(.horizontal, 18)
-                .padding(.bottom, 18)
+                .padding(.bottom, 16)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
+                    contentHeight = height
+                }
             }
-            .frame(maxHeight: UIScreen.main.bounds.height * 0.54)
+            .frame(height: contentHeight > 0 ? min(contentHeight, maxCardHeight) : nil)
+            .scrollBounceBehavior(.basedOnSize)
         }
         .background(
             RoundedRectangle(cornerRadius: 28, style: .continuous)
@@ -106,29 +98,18 @@ struct FloatingSidequestCard: View {
         }
     }
 
-    // MARK: Header & Grabber
+    // MARK: 1. Header & Grabber
 
     private var headerDragBar: some View {
-        VStack(spacing: 10) {
+        VStack(spacing: 8) {
             Capsule()
                 .fill(Color("AppSecondaryText").opacity(0.32))
-                .frame(width: 38, height: 4)
+                .frame(width: 36, height: 4)
                 .padding(.top, 10)
 
             HStack(alignment: .top, spacing: 10) {
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack(spacing: 6) {
-                        Text(quest.discoveryKind.badgeText)
-                            .font(.caption2.weight(.bold))
-                            .tracking(1.1)
-                            .foregroundStyle(Color("AppPrimary"))
-
-                        if quest.isLiveDrop, let expiresAt = quest.expiresAt {
-                            Text("·")
-                                .foregroundStyle(Color("AppSecondaryText"))
-                            LiveCountdownLabel(expiresAt: expiresAt)
-                        }
-                    }
+                VStack(alignment: .leading, spacing: 3) {
+                    conditionalEyebrow
 
                     Text(quest.title)
                         .font(.title3.weight(.bold))
@@ -138,18 +119,57 @@ struct FloatingSidequestCard: View {
 
                 Spacer(minLength: 4)
 
-                Button {
-                    noteFocused = false
-                    onDismiss()
-                } label: {
-                    Image(systemName: "xmark")
-                        .font(.caption.weight(.bold))
-                        .foregroundStyle(Color("AppSecondaryText"))
-                        .frame(width: 30, height: 30)
-                        .background(Color("AppBackground").opacity(0.9), in: Circle())
+                HStack(spacing: 8) {
+                    if !isSpotPreview {
+                        Menu {
+                            Button {
+                                noteFocused = false
+                                onOpenDirections(quest)
+                            } label: {
+                                Label("Directions in Maps", systemImage: "arrow.triangle.turn.up.right.diamond")
+                            }
+
+                            Button {
+                                noteFocused = false
+                                onOpenPlaceInfo(quest)
+                            } label: {
+                                Label("Place Info", systemImage: "info.circle")
+                            }
+
+                            Divider()
+
+                            Button(role: .destructive) {
+                                noteFocused = false
+                                onRemoveFromMap(quest)
+                            } label: {
+                                Label(
+                                    quest.isLiveDrop ? "Hide Live Drop" : "Remove from Map",
+                                    systemImage: "trash"
+                                )
+                            }
+                        } label: {
+                            Image(systemName: "ellipsis")
+                                .font(.caption.weight(.bold))
+                                .foregroundStyle(Color("AppSecondaryText"))
+                                .frame(width: 30, height: 30)
+                                .background(Color("AppBackground").opacity(0.9), in: Circle())
+                        }
+                        .accessibilityLabel("More options")
+                    }
+
+                    Button {
+                        noteFocused = false
+                        onDismiss()
+                    } label: {
+                        Image(systemName: "xmark")
+                            .font(.caption.weight(.bold))
+                            .foregroundStyle(Color("AppSecondaryText"))
+                            .frame(width: 30, height: 30)
+                            .background(Color("AppBackground").opacity(0.9), in: Circle())
+                    }
+                    .buttonStyle(PressableButtonStyle())
+                    .accessibilityLabel("Dismiss")
                 }
-                .buttonStyle(PressableButtonStyle())
-                .accessibilityLabel("Dismiss")
             }
             .padding(.horizontal, 18)
             .padding(.bottom, 10)
@@ -171,107 +191,160 @@ struct FloatingSidequestCard: View {
         )
     }
 
-    // MARK: Place + Metadata Row
-
-    private var placeAndMetaRow: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 8) {
-                Button {
-                    noteFocused = false
-                    onOpenPlaceInfo(quest)
-                } label: {
-                    HStack(spacing: 6) {
-                        Image(systemName: "mappin.and.ellipse")
-                            .foregroundStyle(Color("AppPrimary"))
-                        Text(quest.placeLine)
-                            .lineLimit(1)
-                        Image(systemName: "chevron.right")
-                            .font(.caption2.weight(.semibold))
-                            .foregroundStyle(Color("AppSecondaryText"))
-                    }
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(Color("AppPrimaryText"))
-                    .padding(.horizontal, 11)
-                    .padding(.vertical, 7)
-                    .background(Color("AppBackground"), in: Capsule())
-                }
-                .buttonStyle(PressableButtonStyle())
-                .accessibilityLabel("Place Info for \(quest.placeDisplayName)")
-
-                Spacer(minLength: 4)
-
-                Label(quest.formattedUnlockRadius, systemImage: "rays")
-                    .font(.caption.weight(.semibold))
+    @ViewBuilder
+    private var conditionalEyebrow: some View {
+        if quest.isLiveDrop {
+            HStack(spacing: 5) {
+                Image(systemName: "bolt.fill")
+                    .font(.caption2)
                     .foregroundStyle(Color("AppPrimary"))
-                    .padding(.horizontal, 9)
-                    .padding(.vertical, 6)
-                    .background(Color("AppPrimary").opacity(0.14), in: Capsule())
+                Text("LIVE DROP")
+                    .font(.caption2.weight(.bold))
+                    .tracking(1.0)
+                    .foregroundStyle(Color("AppPrimary"))
+                if let expiresAt = quest.expiresAt {
+                    Text("·")
+                        .foregroundStyle(Color("AppSecondaryText"))
+                    LiveCountdownLabel(expiresAt: expiresAt)
+                }
             }
+        } else if isSpotPreview {
+            Text("SPOT PREVIEW")
+                .font(.caption2.weight(.bold))
+                .tracking(1.0)
+                .foregroundStyle(Color("AppPrimary"))
+        } else if quest.discoveryKind == .iconic {
+            HStack(spacing: 4) {
+                Image(systemName: "star.fill")
+                    .font(.caption2)
+                Text("MUST-SEE")
+                    .font(.caption2.weight(.bold))
+                    .tracking(1.0)
+            }
+            .foregroundStyle(Color("AppPrimary"))
+        }
+    }
 
-            HStack(spacing: 8) {
-                BoldnessPips(tier: quest.boldnessTier)
+    // MARK: 2. Place + Quick Directions Row
+
+    private var placeAndDirectionsRow: some View {
+        HStack(spacing: 8) {
+            Button {
+                noteFocused = false
+                onOpenPlaceInfo(quest)
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "mappin.and.ellipse")
+                        .foregroundStyle(Color("AppPrimary"))
+                    Text(quest.placeLine)
+                        .lineLimit(1)
+                    Image(systemName: "chevron.right")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(Color("AppSecondaryText"))
+                }
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(Color("AppPrimaryText"))
+                .padding(.horizontal, 11)
+                .padding(.vertical, 7)
+                .background(Color("AppBackground"), in: Capsule())
+            }
+            .buttonStyle(PressableButtonStyle())
+            .accessibilityLabel("Place Info for \(quest.placeDisplayName)")
+
+            Spacer(minLength: 4)
+
+            Button {
+                noteFocused = false
+                onOpenDirections(quest)
+            } label: {
+                Image(systemName: "arrow.triangle.turn.up.right.diamond.fill")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Color("AppPrimary"))
+                    .frame(width: 34, height: 34)
+                    .background(Color("AppBackground"), in: Circle())
+            }
+            .buttonStyle(PressableButtonStyle())
+            .accessibilityLabel("Directions to \(quest.placeDisplayName)")
+        }
+    }
+
+    // MARK: 3. Quiet Metadata Line (+ Optional Live Drop Reason)
+
+    private var metadataBlock: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            HStack(spacing: 6) {
                 Text(quest.boldnessTier.displayName)
                     .foregroundStyle(quest.boldnessTier.displayColor)
                 Text("·")
                     .foregroundStyle(Color("AppSecondaryText"))
-                Image(systemName: "clock")
-                    .foregroundStyle(Color("AppSecondaryText"))
                 Text(quest.formattedActivityTime)
-                    .foregroundStyle(Color("AppPrimaryText"))
-
-                if let reason = quest.liveReason, !reason.isEmpty {
-                    Text("·")
-                        .foregroundStyle(Color("AppSecondaryText"))
-                    Text(reason)
-                        .foregroundStyle(Color("AppSecondaryText"))
-                        .lineLimit(1)
-                }
+                    .foregroundStyle(Color("AppSecondaryText"))
+                Text("·")
+                    .foregroundStyle(Color("AppSecondaryText"))
+                Text(quest.formattedUnlockRadius)
+                    .foregroundStyle(Color("AppSecondaryText"))
             }
             .font(.caption.weight(.medium))
+
+            if quest.isLiveDrop, let reason = quest.formattedLiveReason, !reason.isEmpty {
+                Text(reason)
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(Color("AppPrimary"))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
     }
 
-    // MARK: Inline Photo Upload + Unlock & Complete (Zero Full-Page Detour!)
+    // MARK: 5. Inline Photo Upload -> Unlock & Complete
 
     private var inlineCompletionSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Divider().opacity(0.5)
-
-            // Photo picker controls right at top of completion block
-            HStack(spacing: 10) {
+        VStack(alignment: .leading, spacing: 10) {
+            if completion.pickedImages.isEmpty {
                 if UIImagePickerController.isSourceTypeAvailable(.camera) {
-                    Button {
-                        noteFocused = false
-                        onOpenCamera()
-                    } label: {
-                        Label("Take Photo", systemImage: "camera.fill")
-                            .font(.footnote.weight(.semibold))
-                            .foregroundStyle(Color("AppPrimaryText"))
+                    HStack(spacing: 10) {
+                        Button {
+                            noteFocused = false
+                            onOpenCamera()
+                        } label: {
+                            Label("Take Photo to Unlock", systemImage: "camera.fill")
+                                .font(.subheadline.weight(.bold))
+                                .foregroundStyle(Color("AppOnPrimary"))
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 13)
+                                .background(Color("AppPrimary"), in: Capsule())
+                        }
+                        .buttonStyle(PressableButtonStyle())
+
+                        PhotosPicker(
+                            selection: $pickerItems,
+                            maxSelectionCount: 5,
+                            matching: .images
+                        ) {
+                            Image(systemName: "photo.on.rectangle.angled")
+                                .font(.body.weight(.semibold))
+                                .foregroundStyle(Color("AppPrimaryText"))
+                                .frame(width: 46, height: 46)
+                                .background(Color("AppBackground"), in: Circle())
+                        }
+                        .buttonStyle(PressableButtonStyle())
+                        .accessibilityLabel("Choose photo from library")
+                    }
+                } else {
+                    PhotosPicker(
+                        selection: $pickerItems,
+                        maxSelectionCount: 5,
+                        matching: .images
+                    ) {
+                        Label("Choose Photo to Unlock", systemImage: "photo.on.rectangle.angled")
+                            .font(.subheadline.weight(.bold))
+                            .foregroundStyle(Color("AppOnPrimary"))
                             .frame(maxWidth: .infinity)
-                            .padding(.vertical, 11)
-                            .background(Color("AppBackground"), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            .padding(.vertical, 13)
+                            .background(Color("AppPrimary"), in: Capsule())
                     }
                     .buttonStyle(PressableButtonStyle())
                 }
-
-                let hasPhotos = !completion.pickedImages.isEmpty
-                PhotosPicker(
-                    selection: $pickerItems,
-                    maxSelectionCount: 5,
-                    matching: .images
-                ) {
-                    Label(hasPhotos ? "Add More" : "Add Photo", systemImage: "photo.on.rectangle.angled")
-                        .font(.footnote.weight(.semibold))
-                        .foregroundStyle(Color("AppPrimaryText"))
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 11)
-                        .background(Color("AppBackground"), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                }
-                .buttonStyle(PressableButtonStyle())
-            }
-
-            // Inline selected photo thumbnails
-            if !completion.pickedImages.isEmpty {
+            } else {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
                         ForEach(Array(completion.pickedImages.enumerated()), id: \.offset) { index, img in
@@ -279,7 +352,7 @@ struct FloatingSidequestCard: View {
                                 Image(uiImage: img)
                                     .resizable()
                                     .scaledToFill()
-                                    .frame(width: 68, height: 68)
+                                    .frame(width: 64, height: 64)
                                     .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
 
                                 Button {
@@ -295,10 +368,26 @@ struct FloatingSidequestCard: View {
                             .padding(.top, 4)
                             .padding(.trailing, 4)
                         }
+
+                        if completion.pickedImages.count < 5 {
+                            PhotosPicker(
+                                selection: $pickerItems,
+                                maxSelectionCount: max(1, 5 - completion.pickedImages.count),
+                                matching: .images
+                            ) {
+                                Image(systemName: "plus")
+                                    .font(.title3.weight(.medium))
+                                    .foregroundStyle(Color("AppSecondaryText"))
+                                    .frame(width: 64, height: 64)
+                                    .background(Color("AppBackground"), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            }
+                            .buttonStyle(PressableButtonStyle())
+                            .padding(.top, 4)
+                            .accessibilityLabel("Add more photos")
+                        }
                     }
                 }
 
-                // Optional 1-line note + 1-tap perceived boldness reaction
                 if showNoteField || !completion.journalText.isEmpty {
                     TextField("Add a quick memory note (optional)", text: $completion.journalText, axis: .vertical)
                         .lineLimit(1...3)
@@ -311,7 +400,7 @@ struct FloatingSidequestCard: View {
                         showNoteField = true
                         noteFocused = true
                     } label: {
-                        Label("Add an optional note", systemImage: "square.and.pencil")
+                        Label("Add a note", systemImage: "square.and.pencil")
                             .font(.caption.weight(.medium))
                             .foregroundStyle(Color("AppSecondaryText"))
                     }
@@ -329,7 +418,7 @@ struct FloatingSidequestCard: View {
                         } label: {
                             Text(option.displayName)
                                 .font(.caption.weight(.semibold))
-                                .foregroundStyle(selected ? .black : Color("AppPrimaryText"))
+                                .foregroundStyle(selected ? Color("AppOnPrimary") : Color("AppPrimaryText"))
                                 .padding(.horizontal, 10)
                                 .padding(.vertical, 5)
                                 .background(
@@ -340,47 +429,30 @@ struct FloatingSidequestCard: View {
                         .buttonStyle(.plain)
                     }
                 }
-            }
 
-            if let error = completion.errorMessage {
-                SubtleInlineError(message: error)
-            }
-
-            // Primary Unlock CTA
-            Button {
-                noteFocused = false
-                onComplete(quest)
-            } label: {
-                HStack(spacing: 8) {
-                    Image(systemName: "sparkles")
-                    Text(completion.canComplete ? "Unlock & Complete" : "Add a photo to unlock")
+                if let error = completion.errorMessage {
+                    SubtleInlineError(message: error)
                 }
-                .font(.subheadline.weight(.bold))
-                .foregroundStyle(completion.canComplete ? .black : Color("AppSecondaryText"))
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 14)
-                .background(
-                    completion.canComplete ? Color("AppPrimary") : Color("AppBackground"),
-                    in: Capsule()
-                )
-            }
-            .buttonStyle(PressableButtonStyle())
-            .disabled(!completion.canComplete)
 
-            if !quest.isLiveDrop {
                 Button {
                     noteFocused = false
-                    onRemoveFromMap(quest)
+                    onComplete(quest)
                 } label: {
-                    Text("Remove from map")
-                        .font(.caption.weight(.medium))
-                        .foregroundStyle(Color("AppSecondaryText"))
-                        .frame(maxWidth: .infinity)
-                        .padding(.top, 2)
+                    HStack(spacing: 8) {
+                        Image(systemName: "sparkles")
+                        Text("Unlock & Complete")
+                    }
+                    .font(.subheadline.weight(.bold))
+                    .foregroundStyle(Color("AppOnPrimary"))
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 13)
+                    .background(Color("AppPrimary"), in: Capsule())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PressableButtonStyle())
+                .disabled(!completion.canComplete)
             }
         }
+        .padding(.top, 2)
     }
 
     // MARK: Spot Preview & Expired States
@@ -407,14 +479,14 @@ struct FloatingSidequestCard: View {
                     Text("Pin to Map")
                 }
                 .font(.subheadline.weight(.bold))
-                .foregroundStyle(.black)
+                .foregroundStyle(Color("AppOnPrimary"))
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 13)
                 .background(Color("AppPrimary"), in: Capsule())
             }
             .buttonStyle(PressableButtonStyle())
         }
-        .padding(.top, 4)
+        .padding(.top, 2)
     }
 
     private var expiredBanner: some View {

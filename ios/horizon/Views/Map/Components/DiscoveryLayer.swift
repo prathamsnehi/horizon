@@ -336,7 +336,7 @@ final class FogMetalView: UIView {
     private func resolvePaletteColors() {
         shadeRGBA = Self.rgba(for: UIColor(named: "CloudShadow", in: .main, compatibleWith: traitCollection), fallback: SIMD4(0.10, 0.12, 0.16, 1))
         highlightRGBA = Self.rgba(for: UIColor(named: "CloudHighlight", in: .main, compatibleWith: traitCollection), fallback: SIMD4(0.22, 0.25, 0.30, 1))
-        accentRGBA = Self.rgba(for: UIColor(named: "AppPrimary", in: .main, compatibleWith: traitCollection), fallback: SIMD4(0.97, 0.69, 0.56, 1))
+        accentRGBA = Self.rgba(for: UIColor(named: "AppMapAccent", in: .main, compatibleWith: traitCollection), fallback: SIMD4(0.97, 0.69, 0.56, 1))
     }
 
     private static func rgba(for color: UIColor?, fallback: SIMD4<Float>) -> SIMD4<Float> {

@@ -185,7 +185,9 @@ final class WorldStore {
                 locality: $0.locality,
                 admin1Code: $0.admin1Code,
                 macroRegionCode: $0.macroRegionCode,
-                countryCode: $0.countryCode
+                countryCode: $0.countryCode,
+                latitude: $0.latitude,
+                longitude: $0.longitude
             )
         }
         self.regionProgress = RegionProgressEngine.aggregate(geoRecords)

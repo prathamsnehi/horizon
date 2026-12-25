@@ -3,11 +3,12 @@
 //  horizon
 //
 //  Tab 1 — Horizon's world-unlock map home screen.
-//  Uses the Stage 4A Hybrid choreography:
-//  - SatelliteMap isolated with .ignoresSafeArea(.all) (including .keyboard!)
-//  - Non-modal FloatingSidequestCard above Tab Bar for Active, Live Drop & Spot taps
-//  - Single-slot root native modals (.mapItemDetailSheet, AreaPickerSheet,
-//    CameraPicker, and "Explore this area" 6-card modal deck) — zero nesting!
+//  - SatelliteMap isolated with .ignoresSafeArea(.all) (keyboard-safe)
+//  - Top HUD strictly for Orientation (Area Selector + City/Region/Globe switcher)
+//  - Single mutually-exclusive bottom dock slot (FloatingSidequestCard /
+//    ActiveQuestsTray / contextual dark-glass pill)
+//  - Single-slot root native modals (AreaPickerSheet, .mapItemDetailSheet,
+//    CameraPicker, ExploreAreaDeckSheet) — zero nesting.
 //
 
 import CoreLocation
@@ -26,12 +27,15 @@ struct MapScreen: View {
     @Environment(\.accessibilityReduceMotion) private var reducedMotion
     @Environment(\.scenePhase) private var scenePhase
 
+    @AppStorage("horizon.didDismissFogHint") private var didDismissFogHint = false
+
     @State private var visible = false
     @State private var completionModel = CompletionFlowModel()
 
-    // Non-modal floating card state
+    // Non-modal bottom dock state (strictly mutually exclusive)
     @State private var spotPreviewQuest: Quest?
     @State private var lastScoutedSpotCoord: CLLocationCoordinate2D?
+    @State private var showActiveTray = false
 
     // Single-slot root modal state (NEVER nested inside a sheet!)
     @State private var showAreaPicker = false
@@ -61,73 +65,103 @@ struct MapScreen: View {
         visible && selectedTab == .map ? model.pendingReveal : nil
     }
 
-    private var isScoutingSpot: Bool {
+    private var isExploringSpot: Bool {
         if case .loading = prefetcher.spotLoadState { return true }
         return false
     }
 
     var body: some View {
-        ZStack {
-            // 1. Isolated full-bleed satellite map (ignores .keyboard so typing notes never jumps the map!)
-            GeometryReader { proxy in
-                if mapAvailable {
-                    SatelliteMap(
+        GeometryReader { outerProxy in
+            ZStack {
+                // 1. Isolated full-bleed satellite map (ignores .keyboard so typing notes never jumps the map!)
+                GeometryReader { proxy in
+                    if mapAvailable {
+                        SatelliteMap(
+                            model: model,
+                            worldStore: worldStore,
+                            reducedMotion: reducedMotion,
+                            bottomInset: proxy.safeAreaInsets.bottom
+                        )
+                        .ignoresSafeArea(.all)
+                    } else {
+                        unavailableView
+                    }
+                }
+                .ignoresSafeArea(.all)
+
+                // 2. Top Orientation HUD + Bottom Floating Dock (avoids keyboard cleanly for inline note)
+                VStack(spacing: 0) {
+                    MapControls(
                         model: model,
                         worldStore: worldStore,
-                        reducedMotion: reducedMotion,
-                        bottomInset: proxy.safeAreaInsets.bottom
+                        mapAvailable: mapAvailable,
+                        onOpenAreaPicker: { showAreaPicker = true }
                     )
-                    .ignoresSafeArea(.all)
-                } else {
-                    unavailableView
+                    .padding(.horizontal, 18)
+                    .padding(.top, 8)
+
+                    Spacer(minLength: 8)
+
+                    if let cardMode = floatingCardMode {
+                        FloatingSidequestCard(
+                            mode: cardMode,
+                            maxCardHeight: outerProxy.size.height * 0.48,
+                            completion: completionModel,
+                            onOpenPlaceInfo: { quest in openPlaceInfo(for: quest) },
+                            onOpenDirections: { quest in openDirections(for: quest) },
+                            onOpenCamera: { showCamera = true },
+                            onPinSpot: { quest in pinSpotPreview(quest) },
+                            onComplete: { quest in completeSidequest(quest) },
+                            onRemoveFromMap: { quest in removeFromMap(quest) },
+                            onDismiss: { dismissBottomOverlay() }
+                        )
+                        .padding(.horizontal, 12)
+                        .padding(.bottom, 12)
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                    } else if showActiveTray {
+                        ActiveQuestsTray(
+                            pinnedQuests: worldStore.activeQuests,
+                            liveDrops: worldStore.liveDrops,
+                            maxTrayHeight: outerProxy.size.height * 0.42,
+                            onSelectQuest: { quest in focusAndOpen(quest) },
+                            onDismiss: { showActiveTray = false }
+                        )
+                        .padding(.horizontal, 12)
+                        .padding(.bottom, 12)
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                    } else {
+                        bottomFloatingPill
+                            .environment(\.colorScheme, .dark)
+                            .padding(.horizontal, 18)
+                            .padding(.bottom, 26)
+                            .transition(.opacity)
+                    }
                 }
+                .animation(reducedMotion ? nil : .snappy(duration: 0.24), value: floatingCardMode != nil)
+                .animation(reducedMotion ? nil : .snappy(duration: 0.24), value: showActiveTray)
+                .animation(reducedMotion ? nil : .snappy(duration: 0.22), value: model.tappedDimCoordinate != nil)
+                .animation(reducedMotion ? nil : .snappy(duration: 0.22), value: isExploringSpot)
             }
-            .ignoresSafeArea(.all)
-
-            // 2. HUD + Floating Bottom Chrome (avoids keyboard cleanly for inline note)
-            VStack(spacing: 0) {
-                MapControls(
-                    model: model,
-                    worldStore: worldStore,
-                    mapAvailable: mapAvailable,
-                    onOpenAreaPicker: { showAreaPicker = true },
-                    onOpenExplore: { selectedTab = .explore }
-                )
-                .padding(.horizontal, 18)
-                .padding(.top, 8)
-
-                Spacer(minLength: 8)
-
-                if let cardMode = floatingCardMode {
-                    FloatingSidequestCard(
-                        mode: cardMode,
-                        completion: completionModel,
-                        onOpenPlaceInfo: { quest in openPlaceInfo(for: quest) },
-                        onOpenCamera: { showCamera = true },
-                        onPinSpot: { quest in pinSpotPreview(quest) },
-                        onComplete: { quest in completeSidequest(quest) },
-                        onRemoveFromMap: { quest in removeFromMap(quest) },
-                        onDismiss: { dismissFloatingCard() }
-                    )
-                    .padding(.horizontal, 12)
-                    .padding(.bottom, 12)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
-                } else {
-                    bottomFloatingPill
-                        .padding(.horizontal, 20)
-                        .padding(.bottom, 28)
-                        .transition(.opacity)
-                }
-            }
-            .animation(reducedMotion ? nil : .snappy(duration: 0.24), value: floatingCardMode != nil)
-            .animation(reducedMotion ? nil : .snappy(duration: 0.22), value: model.tappedDimCoordinate != nil)
-            .animation(reducedMotion ? nil : .snappy(duration: 0.22), value: isScoutingSpot)
         }
-        .background { AmbientBackground() }
+        .background { Color("AppBackground").ignoresSafeArea() }
         .onAppear {
             visible = true
             wireMapCallbacks()
             model.syncInitialProfileArea(
+                worldStore.profile,
+                pockets: worldStore.fogPockets,
+                activePins: worldStore.activePins,
+                reducedMotion: reducedMotion
+            )
+            consumeExploreFocusIfNeeded()
+        }
+        .onChange(of: selectedTab) { _, tab in
+            if tab == .map {
+                consumeExploreFocusIfNeeded()
+            }
+        }
+        .onChange(of: worldStore.profile?.exploreAreaName) {
+            model.syncProfileAreaChange(
                 worldStore.profile,
                 pockets: worldStore.fogPockets,
                 activePins: worldStore.activePins,
@@ -155,7 +189,7 @@ struct MapScreen: View {
         }
         // Single-slot root native modals (NEVER nested inside another sheet!)
         .sheet(isPresented: $showAreaPicker) {
-            AreaPickerSheet(currentAreaName: model.activeAreaName) { area in
+            AreaPickerSheet(currentAreaName: worldStore.profile?.exploreAreaName ?? model.activeAreaName) { area in
                 applyNewExploreArea(area)
             }
             .presentationDetents([.medium, .large])
@@ -172,7 +206,7 @@ struct MapScreen: View {
                 target: target,
                 onPinnedFocus: { coord in
                     areaDeckTarget = nil
-                    model.focusPin(at: coord, reducedMotion: reducedMotion)
+                    model.focusPin(at: coord, offsetForCard: false, reducedMotion: reducedMotion)
                 }
             )
             .presentationDetents([.large])
@@ -180,47 +214,45 @@ struct MapScreen: View {
         }
     }
 
-    // MARK: Contextual Bottom Floating Pill (Self-Discoverable, Minimalistic Loading)
+    // MARK: Contextual Bottom Floating Pill (Always Smoked Dark Glass Over Satellite)
 
     @ViewBuilder
     private var bottomFloatingPill: some View {
         if !mapAvailable || model.pendingReveal != nil {
             EmptyView()
-        } else if isScoutingSpot {
-            // Minimalistic in-place morphing Liquid Glass loading pill
+        } else if isExploringSpot {
             HStack(spacing: 10) {
                 ProgressView()
                     .controlSize(.small)
-                    .tint(Color("AppPrimary"))
-                Text("Scouting this spot…")
+                    .tint(Color("AppMapAccent"))
+                Text("Exploring this spot…")
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(Color("AppPrimaryText"))
+                    .foregroundStyle(.white)
                 Button {
                     prefetcher.cancelSpot()
                     model.tappedDimCoordinate = nil
                 } label: {
                     Image(systemName: "xmark")
                         .font(.caption.weight(.bold))
-                        .foregroundStyle(Color("AppSecondaryText"))
+                        .foregroundStyle(.white.opacity(0.65))
                         .padding(6)
                 }
-                .accessibilityLabel("Cancel scouting")
+                .accessibilityLabel("Cancel")
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 10)
             .liquidGlass(in: Capsule())
         } else if let dimCoord = model.tappedDimCoordinate {
-            // Self-discoverable tap-in-fog confirmation callout (zero accidental API calls!)
             HStack(spacing: 10) {
                 Button {
-                    Task { await scoutDimSpot(at: dimCoord) }
+                    Task { await exploreDimSpot(at: dimCoord) }
                 } label: {
                     HStack(spacing: 8) {
                         Image(systemName: "sparkles")
-                            .foregroundStyle(Color("AppPrimary"))
-                        Text("Find Sidequests here")
+                            .foregroundStyle(Color("AppMapAccent"))
+                        Text("Explore this spot")
                             .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(Color("AppPrimaryText"))
+                            .foregroundStyle(.white)
                     }
                     .padding(.vertical, 2)
                 }
@@ -231,7 +263,7 @@ struct MapScreen: View {
                 } label: {
                     Image(systemName: "xmark")
                         .font(.caption.weight(.bold))
-                        .foregroundStyle(Color("AppSecondaryText"))
+                        .foregroundStyle(.white.opacity(0.65))
                         .padding(6)
                 }
                 .accessibilityLabel("Dismiss tap")
@@ -245,87 +277,184 @@ struct MapScreen: View {
             SubtleErrorPill(
                 message: msg,
                 onRetry: lastScoutedSpotCoord.map { coord in
-                    { Task { await scoutDimSpot(at: coord) } }
+                    { Task { await exploreDimSpot(at: coord) } }
                 },
                 onDismiss: { prefetcher.cancelSpot() }
             )
-        } else if model.showExploreThisAreaPill && model.camera.perspective == .nearby {
-            Button {
-                let target = model.currentViewportAreaTarget()
-                model.markCurrentViewportExplored()
-                areaDeckTarget = target
-            } label: {
-                HStack(spacing: 8) {
-                    Image(systemName: "safari.fill")
-                        .foregroundStyle(Color("AppPrimary"))
-                    Text("Explore this area")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(Color("AppPrimaryText"))
-                }
-                .padding(.horizontal, 18)
-                .padding(.vertical, 11)
-                .contentShape(Capsule())
-            }
-            .liquidGlass(in: Capsule())
-            .buttonStyle(PressableButtonStyle())
         } else if model.camera.perspective == .nearby {
-            let homeTarget = currentHomeAreaTarget()
-            let homeState = prefetcher.state(for: homeTarget.key)
-            if case .failed(let msg) = homeState {
-                SubtleErrorPill(
-                    message: msg,
-                    onRetry: {
-                        Task {
-                            await prefetcher.ensureAreaReady(for: homeTarget, forceRefresh: true, worldStore: worldStore, context: modelContext)
-                        }
-                    },
-                    onDismiss: { prefetcher.dismissAreaError(for: homeTarget.key) }
-                )
-            } else if let liveErr = prefetcher.liveDropError, worldStore.activeQuests.isEmpty {
-                SubtleErrorPill(
-                    message: liveErr,
-                    onRetry: {
-                        Task {
-                            await prefetcher.refreshDailyLiveDropIfNeeded(for: homeTarget, worldStore: worldStore, context: modelContext)
-                        }
-                    },
-                    onDismiss: { prefetcher.dismissLiveDropError() }
-                )
-            } else if worldStore.activeQuests.isEmpty {
-                let isWarming: Bool = {
-                    if case .loading = homeState { return true }
-                    return false
-                }()
-                Button {
-                    selectedTab = .explore
-                } label: {
-                    HStack(spacing: 8) {
-                        if isWarming {
-                            ProgressView()
-                                .controlSize(.small)
-                                .tint(Color("AppPrimary"))
-                            Text("Finding Sidequests nearby…")
-                                .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(Color("AppPrimaryText"))
-                        } else {
-                            Image(systemName: "sparkles")
-                                .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(Color("AppPrimary"))
-                            Text(worldStore.completedQuests.isEmpty ? "Tap dark areas or explore nearby" : "Explore Sidequests nearby")
-                                .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(Color("AppPrimaryText"))
-                            Image(systemName: "chevron.right")
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(Color("AppSecondaryText"))
-                        }
+            nearbyBottomDock
+        }
+    }
+
+    @ViewBuilder
+    private var nearbyBottomDock: some View {
+        let homeTarget = currentHomeAreaTarget()
+        let homeState = prefetcher.state(for: homeTarget.key)
+        let pinned = worldStore.activeQuests
+        let live = worldStore.liveDrops
+        let hasItems = !pinned.isEmpty || !live.isEmpty
+
+        if case .failed(let msg) = homeState, !hasItems {
+            SubtleErrorPill(
+                message: msg,
+                onRetry: {
+                    Task {
+                        await prefetcher.ensureAreaReady(for: homeTarget, forceRefresh: true, worldStore: worldStore, context: modelContext)
                     }
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 11)
-                    .contentShape(Capsule())
-                }
-                .liquidGlass(in: Capsule())
-                .buttonStyle(PressableButtonStyle())
+                },
+                onDismiss: { prefetcher.dismissAreaError(for: homeTarget.key) }
+            )
+        } else if let liveErr = prefetcher.liveDropError, !hasItems {
+            SubtleErrorPill(
+                message: liveErr,
+                onRetry: {
+                    Task {
+                        await prefetcher.refreshDailyLiveDropIfNeeded(for: homeTarget, worldStore: worldStore, context: modelContext)
+                    }
+                },
+                onDismiss: { prefetcher.dismissLiveDropError() }
+            )
+        } else if model.showExploreThisAreaPill && hasItems {
+            HStack(spacing: 10) {
+                exploreHereButton
+                compactActiveButton(pinned: pinned, live: live)
             }
+            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+        } else if model.showExploreThisAreaPill {
+            exploreHereButton
+                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+        } else if hasItems {
+            activeQuestsPill(pinned: pinned, live: live)
+                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+        } else if worldStore.completedQuests.isEmpty && !didDismissFogHint {
+            HStack(spacing: 8) {
+                Image(systemName: "sparkles")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(Color("AppMapAccent"))
+                Text("Tap any dark area to explore")
+                    .font(.footnote.weight(.medium))
+                    .foregroundStyle(.white.opacity(0.92))
+                Button {
+                    didDismissFogHint = true
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.caption2.weight(.bold))
+                        .foregroundStyle(.white.opacity(0.6))
+                        .padding(4)
+                }
+                .accessibilityLabel("Dismiss hint")
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 9)
+            .liquidGlass(in: Capsule())
+        }
+    }
+
+    private var exploreHereButton: some View {
+        let title = model.pannedAreaName.map { "Explore \($0)" } ?? "Explore this area"
+        return Button {
+            let target = model.currentViewportAreaTarget()
+            model.markCurrentViewportExplored()
+            areaDeckTarget = target
+        } label: {
+            HStack(spacing: 7) {
+                Image(systemName: "safari.fill")
+                    .foregroundStyle(Color("AppMapAccent"))
+                Text(title)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.white)
+                    .lineLimit(1)
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 11)
+            .contentShape(Capsule())
+        }
+        .liquidGlass(in: Capsule())
+        .buttonStyle(PressableButtonStyle())
+    }
+
+    private func compactActiveButton(pinned: [Quest], live: [Quest]) -> some View {
+        Button {
+            handleActivePillTap(pinned: pinned, live: live)
+        } label: {
+            HStack(spacing: 5) {
+                Image(systemName: pinned.isEmpty ? "bolt.fill" : "flag.fill")
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(Color("AppMapAccent"))
+                Text("\(pinned.isEmpty ? live.count : pinned.count)")
+                    .font(.subheadline.weight(.bold).monospacedDigit())
+                    .foregroundStyle(.white)
+                Image(systemName: "chevron.up")
+                    .font(.caption2.weight(.bold))
+                    .foregroundStyle(.white.opacity(0.65))
+            }
+            .padding(.horizontal, 13)
+            .padding(.vertical, 11)
+            .contentShape(Capsule())
+        }
+        .fixedSize(horizontal: true, vertical: false)
+        .layoutPriority(1)
+        .liquidGlass(in: Capsule())
+        .buttonStyle(PressableButtonStyle())
+        .accessibilityLabel(pinned.isEmpty ? "\(live.count) Live Drop on map" : "\(pinned.count) pinned Sidequests")
+    }
+
+    private func activeQuestsPill(pinned: [Quest], live: [Quest]) -> some View {
+        Button {
+            handleActivePillTap(pinned: pinned, live: live)
+        } label: {
+            HStack(spacing: 8) {
+                if pinned.count == 1 && live.isEmpty, let only = pinned.first {
+                    Image(systemName: "flag.fill")
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(Color("AppMapAccent"))
+                    Text(only.placeLine)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.white)
+                        .lineLimit(1)
+                } else if pinned.isEmpty && live.count == 1, let only = live.first {
+                    Image(systemName: "bolt.fill")
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(Color("AppMapAccent"))
+                    Text("Live Drop · \(only.placeDisplayName)")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.white)
+                        .lineLimit(1)
+                } else {
+                    Image(systemName: pinned.isEmpty ? "bolt.fill" : "flag.fill")
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(Color("AppMapAccent"))
+                    Text(pinned.isEmpty ? "\(live.count) Live Drops" : "\(pinned.count) Pinned")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.white)
+                    if !pinned.isEmpty && !live.isEmpty {
+                        Image(systemName: "bolt.fill")
+                            .font(.caption2.weight(.bold))
+                            .foregroundStyle(Color("AppMapAccent").opacity(0.85))
+                    }
+                    Image(systemName: "chevron.up")
+                        .font(.caption2.weight(.bold))
+                        .foregroundStyle(.white.opacity(0.65))
+                }
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 11)
+            .contentShape(Capsule())
+        }
+        .liquidGlass(in: Capsule())
+        .buttonStyle(PressableButtonStyle())
+    }
+
+    private func handleActivePillTap(pinned: [Quest], live: [Quest]) {
+        if pinned.count == 1 && live.isEmpty, let only = pinned.first {
+            focusAndOpen(only)
+        } else if pinned.isEmpty && live.count == 1, let only = live.first {
+            focusAndOpen(only)
+        } else {
+            spotPreviewQuest = nil
+            model.selectedPinID = nil
+            model.tappedDimCoordinate = nil
+            showActiveTray = true
         }
     }
 
@@ -344,6 +473,7 @@ struct MapScreen: View {
 
     private func wireMapCallbacks() {
         model.onTapActivePin = { id in
+            showActiveTray = false
             spotPreviewQuest = nil
             model.tappedDimCoordinate = nil
             prefetcher.cancelSpot()
@@ -352,37 +482,55 @@ struct MapScreen: View {
                 model.selectedPinID = id
             }
             if let q = worldStore.quest(withID: id) {
-                model.focusPin(at: q.coordinate, reducedMotion: reducedMotion)
+                model.focusPin(at: q.coordinate, offsetForCard: true, reducedMotion: reducedMotion)
             }
         }
 
         model.onTapCompletedPin = { id in
-            dismissFloatingCard()
+            dismissBottomOverlay()
             if let quest = worldStore.quest(withID: id) {
                 onOpenMemory(quest)
             }
         }
 
         model.onTapDimFog = { coord in
-            if floatingCardMode != nil {
-                dismissFloatingCard()
+            if floatingCardMode != nil || showActiveTray {
+                dismissBottomOverlay()
                 return
             }
+            didDismissFogHint = true
             prefetcher.cancelSpot()
             model.tappedDimCoordinate = coord
         }
     }
 
-    private func scoutDimSpot(at coord: CLLocationCoordinate2D) async {
+    private func focusAndOpen(_ quest: Quest) {
+        showActiveTray = false
+        spotPreviewQuest = nil
+        model.tappedDimCoordinate = nil
+        completionModel.reset()
+        model.selectedPinID = quest.id
+        model.focusPin(at: quest.coordinate, offsetForCard: true, reducedMotion: reducedMotion)
+    }
+
+    private func consumeExploreFocusIfNeeded() {
+        guard let id = model.consumePendingFocusQuestID(),
+              let quest = worldStore.quest(withID: id) else { return }
+        dismissBottomOverlay()
+        model.focusPin(at: quest.coordinate, offsetForCard: false, reducedMotion: reducedMotion)
+    }
+
+    private func exploreDimSpot(at coord: CLLocationCoordinate2D) async {
         lastScoutedSpotCoord = coord
         if let spot = await prefetcher.generateSpotSidequest(at: coord, worldStore: worldStore, context: modelContext) {
             model.tappedDimCoordinate = nil
             spotPreviewQuest = spot
-            model.focusPin(at: spot.coordinate, reducedMotion: reducedMotion)
+            model.focusPin(at: spot.coordinate, offsetForCard: true, reducedMotion: reducedMotion)
         }
     }
 
     private func pinSpotPreview(_ quest: Quest) {
+        didDismissFogHint = true
         quest.pinToMap()
         try? modelContext.save()
         worldStore.refresh()
@@ -394,9 +542,9 @@ struct MapScreen: View {
 
     private func completeSidequest(_ quest: Quest) {
         guard completionModel.complete(quest: quest, in: modelContext) else { return }
-        // Tag offline region codes if missing.
+        didDismissFogHint = true
         let needsGeo = quest.countryCode == nil || (quest.countryCode == "US" && quest.admin1Code == nil)
-        dismissFloatingCard()
+        dismissBottomOverlay()
         model.queueReveal(for: quest)
         worldStore.refresh()
 
@@ -413,13 +561,23 @@ struct MapScreen: View {
     }
 
     private func removeFromMap(_ quest: Quest) {
-        quest.unpin()
+        if quest.isLiveDrop {
+            RecentlyPassedStore.record(
+                identifier: quest.mkMapItemIdentifier,
+                name: quest.placeDisplayName,
+                coordinate: quest.coordinate
+            )
+            modelContext.delete(quest)
+        } else {
+            quest.unpin()
+        }
         try? modelContext.save()
         worldStore.refresh()
-        dismissFloatingCard()
+        dismissBottomOverlay()
     }
 
-    private func dismissFloatingCard() {
+    private func dismissBottomOverlay() {
+        showActiveTray = false
         spotPreviewQuest = nil
         model.selectedPinID = nil
         model.tappedDimCoordinate = nil
@@ -439,6 +597,24 @@ struct MapScreen: View {
                 }
             )
             showPlaceInfo = true
+        }
+    }
+
+    private func openDirections(for quest: Quest) {
+        Task {
+            let item = await MKMapItemHydrator.shared.resolve(
+                identifierRaw: quest.mkMapItemIdentifier,
+                fallbackCoordinate: quest.coordinate,
+                fallbackName: quest.placeDisplayName,
+                onIdentifierRotated: { latestID in
+                    quest.mkMapItemIdentifier = latestID
+                    quest.updatedAt = .now
+                    try? modelContext.save()
+                }
+            )
+            item.openInMaps(launchOptions: [
+                MKLaunchOptionsDirectionsModeKey: MKLaunchOptionsDirectionsModeDefault
+            ])
         }
     }
 

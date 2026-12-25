@@ -2,8 +2,8 @@
 //  OnboardingFlowScreen.swift
 //  horizon
 //
-//  4-screen kinetic onboarding router:
-//  Hero Unlock -> 8-Card Taste Deck -> Calibration -> Explore Area -> Live Map.
+//  4-screen onboarding flow:
+//  Hero Unlock -> 2-Column Taste Grid -> Calibration -> Explore Area -> Live Map.
 //
 
 import SwiftData
@@ -26,7 +26,7 @@ struct OnboardingFlowScreen: View {
 
     var body: some View {
         ZStack {
-            AmbientBackground()
+            Color("AppBackground").ignoresSafeArea()
 
             switch step {
             case .hero:
@@ -36,6 +36,7 @@ struct OnboardingFlowScreen: View {
             case .tastes:
                 TasteDeckStep(
                     model: model,
+                    onBack: { advance(to: .hero) },
                     onContinue: { advance(to: .calibration) }
                 )
                 .transition(.opacity)
@@ -63,7 +64,7 @@ struct OnboardingFlowScreen: View {
         if reducedMotion {
             step = next
         } else {
-            withAnimation(.easeInOut(duration: 0.32)) {
+            withAnimation(.easeInOut(duration: 0.28)) {
                 step = next
             }
         }
@@ -80,7 +81,6 @@ struct OnboardingFlowScreen: View {
                 longitude: coord.longitude,
                 searchRadiusMeters: profile.defaultMobilityRadiusMeters
             )
-            // Kick off background 6-card curation & daily Live Drop without blocking map entry!
             Task {
                 await prefetcher.ensureAreaReady(for: target, forceRefresh: false, worldStore: worldStore, context: modelContext)
                 await prefetcher.refreshDailyLiveDropIfNeeded(for: target, worldStore: worldStore, context: modelContext)
@@ -89,6 +89,23 @@ struct OnboardingFlowScreen: View {
 
         UINotificationFeedbackGenerator().notificationOccurred(.success)
         onFinished()
+    }
+}
+
+struct OnboardingProgressBar: View {
+    let currentStep: Int
+    var totalSteps: Int = 3
+
+    var body: some View {
+        HStack(spacing: 6) {
+            ForEach(1...totalSteps, id: \.self) { index in
+                Capsule()
+                    .fill(index <= currentStep ? Color("AppPrimary") : Color("AppSecondaryText").opacity(0.22))
+                    .frame(height: 3.5)
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Step \(currentStep) of \(totalSteps)")
     }
 }
 

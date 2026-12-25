@@ -61,6 +61,7 @@ describe("weather integration", () => {
       windSpeedKmh: 11.2,
       bucket: "clear_mild",
     });
+    expect(parsed?.summary).not.toMatch(/°[CF]|km\/h/i);
     expect(parseOpenMeteoResponse({ current: { temperature_2m: "hot" } })).toBeNull();
     expect(parseOpenMeteoResponse(null)).toBeNull();
   });
@@ -73,7 +74,7 @@ describe("weather integration", () => {
         isDay: true,
         windSpeedKmh: 8,
         bucket: "clear_mild" as const,
-        summary: "Clear & mild, 20°C (68°F), daytime",
+        summary: "Clear & mild, daytime",
       })),
     };
 

@@ -27,6 +27,7 @@ struct MainTabView: View {
     @Environment(WorldStore.self) private var worldStore
     @Environment(ExplorePrefetcher.self) private var prefetcher
     @Environment(\.modelContext) private var modelContext
+    @Environment(\.accessibilityReduceMotion) private var reducedMotion
 
     @State private var selectedTab: AppTab = .map
     @State private var mapModel = MapScreenModel()
@@ -44,7 +45,7 @@ struct MainTabView: View {
                     )
                     .toolbar(.hidden, for: .navigationBar)
                     .navigationDestination(for: Quest.self) { quest in
-                        CompletedQuestDetailScreen(quest: quest)
+                        CompletedQuestDetailScreen(quest: quest, onShowOnMap: nil)
                     }
                 }
             }
@@ -57,7 +58,10 @@ struct MainTabView: View {
             }
 
             Tab(AppTab.logbook.rawValue, systemImage: AppTab.logbook.icon, value: AppTab.logbook) {
-                LogbookScreen(path: $logbookPath)
+                LogbookScreen(
+                    path: $logbookPath,
+                    onShowOnMap: { quest in showQuestOnMap(quest) }
+                )
             }
         }
         .tint(Color("AppPrimary"))
@@ -67,6 +71,14 @@ struct MainTabView: View {
         .onChange(of: worldStore.profile?.exploreAreaName) {
             warmHomeArea()
         }
+    }
+
+    private func showQuestOnMap(_ quest: Quest) {
+        logbookPath.removeAll()
+        selectedTab = .map
+        mapModel.selectedPinID = nil
+        mapModel.tappedDimCoordinate = nil
+        mapModel.focusPin(at: quest.coordinate, offsetForCard: false, reducedMotion: reducedMotion)
     }
 
     private func warmHomeArea() {

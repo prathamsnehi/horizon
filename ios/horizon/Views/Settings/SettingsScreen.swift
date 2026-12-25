@@ -2,7 +2,8 @@
 //  SettingsScreen.swift
 //  horizon
 //
-//  Streamlined preferences editor (Tastes · Boldness · Explore Area & Mobility · Note · Reset).
+//  Native iOS inset-grouped Form preferences sheet with single Done button
+//  and automatic commit on Done or swipe-down when changes exist.
 //
 
 import SwiftData
@@ -19,7 +20,8 @@ struct SettingsScreen: View {
     @State private var model: SettingsScreenModel
     @State private var showDeleteConfirm = false
     @State private var showAreaPicker = false
-    @State private var saveError: String?
+    @State private var didCommit = false
+    @State private var didRequestReset = false
 
     init(profile: UserProfile, onRequestReset: @escaping () -> Void) {
         self.profile = profile
@@ -28,27 +30,111 @@ struct SettingsScreen: View {
     }
 
     var body: some View {
-        ZStack {
-            AmbientBackground()
+        NavigationStack {
+            Form {
+                Section("Explore Area") {
+                    Button {
+                        showAreaPicker = true
+                    } label: {
+                        HStack(spacing: 10) {
+                            Image(systemName: "mappin.and.ellipse")
+                                .foregroundStyle(Color("AppPrimary"))
+                            Text(model.selectedArea?.name ?? "Choose an area")
+                                .foregroundStyle(Color("AppPrimaryText"))
+                                .lineLimit(1)
+                            Spacer()
+                            Image(systemName: "chevron.right")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(Color("AppSecondaryText"))
+                        }
+                    }
 
-            ScrollView(showsIndicators: false) {
-                VStack(alignment: .leading, spacing: 32) {
-                    header
+                    EnumPillField(
+                        label: "How you get around",
+                        selected: model.transportation,
+                        onToggle: { model.toggleTransportationGuarded($0) }
+                    )
+                    .padding(.vertical, 4)
 
-                    TastesSection(model: model)
-                    BoldnessSection(model: model, currentState: worldStore.boldnessState)
-                    ExploreGroundSection(model: model, onPickArea: { showAreaPicker = true })
-                    DetailsSection(model: model)
-
-                    DangerZone(onDelete: { showDeleteConfirm = true })
-                        .padding(.top, 6)
+                    EnumPillField(
+                        label: "Typical spend",
+                        selected: model.budget,
+                        onToggle: { model.toggleBudgetGuarded($0) }
+                    )
+                    .padding(.vertical, 4)
                 }
-                .padding(.horizontal, 24)
-                .padding(.top, 32)
-                .padding(.bottom, 32)
+
+                Section {
+                    BoldnessDial(level: $model.boldnessBaseline)
+                        .padding(.vertical, 4)
+                } header: {
+                    Text("Adventure Pace")
+                } footer: {
+                    Text(paceFooterText)
+                }
+
+                Section("Tastes") {
+                    VStack(alignment: .leading, spacing: 12) {
+                        SelectablePillGrid(
+                            options: ProfileVocabulary.pillOptions(
+                                presets: ProfileVocabulary.interests,
+                                selected: model.interests
+                            ),
+                            isSelected: { model.interests.contains($0) },
+                            onToggle: { model.toggleInterest($0) }
+                        )
+
+                        CustomPillInput(
+                            placeholder: "Add your own…",
+                            onAdd: { model.addCustomInterest($0) }
+                        )
+                    }
+                    .padding(.vertical, 4)
+                }
+
+                Section {
+                    TextField(
+                        "Dietary notes, schedule quirks…",
+                        text: $model.additionalContext,
+                        axis: .vertical
+                    )
+                    .lineLimit(3...6)
+                    .characterLimit(ValidationLimits.additionalContextChars, $model.additionalContext)
+                } header: {
+                    Text("Personal Note")
+                } footer: {
+                    if model.additionalContext.count >= Int(Double(ValidationLimits.additionalContextChars) * 0.75) {
+                        CharacterCounter(
+                            count: model.additionalContext.count,
+                            limit: ValidationLimits.additionalContextChars
+                        )
+                    } else {
+                        Text("Optional details to sharpen future picks.")
+                    }
+                }
+
+                Section {
+                    Button("Delete All Data", role: .destructive) {
+                        showDeleteConfirm = true
+                    }
+                } footer: {
+                    Text("Permanently removes your profile, Sidequests, and Logbook, and restarts onboarding.")
+                }
             }
             .scrollDismissesKeyboard(.interactively)
+            .navigationTitle("Settings")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") {
+                        commitIfNeeded()
+                        dismiss()
+                    }
+                    .fontWeight(.semibold)
+                }
+            }
         }
+        .presentationDragIndicator(.visible)
         .sheet(isPresented: $showAreaPicker) {
             AreaPickerSheet(currentAreaName: model.selectedArea?.name ?? "") { picked in
                 model.selectedArea = picked
@@ -58,100 +144,31 @@ struct SettingsScreen: View {
         .alert("Delete all data?", isPresented: $showDeleteConfirm) {
             Button("Cancel", role: .cancel) {}
             Button("Delete", role: .destructive) {
+                didRequestReset = true
                 onRequestReset()
                 dismiss()
             }
         } message: {
             Text("This permanently deletes your profile, Sidequests, and Logbook memories, and starts you over at onboarding. This can't be undone.")
         }
-        .safeAreaInset(edge: .bottom) {
-            VStack(spacing: 10) {
-                if let saveError {
-                    SubtleInlineError(message: saveError)
-                }
-                SaveButton(isEnabled: model.canSave, action: saveAndDismiss)
-            }
-            .padding(.horizontal, 24)
-                .padding(.top, 28)
-                .padding(.bottom, 12)
-                .background(
-                    LinearGradient(
-                        colors: [Color("AppBackground").opacity(0), Color("AppBackground")],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    )
-                    .ignoresSafeArea()
-                )
+        .onDisappear {
+            commitIfNeeded()
         }
     }
 
-    private var header: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Eyebrow(text: "Settings", color: Color("AppPrimary"))
-
-            Text("Tune your exploration.")
-                .font(.largeTitle.weight(.bold))
-                .foregroundStyle(Color("AppPrimaryText"))
-
-            Text("Updates shape your next curated batch — pinned and unlocked places stay put.")
-                .font(.subheadline)
-                .foregroundStyle(Color("AppSecondaryText"))
+    private var paceFooterText: String {
+        if worldStore.completedQuests.isEmpty {
+            return "Your starting pace. As you unlock places, bolder options mix in naturally."
         }
+        return "Currently \(worldStore.boldnessState.roundedTier.displayName). As you unlock places, bolder options mix in naturally."
     }
 
-    private func saveAndDismiss() {
-        saveError = nil
-        model.save(to: profile)
-        do {
-            try modelContext.save()
+    private func commitIfNeeded() {
+        guard !didRequestReset, !didCommit else { return }
+        didCommit = true
+        if model.commitIfChanged(to: profile) {
+            try? modelContext.save()
             worldStore.refresh()
-            dismiss()
-        } catch {
-            saveError = "Couldn't save your changes right now. Please try again."
         }
-    }
-}
-
-private struct DangerZone: View {
-    let onDelete: () -> Void
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Rectangle()
-                .fill(Color("AppSecondaryText").opacity(0.15))
-                .frame(height: 1)
-
-            Eyebrow(text: "Start Over")
-
-            Button(action: onDelete) {
-                Text("Delete all data")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.red)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.vertical, 4)
-            }
-            .buttonStyle(PressableButtonStyle())
-
-            Text("Permanently removes your profile, Sidequests, and Logbook, and returns you to onboarding.")
-                .font(.footnote)
-                .foregroundStyle(Color("AppSecondaryText"))
-        }
-    }
-}
-
-private struct SaveButton: View {
-    let isEnabled: Bool
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: 8) {
-                Image(systemName: "checkmark")
-                Text("Save changes")
-            }
-            .primaryCapsule(isEnabled: isEnabled)
-        }
-        .buttonStyle(PressableButtonStyle())
-        .disabled(!isEnabled)
     }
 }

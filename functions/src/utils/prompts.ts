@@ -221,7 +221,7 @@ export function buildLiveDropPrompt(
     "LIVE DROP RULES:",
     "- Use ONLY exact pids from the table; never invent or repeat a pid.",
     "- Respect weather safety and comfort: in rain/storm/snow/windy conditions, favor sheltered indoor spots over exposed waterfronts or rooftops; in clear/mild weather, favor outdoor viewpoints, parks, patios, or strollable districts.",
-    "- liveReason: 1 crisp clause (<= 14 words) tying right-now weather/time/day energy to this spot.",
+    "- liveReason: 1 crisp clause (<= 14 words) tying right-now weather/time/day energy to this spot. NEVER include raw temperature or wind-speed units (°C, °F, km/h, mph) — describe the feel instead.",
     "- ttlHours: realistic integer between 3 and 24 matching the window (e.g. 3-6 for a morning/golden-hour window, 8-14 for afternoon/evening weather, 16-24 for a full-day mood).",
     "- Set unlockScale ('micro', 'neighborhood', or 'landmark') and boldnessTier/boldnessScore calibrated to effective boldness.",
     "",

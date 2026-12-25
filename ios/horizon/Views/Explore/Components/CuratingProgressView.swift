@@ -18,10 +18,10 @@ struct CuratingProgressView: View {
     @State private var messageIndex = 0
 
     private let messages = [
-        "Scouting real places nearby…",
+        "Finding real places nearby…",
         "Balancing must-sees & local finds…",
         "Sizing your unlock pockets…",
-        "Putting the finishing touches…"
+        "Almost ready…"
     ]
 
     var body: some View {

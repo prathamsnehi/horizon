@@ -25,9 +25,22 @@ enum MapPerspective: String, CaseIterable {
 
 struct MapPose: Equatable {
     var center: CLLocationCoordinate2D
-    var distance = FrontierFraming.defaultDistance
+    var distance: Double
     static let defaultPitch = 48.0
-    var pitch = Self.defaultPitch
+    static let pitchRampStartScaleDistance = 2_250.0
+    static let pitchRampEndScaleDistance = 42_000.0
+    var pitch: Double
+
+    init(
+        center: CLLocationCoordinate2D,
+        distance: Double? = nil,
+        pitch: Double? = nil
+    ) {
+        let resolvedDistance = distance ?? FrontierFraming.defaultDistance(atLatitude: center.latitude)
+        self.center = center
+        self.distance = resolvedDistance
+        self.pitch = pitch ?? Self.preferredPitch(forDistance: resolvedDistance, latitude: center.latitude)
+    }
 
     static func == (lhs: MapPose, rhs: MapPose) -> Bool {
         lhs.center.latitude == rhs.center.latitude
@@ -36,7 +49,20 @@ struct MapPose: Equatable {
             && lhs.pitch == rhs.pitch
     }
 
-    var canTilt: Bool { distance < 10_000 }
+    /// Continuous, latitude-normalized 3D pitch curve (`48° -> 0°`) in log-altitude
+    /// space. Passes cleanly below Apple MapKit's internal `35°` ceiling
+    /// (`scaleDistance ≈ 3,800 m`) so zooming out or in never hits a single-frame
+    /// VectorKit tilt cliff, and glides smoothly to `0°` as city fog fades out.
+    static func preferredPitch(forDistance distance: Double, latitude: Double) -> Double {
+        let scaleDist = distance / max(0.05, cos(latitude * .pi / 180))
+        if scaleDist <= pitchRampStartScaleDistance { return defaultPitch }
+        if scaleDist >= pitchRampEndScaleDistance { return 0 }
+        let t = (log2(scaleDist) - log2(pitchRampStartScaleDistance))
+            / (log2(pitchRampEndScaleDistance) - log2(pitchRampStartScaleDistance))
+        let w = pow(t, 0.56)
+        let eased = w * w * (3 - 2 * w)
+        return defaultPitch * (1 - eased)
+    }
 
     /// Smooth log crossfade: 1.0 up to 10 km -> 0.0 at 35 km.
     var fogOpacity: Double {
@@ -100,12 +126,10 @@ struct MapFlight {
             longitude: (from.center.longitude + longitudeDelta * pan).remainder(dividingBy: 360)
         )
         let pitch: Double
-        if abs(zoom) > 2 {
-            let aboveGround = zoom > 0 ? easedProgress : 1 - easedProgress
-            let tilt = min(1, abs(zoom) * aboveGround / 1.8)
-            pitch = (zoom > 0 ? from.pitch : to.pitch) * (1 - smooth(tilt))
-        } else {
+        if abs(zoom) < 0.02 && abs(to.pitch - from.pitch) > 0.01 {
             pitch = from.pitch + (to.pitch - from.pitch) * easedProgress
+        } else {
+            pitch = MapPose.preferredPitch(forDistance: distance, latitude: center.latitude)
         }
         return MapPose(center: center, distance: distance, pitch: pitch)
     }
@@ -150,7 +174,7 @@ final class MapCameraModel {
 
     func fly(to destination: MapPose, animated: Bool) {
         var target = destination
-        target.pitch = target.canTilt ? MapPose.defaultPitch : 0
+        target.pitch = MapPose.preferredPitch(forDistance: target.distance, latitude: target.center.latitude)
         guard let surface else { pose = target; return }
         surface.fly(to: target, animated: animated)
     }

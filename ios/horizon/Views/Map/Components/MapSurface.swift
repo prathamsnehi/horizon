@@ -47,6 +47,23 @@ final class MapSurface: UIView, MKMapViewDelegate, UIGestureRecognizerDelegate {
     private var flight: MapFlight?
     private var displayLink: CADisplayLink?
 
+    // Custom 2-finger pinch state (replaces MKMapView's built-in zoom so pitch
+    // tracks MapPose.preferredPitch smoothly at 120 Hz with zero VectorKit cliff
+    // and zero setCamera-vs-gesture conflict).
+    private var lastPinchPoint: CGPoint?
+    private var lastPinchTime: CFTimeInterval = 0
+    private var smoothedLogZoomVelocity: Double = 0
+    private var momentumVelocity: Double = 0
+    private var momentumLastTimestamp: CFTimeInterval = 0
+    private var momentumLink: CADisplayLink?
+    private var dimTapRecognizer: UITapGestureRecognizer?
+    private var oneFingerZoomRecognizer: UILongPressGestureRecognizer?
+    private var pinchRecognizer: UIPinchGestureRecognizer?
+    private var oneFingerZoomOriginY: CGFloat = 0
+    private var oneFingerZoomStartDist: Double = 0
+    private var oneFingerZoomDidDrag = false
+    private var oneFingerZoomTapPoint: CGPoint = .zero
+
     init(model: MapScreenModel) {
         self.model = model
         let cam = model.camera
@@ -59,6 +76,8 @@ final class MapSurface: UIView, MKMapViewDelegate, UIGestureRecognizerDelegate {
         backgroundColor = .black
 
         // Always use 3D realistic satellite elevation (3D city buildings + 3D globe).
+        // Keep 1-finger scroll/inertia 100% native; handle zoom gestures ourselves so
+        // pitch glides continuously along MapPose.preferredPitch with zero VectorKit conflict.
         map.preferredConfiguration = MKImageryMapConfiguration(elevationStyle: .realistic)
         map.backgroundColor = .black
         map.insetsLayoutMarginsFromSafeArea = false
@@ -66,6 +85,7 @@ final class MapSurface: UIView, MKMapViewDelegate, UIGestureRecognizerDelegate {
         map.showsScale = false
         map.isRotateEnabled = false
         map.isPitchEnabled = false
+        map.isZoomEnabled = false
         map.delegate = self
         map.register(RegionPercentAnnotationView.self, forAnnotationViewWithReuseIdentifier: RegionPercentAnnotationView.reuseID)
         addSubview(map)
@@ -88,12 +108,37 @@ final class MapSurface: UIView, MKMapViewDelegate, UIGestureRecognizerDelegate {
 
         regionalManager = RegionalOverlayManager(mapView: map)
 
-        map.addGestureRecognizer(FlightInterruption { [weak self] in self?.cancelFlight() })
+        map.addGestureRecognizer(FlightInterruption { [weak self] in
+            self?.cancelCameraAnimations()
+        })
+
+        let pinch = UIPinchGestureRecognizer(target: self, action: #selector(handlePinch(_:)))
+        pinch.delegate = self
+        map.addGestureRecognizer(pinch)
+        pinchRecognizer = pinch
+
+        // Handles both 1-finger double-tap (2x zoom in) and Apple Maps 1-handed
+        // double-tap-and-drag (drag down = zoom in, drag up = zoom out).
+        let oneFingerZoom = UILongPressGestureRecognizer(target: self, action: #selector(handleOneFingerZoom(_:)))
+        oneFingerZoom.numberOfTapsRequired = 1
+        oneFingerZoom.numberOfTouchesRequired = 1
+        oneFingerZoom.minimumPressDuration = 0.0
+        oneFingerZoom.allowableMovement = .greatestFiniteMagnitude
+        oneFingerZoom.delegate = self
+        map.addGestureRecognizer(oneFingerZoom)
+        oneFingerZoomRecognizer = oneFingerZoom
+
+        let twoFingerTap = UITapGestureRecognizer(target: self, action: #selector(handleTwoFingerTap(_:)))
+        twoFingerTap.numberOfTapsRequired = 1
+        twoFingerTap.numberOfTouchesRequired = 2
+        map.addGestureRecognizer(twoFingerTap)
 
         let dimTap = UITapGestureRecognizer(target: self, action: #selector(handleMapTap(_:)))
         dimTap.delegate = self
         dimTap.cancelsTouchesInView = false
+        dimTap.require(toFail: oneFingerZoom)
         map.addGestureRecognizer(dimTap)
+        dimTapRecognizer = dimTap
 
         // Lazily load US & World open-data GeoJSON in background (0 ms launch cost).
         Task { [weak self] in
@@ -159,7 +204,7 @@ final class MapSurface: UIView, MKMapViewDelegate, UIGestureRecognizerDelegate {
     }
 
     func fly(to destination: MapPose, animated: Bool) {
-        cancelFlight()
+        cancelCameraAnimations()
         guard animated, !reducedMotion, window != nil else {
             apply(destination)
             return
@@ -191,29 +236,266 @@ final class MapSurface: UIView, MKMapViewDelegate, UIGestureRecognizerDelegate {
         flight = nil
     }
 
-    private func cancelFlight() {
+    private func stopMomentum() {
+        momentumLink?.invalidate()
+        momentumLink = nil
+        momentumVelocity = 0
+        momentumLastTimestamp = 0
+    }
+
+    private func cancelCameraAnimations() {
         stopFlight()
+        stopMomentum()
     }
 
     override func didMoveToWindow() {
         super.didMoveToWindow()
-        if window == nil { cancelFlight() }
+        if window == nil {
+            cancelCameraAnimations()
+            map.isScrollEnabled = true
+        }
     }
 
     func stop() {
-        cancelFlight()
+        cancelCameraAnimations()
+        map.isScrollEnabled = true
         map.delegate = nil
     }
 
-    // MARK: Dim-Fog Tap Handling
+    // MARK: Custom Smooth Zoom & Dim-Fog Gestures
 
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
-        // Ignore taps on pins or interactive controls inside pinLayer.
-        let loc = touch.location(in: pinLayer)
-        if pinLayer.hitTest(loc, with: nil) != nil {
-            return false
+        // Ignore single/double taps on pins or interactive controls inside pinLayer;
+        // 2-finger pinch always works anywhere over the map.
+        if gestureRecognizer === dimTapRecognizer || gestureRecognizer === oneFingerZoomRecognizer {
+            let loc = touch.location(in: pinLayer)
+            if pinLayer.hitTest(loc, with: nil) != nil {
+                return false
+            }
         }
         return true
+    }
+
+    func gestureRecognizer(
+        _ gestureRecognizer: UIGestureRecognizer,
+        shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer
+    ) -> Bool {
+        // Allow our custom pinch & 1-finger zoom to break in even if MKMapView's
+        // internal pan briefly began first; .began then disables isScrollEnabled cleanly.
+        gestureRecognizer === pinchRecognizer
+            || otherGestureRecognizer === pinchRecognizer
+            || gestureRecognizer === oneFingerZoomRecognizer
+            || otherGestureRecognizer === oneFingerZoomRecognizer
+    }
+
+    private func maxZoomDistance(forLatitude latitude: Double) -> Double {
+        36_000_000.0 * max(0.35, cos(latitude * .pi / 180))
+    }
+
+    @objc private func handlePinch(_ gesture: UIPinchGestureRecognizer) {
+        switch gesture.state {
+        case .began:
+            cancelCameraAnimations()
+            map.isScrollEnabled = false
+            lastPinchPoint = gesture.numberOfTouches >= 2 ? gesture.location(in: map) : nil
+            lastPinchTime = CACurrentMediaTime()
+            smoothedLogZoomVelocity = 0
+            gesture.scale = 1.0
+
+        case .changed:
+            guard gesture.numberOfTouches >= 2 else {
+                lastPinchPoint = nil
+                gesture.scale = 1.0
+                return
+            }
+            let rawScale = Double(gesture.scale)
+            gesture.scale = 1.0
+            guard rawScale.isFinite, rawScale > 0.2, rawScale < 5.0 else { return }
+
+            let c = map.camera
+            let prevDist = c.centerCoordinateDistance
+            guard prevDist > 0, CLLocationCoordinate2DIsValid(c.centerCoordinate) else { return }
+
+            let maxDist = maxZoomDistance(forLatitude: c.centerCoordinate.latitude)
+            let newDist = max(250.0, min(maxDist, prevDist / rawScale))
+            let newPitch = MapPose.preferredPitch(forDistance: newDist, latitude: c.centerCoordinate.latitude)
+            let curFinger = gesture.location(in: map)
+
+            // Anchor-point locking below globe altitude keeps the exact street under
+            // the user's two fingers pinned while zooming, panning, and tilting smoothly.
+            if newDist < 3_500_000, let prevFinger = lastPinchPoint {
+                let anchorCoord = map.convert(prevFinger, toCoordinateFrom: map)
+                let roundTrip = map.convert(anchorCoord, toPointTo: map)
+                let validAnchor = CLLocationCoordinate2DIsValid(anchorCoord)
+                    && hypot(roundTrip.x - prevFinger.x, roundTrip.y - prevFinger.y) < 30
+
+                applyingCamera = true
+                map.setCamera(
+                    MKMapCamera(
+                        lookingAtCenter: c.centerCoordinate,
+                        fromDistance: newDist,
+                        pitch: newPitch,
+                        heading: 0
+                    ),
+                    animated: false
+                )
+
+                if validAnchor {
+                    let movedPt = map.convert(anchorCoord, toPointTo: map)
+                    let dx = movedPt.x - curFinger.x
+                    let dy = movedPt.y - curFinger.y
+                    let maxShift = min(bounds.width, bounds.height) * 0.35
+                    if dx.isFinite, dy.isFinite, hypot(dx, dy) > 0.25, hypot(dx, dy) < maxShift {
+                        let centerPt = map.convert(c.centerCoordinate, toPointTo: map)
+                        let shifted = map.convert(CGPoint(x: centerPt.x + dx, y: centerPt.y + dy), toCoordinateFrom: map)
+                        if CLLocationCoordinate2DIsValid(shifted) {
+                            let clampedLat = max(-85.0, min(85.0, shifted.latitude))
+                            let finalCenter = CLLocationCoordinate2D(latitude: clampedLat, longitude: shifted.longitude)
+                            let finalPitch = MapPose.preferredPitch(forDistance: newDist, latitude: clampedLat)
+                            map.setCamera(
+                                MKMapCamera(
+                                    lookingAtCenter: finalCenter,
+                                    fromDistance: newDist,
+                                    pitch: finalPitch,
+                                    heading: 0
+                                ),
+                                animated: false
+                            )
+                        }
+                    }
+                }
+                applyingCamera = false
+                sync()
+            } else {
+                apply(MapPose(center: c.centerCoordinate, distance: newDist, pitch: newPitch))
+            }
+
+            let now = CACurrentMediaTime()
+            let dt = now - lastPinchTime
+            if dt > 0.004 && dt < 0.12 {
+                let instVel = log2(newDist / prevDist) / dt
+                smoothedLogZoomVelocity = smoothedLogZoomVelocity * 0.6 + instVel * 0.4
+            } else if dt >= 0.12 {
+                smoothedLogZoomVelocity = 0
+            }
+            lastPinchTime = now
+            lastPinchPoint = curFinger
+
+        case .ended:
+            map.isScrollEnabled = true
+            lastPinchPoint = nil
+            let age = CACurrentMediaTime() - lastPinchTime
+            if !reducedMotion, age < 0.08, abs(smoothedLogZoomVelocity) > 0.35 {
+                startPinchMomentum(velocity: max(-6.0, min(6.0, smoothedLogZoomVelocity)))
+            } else {
+                model.handleCameraSettled()
+            }
+
+        case .cancelled, .failed:
+            map.isScrollEnabled = true
+            lastPinchPoint = nil
+            model.handleCameraSettled()
+
+        default:
+            break
+        }
+    }
+
+    private func startPinchMomentum(velocity: Double) {
+        stopMomentum()
+        momentumVelocity = velocity
+        momentumLastTimestamp = 0
+        let link = CADisplayLink(target: self, selector: #selector(advanceMomentum(_:)))
+        if let screen = window?.windowScene?.screen {
+            let fps = Float(screen.maximumFramesPerSecond)
+            link.preferredFrameRateRange = CAFrameRateRange(minimum: min(60, fps), maximum: fps, preferred: fps)
+        }
+        link.add(to: .main, forMode: .common)
+        momentumLink = link
+    }
+
+    @objc private func advanceMomentum(_ link: CADisplayLink) {
+        if momentumLastTimestamp == 0 {
+            momentumLastTimestamp = link.timestamp
+            return
+        }
+        let dt = max(0.001, min(0.05, link.timestamp - momentumLastTimestamp))
+        momentumLastTimestamp = link.timestamp
+
+        let c = map.camera
+        guard c.centerCoordinateDistance > 0, CLLocationCoordinate2DIsValid(c.centerCoordinate) else {
+            stopMomentum()
+            return
+        }
+        let maxDist = maxZoomDistance(forLatitude: c.centerCoordinate.latitude)
+        let nextDist = max(250.0, min(maxDist, c.centerCoordinateDistance * exp2(momentumVelocity * dt)))
+        let nextPitch = MapPose.preferredPitch(forDistance: nextDist, latitude: c.centerCoordinate.latitude)
+        apply(MapPose(center: c.centerCoordinate, distance: nextDist, pitch: nextPitch))
+
+        momentumVelocity *= exp(-7.5 * dt)
+        if abs(momentumVelocity) < 0.06 || nextDist <= 250.5 || nextDist >= maxDist - 1 {
+            stopMomentum()
+            model.handleCameraSettled()
+        }
+    }
+
+    @objc private func handleOneFingerZoom(_ recognizer: UILongPressGestureRecognizer) {
+        switch recognizer.state {
+        case .began:
+            cancelCameraAnimations()
+            map.isScrollEnabled = false
+            let pt = recognizer.location(in: map)
+            oneFingerZoomTapPoint = pt
+            oneFingerZoomOriginY = pt.y
+            oneFingerZoomStartDist = max(250.0, map.camera.centerCoordinateDistance)
+            oneFingerZoomDidDrag = false
+
+        case .changed:
+            let pt = recognizer.location(in: map)
+            let dy = Double(pt.y - oneFingerZoomOriginY)
+            if !oneFingerZoomDidDrag && abs(dy) < 6 { return }
+            oneFingerZoomDidDrag = true
+
+            let c = map.camera
+            guard CLLocationCoordinate2DIsValid(c.centerCoordinate) else { return }
+            // Drag down = zoom in (smaller distance); drag up = zoom out (larger distance).
+            let maxDist = maxZoomDistance(forLatitude: c.centerCoordinate.latitude)
+            let newDist = max(250.0, min(maxDist, oneFingerZoomStartDist * exp(-dy / 140.0)))
+            let newPitch = MapPose.preferredPitch(forDistance: newDist, latitude: c.centerCoordinate.latitude)
+            apply(MapPose(center: c.centerCoordinate, distance: newDist, pitch: newPitch))
+
+        case .ended:
+            map.isScrollEnabled = true
+            if oneFingerZoomDidDrag {
+                model.handleCameraSettled()
+            } else {
+                // Quick double-tap without drag -> smooth 2x zoom-in toward tapped point.
+                let c = map.camera
+                guard c.centerCoordinateDistance > 0 else { return }
+                let tapped = map.convert(oneFingerZoomTapPoint, toCoordinateFrom: map)
+                let targetCenter = (CLLocationCoordinate2DIsValid(tapped) && c.centerCoordinateDistance < 3_500_000)
+                    ? tapped
+                    : c.centerCoordinate
+                let targetDist = max(250.0, c.centerCoordinateDistance * 0.45)
+                fly(to: MapPose(center: targetCenter, distance: targetDist), animated: !reducedMotion)
+            }
+
+        case .cancelled, .failed:
+            map.isScrollEnabled = true
+            model.handleCameraSettled()
+
+        default:
+            break
+        }
+    }
+
+    @objc private func handleTwoFingerTap(_ recognizer: UITapGestureRecognizer) {
+        guard recognizer.state == .ended else { return }
+        let c = map.camera
+        guard c.centerCoordinateDistance > 0 else { return }
+        let maxDist = maxZoomDistance(forLatitude: c.centerCoordinate.latitude)
+        let targetDist = min(maxDist, c.centerCoordinateDistance * 2.2)
+        fly(to: MapPose(center: c.centerCoordinate, distance: targetDist), animated: !reducedMotion)
     }
 
     @objc private func handleMapTap(_ recognizer: UITapGestureRecognizer) {
@@ -226,7 +508,7 @@ final class MapSurface: UIView, MKMapViewDelegate, UIGestureRecognizerDelegate {
         model.onTapDimFog?(coord)
     }
 
-    // MARK: MKMapViewDelegate
+    // MARK: MKMapViewDelegate (Strictly Read-Only — Never Calls setCamera!)
 
     func mapViewDidChangeVisibleRegion(_ mapView: MKMapView) {
         guard !applyingCamera, !map.bounds.isEmpty else { return }
@@ -234,7 +516,7 @@ final class MapSurface: UIView, MKMapViewDelegate, UIGestureRecognizerDelegate {
     }
 
     func mapView(_ mapView: MKMapView, regionDidChangeAnimated animated: Bool) {
-        guard !applyingCamera, flight == nil else { return }
+        guard !applyingCamera, flight == nil, momentumLink == nil else { return }
         sync()
         model.handleCameraSettled()
     }

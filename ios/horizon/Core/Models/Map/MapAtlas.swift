@@ -184,18 +184,27 @@ enum GPUPocketPacker {
 // MARK: - 24-Ray Analytic Smart City-Level Frontier Peek (~0.03 ms)
 
 enum FrontierFraming {
-    static let defaultDistance: Double = 2_350
+    static let defaultScaleDistance: Double = 2_200
+    static let defaultDistance: Double = 1_650
     static let maxFogCityDistance: Double = 8_500
 
+    /// Latitude-normalized city close-up distance so every city on Earth opens
+    /// at the same visual scale and full 48° 3D tilt, safely below MapKit's
+    /// internal 35° ceiling (`scaleDistance ≈ 3,800 m`).
+    static func defaultDistance(atLatitude latitude: Double) -> Double {
+        defaultScaleDistance * max(0.45, cos(latitude * .pi / 180))
+    }
+
     /// Computes a smart city-level camera distance strictly inside full-fog range
-    /// (`2,350...8,500 m`) when the user's immediate neighborhood is mostly explored,
+    /// (`defaultDistance...8,500 m`) when the user's immediate neighborhood is mostly explored,
     /// pulling back gently just enough to show the nearest dim frontier or active pin.
     static func targetDistance(
         around center: CLLocationCoordinate2D,
         pockets: [FogPocketSnapshot],
         activePins: [MapPinSnapshot]
     ) -> Double {
-        guard !pockets.isEmpty else { return defaultDistance }
+        let baseDistance = defaultDistance(atLatitude: center.latitude)
+        guard !pockets.isEmpty else { return baseDistance }
 
         let atlas = MapAtlas(center)
         let nearbyPockets = pockets.compactMap { p -> (x: Double, y: Double, r: Double)? in
@@ -204,7 +213,7 @@ enum FrontierFraming {
             guard dist <= 6_000 + p.radiusMeters else { return nil }
             return (Double(pt.x), Double(pt.y), p.radiusMeters)
         }
-        guard !nearbyPockets.isEmpty else { return defaultDistance }
+        guard !nearbyPockets.isEmpty else { return baseDistance }
 
         // Cast 24 evenly spaced rays; merge [tEnter, tExit] intervals per ray.
         let rayCount = 24
@@ -250,7 +259,7 @@ enum FrontierFraming {
 
         let exploredRatio = exploredRatioSum / Double(rayCount)
         guard exploredRatio > 0.70 || nearestDimEdge > 350 else {
-            return defaultDistance
+            return baseDistance
         }
 
         // Also consider nearest active pin within ~5 km if one sits in the dim fog.
@@ -268,6 +277,6 @@ enum FrontierFraming {
         )
         // Approximate MapKit vertical FOV (~30° full / 15° half) -> distance ≈ radius / tan(15°).
         let estimatedDistance = targetGroundRadius / tan(15.0 * .pi / 180.0)
-        return min(maxFogCityDistance, max(defaultDistance, estimatedDistance))
+        return min(maxFogCityDistance, max(baseDistance, estimatedDistance))
     }
 }

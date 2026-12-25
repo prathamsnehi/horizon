@@ -2,40 +2,41 @@
 //  CompletedBriefingSection.swift
 //  horizon
 //
-//  The original quest, kept with the log for context: description,
-//  place, and categories.
+//  The original Sidequest prompt, optional context, and categories.
 //
 
 import SwiftUI
 
 struct CompletedBriefingSection: View {
     let quest: Quest
-    var number: String = "03"
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Eyebrow(text: "The Quest", color: Color("AppPrimary"), number: number)
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Sidequest")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(Color("AppSecondaryText"))
 
-            Text(quest.questDescription)
-                .font(.body)
-                .lineSpacing(5)
+            Text(quest.actionDescription)
+                .font(.subheadline)
+                .lineSpacing(4)
                 .foregroundStyle(Color("AppPrimaryText"))
 
-            // The whole point of the log: which edges this one crossed.
-            EdgeBadge(edges: quest.pushesComfortZoneEdges)
-
-            if let location = quest.locationInformation {
-                HStack(spacing: 6) {
-                    Image(systemName: "mappin.and.ellipse")
-                        .foregroundStyle(Color("AppPrimary"))
-                    Text(location.name)
-                        .foregroundStyle(Color("AppSecondaryText"))
-                }
-                .font(.footnote)
-                .fontWeight(.medium)
+            if !quest.whyHere.isEmpty {
+                Text(quest.whyHere)
+                    .font(.footnote)
+                    .foregroundStyle(Color("AppSecondaryText"))
             }
 
-            CategoryChips(categories: quest.categories)
+            if let perceived = quest.perceivedBoldness {
+                Text("Felt \(perceived.displayName.lowercased())")
+                    .font(.footnote.weight(.medium))
+                    .foregroundStyle(Color("AppSecondaryText"))
+            }
+
+            if !quest.categories.isEmpty {
+                CategoryChips(categories: quest.categories)
+                    .padding(.top, 2)
+            }
         }
     }
 }

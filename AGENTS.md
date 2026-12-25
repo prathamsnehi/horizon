@@ -24,24 +24,20 @@ website/admin console. Keep this file short: it is loaded for every task.
 
 ## Documentation router
 
-`docs/` holds the new map-first direction, which is not built yet.
-`docs/old/` describes the app, backend, and operations as the code implements
-them today.
+`docs/` holds the implemented map-first world-unlock Sidequests documentation.
+`docs/old/` retains historical operations/hosting context not yet folded into
+`docs/`.
 
-- New vision, open questions: `docs/vision.md`
-- New screens and map states: `docs/design.md`
-- New build stages and current assignment: `docs/roadmap.md` and `docs/todo.md`
-- Old app overview and index: `docs/old/README.md`
-- Old iOS product, architecture, design, backlog: `docs/old/ios/`
-- Engineering index and decision format: `docs/old/engineering/README.md`
-- Client/backend wire shapes: `docs/old/engineering/architecture/api-contracts.md`
-- Backend flow and invariants: `docs/old/engineering/architecture/backend.md`
+- Product vision and settled decisions: `docs/vision.md`
+- Screen purpose, content and shared design decisions: `docs/design.md`
+- World-unlock architecture blueprint: `docs/architecture.md`
+- Canonical client/backend wire contracts: `docs/api-contracts.md`
+- Build stages and current checklist: `docs/roadmap.md` and `docs/todo.md`
+- Historical pre-overhaul docs (operations/hosting reference): `docs/old/README.md`
 - Generation telemetry and privacy: `docs/old/engineering/architecture/observability.md`
 - Admin access and behavior: `docs/old/engineering/operations/admin-dashboard.md`
 - Secrets and deployment binding: `docs/old/engineering/operations/secrets.md`
 - Release and console state to verify: `docs/old/engineering/operations/release-checklist.md`
-- Deferred work on the old system: `docs/old/engineering/planning/roadmap.md`
-  and `docs/old/ios/backlog.md`
 
 ## Working agreements
 

@@ -3,15 +3,12 @@
 //  horizon
 //
 //  The two labelled pill fields the profile is built from — free-form lists
-//  and preset-only enums — so a field can't be presented two ways.
+//  and preset-only enums — using crisp native Dynamic Type labels.
 //
 
 import SwiftUI
 
-/// A free-form list field: label, optional hint, the preset pills plus
-/// any customs, and the "add your own" input.
 struct ProfilePillField: View {
-    /// Nil where a section header already names the field.
     var label: String? = nil
     var hint: String? = nil
     let presets: [String]
@@ -23,7 +20,16 @@ struct ProfilePillField: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             if let label {
-                MicroLabel(text: label, hint: hint)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(label)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Color("AppPrimaryText"))
+                    if let hint {
+                        Text(hint)
+                            .font(.footnote)
+                            .foregroundStyle(Color("AppSecondaryText"))
+                    }
+                }
             }
 
             SelectablePillGrid(
@@ -37,16 +43,16 @@ struct ProfilePillField: View {
     }
 }
 
-/// A preset-only field: every case of the enum as a pill. Values are
-/// carried through as values, never round-tripped through `displayName`.
 struct EnumPillField<Value: PillDisplayable>: View {
     let label: String
     let selected: [Value]
     let onToggle: (Value) -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            MicroLabel(text: label)
+        VStack(alignment: .leading, spacing: 10) {
+            Text(label)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(Color("AppPrimaryText"))
 
             FlowLayout(spacing: 10) {
                 ForEach(Array(Value.allCases), id: \.self) { value in

@@ -2,168 +2,312 @@
 //  Quest.swift
 //  horizon
 //
-//  Created by Pratham S on 6/18/26.
+//  Clean-slate Hybrid Normalized SwiftData model for Sidequests.
+//  Single source of truth for street fog pockets, Apple Photos memory pins,
+//  US/Global regional %, derived boldness progression, and Logbook history.
+//
+//  CloudKit invariants:
+//  - Every stored property is optional or carries an inline default.
+//  - No @Attribute(.unique) constraints.
+//  - Relationships are optional on both sides with explicit inverse & sortOrder.
+//  - Predicate-filtered fields are flattened primitives (iOS 18 #Predicate).
+//  - Attachment 6 hygiene: persist only exempt MKMapItem.Identifier.rawValue
+//    plus minimal first-party offline memory labels and open-data geo codes.
 //
 
+import CoreLocation
 import Foundation
 import SwiftData
 
-// CloudKit mirroring note: every stored property carries an inline
-// default (or is optional) and there are no unique constraints — both
-// hard requirements of SwiftData's CloudKit-backed stores.
 @Model
-class Quest {
-    // MARK: property declarations
+final class Quest {
+    // MARK: Identity & Timestamps
     var id: UUID = UUID()
     var createdAt: Date = Date()
     var updatedAt: Date = Date()
 
-    // Basic Information:
+    // MARK: Core Sidequest Content
     var title: String = ""
-    var questDescription: String = ""
-    var difficulty: DifficultyRating = DifficultyRating.moderate
+    var actionDescription: String = ""
+    var whyHere: String = ""
     var estimatedActivityMinutes: Int = 30
     var categories: [String] = []
 
-    // Which of the user's comfortZoneEdges this quest was written to
-    // push, in priority order (primary first — dense surfaces show only
-    // the first). Empty on generic quests.
-    var pushesComfortZoneEdges: [String] = []
+    // MARK: Flattened Predicate-Friendly Primitives
+    var statusRaw: String = QuestStatus.available.rawValue
+    var boldnessTierRaw: String = BoldnessTier.spontaneous.rawValue
+    var boldnessScore: Double = 2.5
+    var discoveryKindRaw: String = DiscoveryKind.personal.rawValue
+    var originRaw: String = QuestOrigin.area.rawValue
+    var areaKey: String = ""
+    var curatedAt: Date = Date()
 
-    // Origin (client-side; not sent by backend):
-    var origin: QuestOrigin = QuestOrigin.personalized
-    var userPrompt: String? // the text the user typed, for .described quests only
-    var mapQuestID: Int? = nil // links a committed city quest back to its MapQuest pocket
+    // MARK: Limited-Time Live Drops (3h–24h)
+    var expiresAt: Date?
+    var liveReason: String?
 
-    // Location-Based Properties:
-    var locationInformation: LocationInformation?
+    // MARK: Place Reference & Offline Geo-Tags (Attachment 6 Safe)
+    var mkMapItemIdentifier: String?
+    var placeDisplayName: String = ""
+    var locality: String?
+    var latitude: Double = 0
+    var longitude: Double = 0
+    var distanceMiles: Double?
 
-    // Decoded once from the response's base64 (no URL, no re-fetch);
-    // nil → bundled placeholder.
-    @Attribute(.externalStorage) var locationPhotoData: Data?
+    // Derived offline from bundled open-data polygons (<1 ms)
+    var admin1Code: String?      // e.g. "US-IL"
+    var macroRegionCode: String? // e.g. "US-MW"
+    var countryCode: String?     // e.g. "US", "JP"
 
-    // Completion Properties:
-    var status: QuestStatus = QuestStatus.available
-    var acceptedAt: Date? // when the quest became .active; cleared on swap
+    // MARK: Variable Unlock Footprint
+    var unlockScaleRaw: String = UnlockScale.neighborhood.rawValue
+    var unlockRadiusMeters: Double = 250.0
+    var unlockSeed: Double = 1.0
+
+    // MARK: Media (Hybrid Normalized)
+    /// Tiny inline cover thumbnail (~12–20 KB, max 200 px JPEG) so rendering
+    /// hundreds of Apple Photos–style map pins needs 1 query & zero faults.
+    var coverThumbnailData: Data?
+
+    /// Full-resolution journal photos stored as 1 CKAsset per child record.
+    @Relationship(deleteRule: .cascade, inverse: \QuestPhoto.quest)
+    var photos: [QuestPhoto]? = []
+
+    // MARK: Lifecycle & Memory
+    var acceptedAt: Date?
     var completedAt: Date?
     var journalEntry: String?
-
-    // JPEG bytes on the model so CloudKit mirroring carries them.
-    @Attribute(.externalStorage) var journalPhotoData: [Data] = []
+    /// Optional 1-tap completion feedback: 1 = Easygoing, 2 = Just right, 3 = Bold
+    var perceivedBoldnessRaw: Int?
 
     init(
+        id: UUID = UUID(),
         title: String,
-        questDescription: String,
-        difficulty: DifficultyRating,
-        estimatedActivityMinutes: Int,
-        categories: [String],
-        pushesComfortZoneEdges: [String] = [],
-        origin: QuestOrigin = .personalized,
-        userPrompt: String? = nil,
-        locationInformation: LocationInformation? = nil,
-        locationPhotoData: Data? = nil,
-        mapQuestID: Int? = nil
+        actionDescription: String,
+        whyHere: String = "",
+        estimatedActivityMinutes: Int = 30,
+        categories: [String] = [],
+        status: QuestStatus = .available,
+        boldnessTier: BoldnessTier = .spontaneous,
+        boldnessScore: Double = 2.5,
+        discoveryKind: DiscoveryKind = .personal,
+        origin: QuestOrigin = .area,
+        areaKey: String = "",
+        curatedAt: Date = .now,
+        expiresAt: Date? = nil,
+        liveReason: String? = nil,
+        mkMapItemIdentifier: String? = nil,
+        placeDisplayName: String,
+        locality: String? = nil,
+        latitude: Double,
+        longitude: Double,
+        distanceMiles: Double? = nil,
+        admin1Code: String? = nil,
+        macroRegionCode: String? = nil,
+        countryCode: String? = nil,
+        unlockScale: UnlockScale = .neighborhood,
+        unlockRadiusMeters: Double = 250.0,
+        unlockSeed: Double? = nil
     ) {
-        self.id = UUID()
+        self.id = id
+        self.createdAt = .now
+        self.updatedAt = .now
         self.title = title
-        self.questDescription = questDescription
-        self.difficulty = difficulty
+        self.actionDescription = actionDescription
+        self.whyHere = whyHere
         self.estimatedActivityMinutes = estimatedActivityMinutes
         self.categories = categories
-        self.pushesComfortZoneEdges = pushesComfortZoneEdges
-        self.origin = origin
-        self.userPrompt = userPrompt
-        self.locationInformation = locationInformation
-        self.locationPhotoData = locationPhotoData
-        self.mapQuestID = mapQuestID
-        self.createdAt = Date()
-        self.updatedAt = Date()
+        self.statusRaw = status.rawValue
+        self.boldnessTierRaw = boldnessTier.rawValue
+        self.boldnessScore = boldnessScore
+        self.discoveryKindRaw = discoveryKind.rawValue
+        self.originRaw = origin.rawValue
+        self.areaKey = areaKey
+        self.curatedAt = curatedAt
+        self.expiresAt = expiresAt
+        self.liveReason = liveReason
+        self.mkMapItemIdentifier = mkMapItemIdentifier
+        self.placeDisplayName = placeDisplayName
+        self.locality = locality
+        self.latitude = latitude
+        self.longitude = longitude
+        self.distanceMiles = distanceMiles
+        self.admin1Code = admin1Code
+        self.macroRegionCode = macroRegionCode
+        self.countryCode = countryCode
+        self.unlockScaleRaw = unlockScale.rawValue
+        self.unlockRadiusMeters = unlockRadiusMeters
+        self.unlockSeed = unlockSeed ?? Self.stableSeed(lat: latitude, lon: longitude)
     }
 
-    // MARK: status transitions
+    // MARK: Typed Enum Accessors
 
-    /// Makes this quest the single active one, returning any currently
-    /// active quest to the deck.
-    func activate(replacing current: Quest?) {
-        current?.returnToDeck()
+    var status: QuestStatus {
+        get { QuestStatus(rawValue: statusRaw) ?? .available }
+        set { statusRaw = newValue.rawValue }
+    }
+
+    var boldnessTier: BoldnessTier {
+        get { BoldnessTier(rawValue: boldnessTierRaw) ?? .spontaneous }
+        set { boldnessTierRaw = newValue.rawValue }
+    }
+
+    var discoveryKind: DiscoveryKind {
+        get { DiscoveryKind(rawValue: discoveryKindRaw) ?? .personal }
+        set { discoveryKindRaw = newValue.rawValue }
+    }
+
+    var origin: QuestOrigin {
+        get { QuestOrigin(rawValue: originRaw) ?? .area }
+        set { originRaw = newValue.rawValue }
+    }
+
+    var unlockScale: UnlockScale {
+        get { UnlockScale(rawValue: unlockScaleRaw) ?? .neighborhood }
+        set { unlockScaleRaw = newValue.rawValue }
+    }
+
+    var perceivedBoldness: PerceivedBoldness? {
+        get { perceivedBoldnessRaw.flatMap(PerceivedBoldness.init(rawValue:)) }
+        set { perceivedBoldnessRaw = newValue?.rawValue }
+    }
+
+    var coordinate: CLLocationCoordinate2D {
+        CLLocationCoordinate2D(latitude: latitude, longitude: longitude)
+    }
+
+    var isLiveDrop: Bool {
+        discoveryKind == .liveDrop || origin == .liveDrop
+    }
+
+    var isExpired: Bool {
+        guard let expiresAt, status != .completed else { return false }
+        return expiresAt <= .now
+    }
+
+    /// Deterministically sorted journal photos (CloudKit relationships are unordered).
+    var orderedPhotos: [QuestPhoto] {
+        (photos ?? []).sorted { lhs, rhs in
+            if lhs.sortOrder != rhs.sortOrder { return lhs.sortOrder < rhs.sortOrder }
+            return lhs.createdAt < rhs.createdAt
+        }
+    }
+
+    // MARK: Multi-Active Status Transitions
+
+    /// Pins this Sidequest onto the map without deactivating other active Sidequests.
+    func pinToMap() {
         status = .active
         acceptedAt = .now
         updatedAt = .now
     }
 
-    /// Puts the quest back in the deck (swap, or clearing the old
-    /// active on a new commit).
-    func returnToDeck() {
+    /// Returns an active Sidequest back to available (e.g. Undo toast or remove from map).
+    func unpin() {
         status = .available
         acceptedAt = nil
         updatedAt = .now
     }
 
-    /// Finalizes the quest into the logbook with its journal and photos.
-    func markCompleted(journal: String?, photoData: [Data]) {
-        journalPhotoData = photoData
-        journalEntry = journal
-        completedAt = .now
-        status = .completed
+    /// Completes the Sidequest into Logbook and triggers map unlock.
+    func markCompleted(
+        journal: String?,
+        perceived: PerceivedBoldness?,
+        fullResolutionPhotos: [Data],
+        coverThumbnail: Data?,
+        in context: ModelContext
+    ) {
+        // Clear any prior draft photos just in case.
+        for existing in orderedPhotos {
+            context.delete(existing)
+        }
+        var created: [QuestPhoto] = []
+        for (idx, bytes) in fullResolutionPhotos.enumerated() {
+            let photo = QuestPhoto(sortOrder: idx, imageData: bytes, quest: self)
+            context.insert(photo)
+            created.append(photo)
+        }
+        self.photos = created
+        self.coverThumbnailData = coverThumbnail
+        self.journalEntry = journal
+        self.perceivedBoldness = perceived
+        self.completedAt = .now
+        self.status = .completed
+        self.updatedAt = .now
+    }
+
+    // MARK: Logbook Photo Edits
+
+    func addJournalPhoto(_ fullResolutionData: Data, coverThumbnail: Data?, in context: ModelContext) {
+        let nextOrder = (orderedPhotos.last?.sortOrder ?? -1) + 1
+        let photo = QuestPhoto(sortOrder: nextOrder, imageData: fullResolutionData, quest: self)
+        context.insert(photo)
+        var current = photos ?? []
+        current.append(photo)
+        photos = current
+        if coverThumbnailData == nil, let coverThumbnail {
+            coverThumbnailData = coverThumbnail
+        }
         updatedAt = .now
     }
 
-    // MARK: logbook edits
-
-    func addJournalPhoto(_ data: Data) {
-        journalPhotoData.append(data)
-        updatedAt = .now
-    }
-
-    func removeJournalPhoto(at index: Int) {
-        guard journalPhotoData.indices.contains(index) else { return }
-        journalPhotoData.remove(at: index)
+    func removeJournalPhoto(_ photo: QuestPhoto, newCoverThumbnail: Data?, in context: ModelContext) {
+        photos?.removeAll { $0.id == photo.id }
+        context.delete(photo)
+        let remaining = orderedPhotos
+        for (idx, item) in remaining.enumerated() {
+            item.sortOrder = idx
+        }
+        coverThumbnailData = newCoverThumbnail
         updatedAt = .now
     }
 
     func updateJournalEntry(_ text: String?) {
-        journalEntry = text
+        let trimmed = text?.trimmingCharacters(in: .whitespacesAndNewlines)
+        journalEntry = (trimmed?.isEmpty == true) ? nil : trimmed
         updatedAt = .now
+    }
+
+    static func stableSeed(lat: Double, lon: Double) -> Double {
+        let mixed = abs(sin(lat * 12.9898 + lon * 78.233) * 43758.5453)
+        return (mixed - floor(mixed)) * 6.2831853
     }
 }
 
-// MARK: additional structs and properties
-struct TransportationOption: Codable {
-    let mode: TransportationMode
-    let estimatedTravelMinutes: Int
-    let isRecommended: Bool
+// MARK: - Domain Enums
+
+enum QuestStatus: String, Codable, CaseIterable, Sendable {
+    case available
+    case active
+    case completed
 }
 
-struct LocationInformation: Codable {
-    let name: String
-    let address: String
-    let locationDescription: String
-    let latitude: Double
-    let longitude: Double
-    let googleMapsURL: String
-    let distanceMiles: Double?
-    let transportationOptions: [TransportationOption]
-
-    // Wire-only: decoded into Quest.locationPhotoData on receipt, then
-    // nilled so the bytes aren't stored twice.
-    var photoImageBase64: String? = nil
-    var photoContentType: String? = nil
+enum BoldnessTier: String, Codable, CaseIterable, Sendable {
+    case chill
+    case spontaneous
+    case adventurous
 }
 
-enum DifficultyRating: String, Codable, CaseIterable {
-    case easy
-    case moderate
-    case hard
-    case extreme
+enum DiscoveryKind: String, Codable, CaseIterable, Sendable {
+    case iconic    // MUST-SEE local landmark / park / museum / institution
+    case personal  // FOR YOU tailored to user tastes & boldness
+    case liveDrop  // LIVE time-limited drop (3h–24h)
 }
 
-enum QuestOrigin: String, Codable, CaseIterable {
-    case personalized // came from a generated personalized set
-    case described // built from a free-text prompt the user wrote
+enum QuestOrigin: String, Codable, CaseIterable, Sendable {
+    case area      // curated 6-card batch (Explore tab or Map "Explore this area")
+    case spot      // targeted tap-in-fog ("Find Sidequests here")
+    case liveDrop  // daily auto-surfaced Live Drop
 }
 
-enum QuestStatus: String, Codable {
-    case available // in the deck, not committed to yet (left swipe never changes status)
-    case active // swiped right on this card, this is the only one active
-    case completed // goes in the logbook permanently, all other are temp
+enum UnlockScale: String, Codable, CaseIterable, Sendable {
+    case micro        // intimate single spot (~0.75x density baseline)
+    case neighborhood // medium stroll / park / museum (~1.0x)
+    case landmark     // wide expedition / major icon (~1.35x)
+}
+
+enum PerceivedBoldness: Int, Codable, CaseIterable, Sendable {
+    case easygoing = 1
+    case justRight = 2
+    case bold = 3
 }

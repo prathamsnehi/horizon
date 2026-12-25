@@ -1,14 +1,15 @@
-export type ProviderId = "tokenrouter" | "groq";
-export type GenerationStage = "scout" | "writer" | "generic" | "planner";
-export interface GenerationContext {
-  priority: "foreground" | "background";
-  deadlineMs: number;
-}
+import { GenerationMode } from "../types";
+import { LlmProviderId } from "../config";
+
+export type ProviderId = LlmProviderId;
+export type LlmStage = GenerationMode;
+
 export interface TokenUsage {
   inputTokens?: number;
   outputTokens?: number;
   totalTokens?: number;
 }
+
 export interface RoutingAttempt {
   provider: ProviderId;
   model: string;
@@ -17,8 +18,8 @@ export interface RoutingAttempt {
   error?: string;
   usage?: TokenUsage;
   estimatedCostUsd?: number;
-  unknownUsage?: boolean;
 }
+
 export interface RoutingResult<T> {
   object: T;
   providerUsed: ProviderId;
@@ -26,6 +27,5 @@ export interface RoutingResult<T> {
   attempts: number;
   latencyMs: number;
   attemptLog: RoutingAttempt[];
-  capacityWaitMs: number;
   fallbackReason?: string;
 }

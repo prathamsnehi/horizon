@@ -1,15 +1,43 @@
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
-import { createGroq } from "@ai-sdk/groq";
-import { tokenrouterApiKey, groqApiKey } from "../config";
+import { createVertex } from "@ai-sdk/google-vertex";
 import type { generateText } from "ai";
+import {
+  DEFAULT_GCP_PROJECT,
+  LUNA_MODEL,
+  PRIMARY_LLM_PROVIDER,
+  tokenrouterApiKey,
+  VERTEX_LOCATION,
+  VERTEX_MODEL,
+} from "../config";
 import { ProviderId } from "./types";
 
-export const LUNA_MODEL = "openai/gpt-6-luna";
-export const GROQ_MODEL = "openai/gpt-oss-120b";
-export const COMPLETION_TOKEN_CAP = 4096;
-export { ATTEMPT_TIMEOUT_MS, GENERATION_TIMEOUT_MS } from "./execution";
+export const COMPLETION_TOKEN_CAP = 2048;
 
-/** Shared by production and the isolated evaluation harness. Keys stay in memory. */
+export function modelIdFor(provider: ProviderId): string {
+  return provider === "tokenrouter" ? LUNA_MODEL : VERTEX_MODEL;
+}
+
+export function providerOrder(
+  primary: ProviderId = PRIMARY_LLM_PROVIDER,
+): [ProviderId, ProviderId] {
+  return primary === "tokenrouter"
+    ? ["tokenrouter", "vertex"]
+    : ["vertex", "tokenrouter"];
+}
+
+export function resolveGcpProject(): string {
+  return (
+    process.env.GOOGLE_VERTEX_PROJECT ??
+    process.env.GCLOUD_PROJECT ??
+    process.env.GOOGLE_CLOUD_PROJECT ??
+    DEFAULT_GCP_PROJECT
+  );
+}
+
+export function vertexGlobalBaseUrl(project: string = resolveGcpProject()): string {
+  return `https://aiplatform.googleapis.com/v1/projects/${project}/locations/${VERTEX_LOCATION}/publishers/google`;
+}
+
 export function createLunaModel(apiKey: string) {
   return createOpenAICompatible({
     name: "tokenrouter",
@@ -24,15 +52,46 @@ export function createLunaModel(apiKey: string) {
   })(LUNA_MODEL);
 }
 
-let luna: ReturnType<typeof createLunaModel> | undefined;
-let groq: ReturnType<ReturnType<typeof createGroq>> | undefined;
-export function resolveModel(provider: ProviderId) {
-  if (provider === "tokenrouter") return luna ??= createLunaModel(tokenrouterApiKey.value());
-  return groq ??= createGroq({ apiKey: groqApiKey.value() })(GROQ_MODEL);
+export function createVertexModel(project: string = resolveGcpProject()) {
+  return createVertex({
+    project,
+    location: VERTEX_LOCATION,
+    baseURL: vertexGlobalBaseUrl(project),
+  })(VERTEX_MODEL);
 }
 
-export function providerOptions(provider: ProviderId): NonNullable<Parameters<typeof generateText>[0]["providerOptions"]> {
-  return provider === "tokenrouter"
-    ? { tokenrouter: { strictJsonSchema: true, reasoningEffort: "none" } }
-    : { groq: { strictJsonSchema: true, structuredOutputs: true, reasoningEffort: "low" as const } };
+let lunaModel: ReturnType<typeof createLunaModel> | undefined;
+let vertexModel: ReturnType<typeof createVertexModel> | undefined;
+
+export function resolveModel(provider: ProviderId) {
+  if (provider === "tokenrouter") {
+    return (lunaModel ??= createLunaModel(tokenrouterApiKey.value()));
+  }
+  return (vertexModel ??= createVertexModel());
+}
+
+export function providerOptions(
+  provider: ProviderId,
+): NonNullable<Parameters<typeof generateText>[0]["providerOptions"]> {
+  if (provider === "tokenrouter") {
+    return {
+      tokenrouter: {
+        strictJsonSchema: true,
+        reasoningEffort: "none",
+      },
+    };
+  }
+  return {
+    googleVertex: {
+      structuredOutputs: true,
+      thinkingConfig: {
+        thinkingLevel: "minimal",
+      },
+    },
+  };
+}
+
+export function resetModelsForTesting(): void {
+  lunaModel = undefined;
+  vertexModel = undefined;
 }

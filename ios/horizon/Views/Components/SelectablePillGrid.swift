@@ -35,18 +35,18 @@ struct SelectablePill: View {
         Button(action: onTap) {
             Text(label)
                 .font(.footnote)
-                .fontWeight(.medium)
+                .fontWeight(isSelected ? .semibold : .medium)
                 .lineLimit(1)
                 .fixedSize()
                 .foregroundStyle(isSelected ? Color("AppPrimaryText") : Color("AppSecondaryText"))
                 .padding(.horizontal, 14)
                 .padding(.vertical, 9)
                 .background(
-                    Capsule().fill(isSelected ? Color("AppPrimary").opacity(0.22) : Color.clear)
+                    Capsule().fill(isSelected ? Color("AppPrimary").opacity(0.14) : Color.clear)
                 )
                 .overlay(
                     Capsule().strokeBorder(
-                        isSelected ? Color("AppPrimary") : Color("AppSecondaryText").opacity(0.28),
+                        isSelected ? Color("AppPrimary") : Color("AppSecondaryText").opacity(0.24),
                         lineWidth: 1
                     )
                 )

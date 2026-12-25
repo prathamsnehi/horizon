@@ -2,9 +2,12 @@
 //  MainTabView.swift
 //  horizon
 //
+//  3-tab root shell: Map (home) · Explore (6-card deck) · Logbook (memories).
+//  Zero unfiltered @Query — all views read indexed snapshots from WorldStore.
+//
 
-import SwiftUI
 import SwiftData
+import SwiftUI
 
 struct MainTabView: View {
     enum AppTab: String, CaseIterable {
@@ -15,79 +18,91 @@ struct MainTabView: View {
         var icon: String {
             switch self {
             case .map: "map.fill"
-            case .explore: "globe.americas.fill"
-            case .logbook: "book.closed"
+            case .explore: "safari.fill"
+            case .logbook: "book.closed.fill"
             }
         }
     }
 
-    @Query private var quests: [Quest]
+    @Environment(WorldStore.self) private var worldStore
+    @Environment(ExplorePrefetcher.self) private var prefetcher
+    @Environment(\.modelContext) private var modelContext
+    @Environment(\.accessibilityReduceMotion) private var reducedMotion
 
     @State private var selectedTab: AppTab = .map
-    @State private var showingQuest = false
-    @State private var mapSession = MapSession()
-
-    // Owned here so Logbook preserves its navigation stack across tab switches.
+    @State private var mapModel = MapScreenModel()
+    @State private var mapPath: [Quest] = []
     @State private var logbookPath: [Quest] = []
-
-    private var activeQuest: Quest? {
-        quests.first { $0.status == .active }
-    }
 
     var body: some View {
         TabView(selection: $selectedTab) {
             Tab(AppTab.map.rawValue, systemImage: AppTab.map.icon, value: AppTab.map) {
-                NavigationStack {
+                NavigationStack(path: $mapPath) {
                     MapScreen(
-                        model: mapSession.current,
-                        hasActiveQuest: activeQuest != nil,
+                        model: mapModel,
                         selectedTab: $selectedTab,
-                        openQuest: openQuest
+                        onOpenMemory: { quest in mapPath.append(quest) }
                     )
-                    .id(mapSession.current.city.id)
                     .toolbar(.hidden, for: .navigationBar)
-                    .navigationDestination(isPresented: $showingQuest) {
-                        QuestScreen(
-                            selectedTab: $selectedTab,
-                            onQuestCompleted: completeQuest
-                        )
-                        .navigationBarTitleDisplayMode(.inline)
-                        .toolbar(.visible, for: .navigationBar)
-                        .toolbarBackground(.hidden, for: .navigationBar)
+                    .navigationDestination(for: Quest.self) { quest in
+                        CompletedQuestDetailScreen(quest: quest, onShowOnMap: nil)
                     }
                 }
             }
 
             Tab(AppTab.explore.rawValue, systemImage: AppTab.explore.icon, value: AppTab.explore) {
-                ExploreScreen(mapSession: mapSession, onQuestActivated: openQuest)
+                ExploreScreen(
+                    mapModel: mapModel,
+                    onOpenMap: { selectedTab = .map }
+                )
             }
 
             Tab(AppTab.logbook.rawValue, systemImage: AppTab.logbook.icon, value: AppTab.logbook) {
-                LogbookScreen(path: $logbookPath)
+                LogbookScreen(
+                    path: $logbookPath,
+                    onShowOnMap: { quest in showQuestOnMap(quest) }
+                )
             }
         }
         .tint(Color("AppPrimary"))
-        .onChange(of: activeQuest?.mapQuestID, initial: true) { _, mapQuestID in
-            mapSession.syncActiveFromStore(mapQuestID)
+        .task {
+            warmHomeArea()
         }
-        .onChange(of: selectedTab) {
-            if selectedTab != .map { showingQuest = false }
+        .onChange(of: worldStore.profile?.exploreAreaName) {
+            warmHomeArea()
         }
     }
 
-    private func openQuest() {
+    private func showQuestOnMap(_ quest: Quest) {
+        logbookPath.removeAll()
         selectedTab = .map
-        showingQuest = true
+        mapModel.selectedPinID = nil
+        mapModel.tappedDimCoordinate = nil
+        mapModel.focusPin(at: quest.coordinate, offsetForCard: false, reducedMotion: reducedMotion)
     }
 
-    private func completeQuest(_ quest: Quest) {
-        mapSession.completeActive(mapQuestID: quest.mapQuestID)
-        showingQuest = false
-        selectedTab = .map
+    private func warmHomeArea() {
+        guard let profile = worldStore.profile,
+              let coord = profile.exploreCoordinate,
+              !profile.exploreAreaName.isEmpty else { return }
+
+        let target = AreaTarget(
+            name: profile.exploreAreaName,
+            latitude: coord.latitude,
+            longitude: coord.longitude,
+            searchRadiusMeters: profile.defaultMobilityRadiusMeters
+        )
+        prefetcher.scheduleDebouncedPrefetch(for: target, worldStore: worldStore, context: modelContext)
+        Task {
+            await prefetcher.refreshDailyLiveDropIfNeeded(for: target, worldStore: worldStore, context: modelContext)
+        }
     }
 }
 
 #Preview {
+    let container = PreviewSwiftData.container
     MainTabView()
-        .modelContainer(PreviewSwiftData.container)
+        .modelContainer(container)
+        .environment(WorldStore(container: container))
+        .environment(ExplorePrefetcher())
 }

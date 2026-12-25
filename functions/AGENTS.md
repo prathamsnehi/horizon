@@ -1,41 +1,44 @@
 # Backend agent guide
 
-This file applies to `functions/`. The package is the Firebase Cloud Functions
-backend for Horizon: two client-facing quest callables, one Cloud Tasks worker,
-and the marketing site's aggregate metrics endpoint.
+This file applies to `functions/`. The package is the Firebase Functions Gen 2
+backend for Horizon: the unified `generateQuests` callable and the marketing
+site's `trackEvent` aggregate metrics endpoint.
 
 ## Read only what the task needs
 
-- Request/response or error-shape changes: `../docs/old/engineering/architecture/api-contracts.md`
-- Pipeline, storage, routing, or rate-limit changes:
-  `../docs/old/engineering/architecture/backend.md`
-- Trace capture, privacy, or dashboard-data changes:
-  `../docs/old/engineering/architecture/observability.md`
-- Secrets or production configuration: `../docs/old/engineering/operations/secrets.md`
-- Deferred backend work: `../docs/old/engineering/planning/roadmap.md#backend-engineering-backlog`
+- Canonical wire contract: `../docs/api-contracts.md`
+- Architecture blueprint: `../docs/architecture.md`
+- Vision and settled product decisions: `../docs/vision.md`
 
 The code is authoritative when a document disagrees with it. Update the
-canonical document in the same change rather than adding another copy.
+canonical contract whenever wire behavior or an invariant changes.
 
 ## Structure
 
-- `src/controllers/`: Firebase entrypoints, authentication, validation, and
-  `HttpsError` mapping.
-- `src/services/`: framework-light quest orchestration.
-- `src/integrations/`: Firestore and Google Places access.
-- `src/llm/`: fixed Luna/Groq gateway, shared admission policy, schemas, and LLM tasks.
-- `src/observability/`: request-scoped tracing and de-identification.
-- `src/utils/`: pure validation, hashing, distance, prompt, and rate-limit logic.
-- `src/index.ts`: the complete deployed export surface.
+- `src/controllers/`: Firebase Gen 2 entrypoints (`generateQuests`, `trackEvent`),
+  Auth/App Check enforcement, Zod validation, and `HttpsError` mapping.
+- `src/services/`: Framework-light curation orchestration (`questService.ts`)
+  and deterministic unlock radius math (`unlockRadius.ts`).
+- `src/integrations/`: Firestore helpers (`firestore.ts`), atomic daily safety
+  limits + in-memory burst guard (`safetyLimits.ts`), and swappable Open-Meteo
+  weather client with 2-tier caching (`weather.ts`).
+- `src/llm/`: TokenRouter (`openai/gpt-6-luna`) → Google Vertex AI
+  (`gemini-3.1-flash-lite`, global endpoint, ADC) failover router, in-memory
+  per-instance circuit breaker, and flat Zod v4 output schemas.
+- `src/observability/`: Request-scoped `AsyncLocalStorage` tracing and strict
+  Attachment 6 / PII sanitization (`generation_samples`).
+- `src/utils/`: Zod `discriminatedUnion` request validation, compact
+  pipe-delimited prompt builders, and timeout helpers.
+- `src/index.ts`: Complete deployed export surface (`generateQuests`, `trackEvent`).
 
 Keep the Controller -> Service -> Integration boundary. Put provider-specific
-details behind `integrations/` or `llm/`, and prefer pure helpers that can be
-tested without Firebase or network access.
+details behind `integrations/` or `llm/`, and prefer pure helpers testable
+without Firebase or network access.
 
 ## Commands
 
-Use Node 22, matching `package.json` and CI. Dependencies use the Yarn v1 lock;
-do not create a `package-lock.json`.
+Use Node 22, matching `package.json` and CI. Dependencies use Yarn v1 and
+`yarn.lock`; do not create a `package-lock.json`.
 
 ```bash
 corepack yarn install --frozen-lockfile
@@ -44,48 +47,36 @@ corepack yarn build
 ```
 
 The Jest suite mocks Firestore, model providers, and HTTP calls. Do not make
-live AI or Places requests from unit tests. The functions deployment workflow
-builds but does not run tests, so run both test and build locally.
+live AI or weather requests from unit tests.
 
 Pushing a change under `functions/`, `firebase.json`, or `.firebaserc` to `main`
-deploys production automatically. There is no staging project. Do not run a
-manual deploy or change cloud configuration unless the user explicitly asks.
+deploys production automatically. Do not run a manual deploy or change cloud
+configuration unless the user explicitly asks.
 
 ## Load-bearing invariants
 
 - Derive identity only from `request.auth.uid`; never accept a UID or device ID
-  in a payload. Client callables require both Auth and App Check.
-- Validate the complete payload before reserving a user slot or calling a paid
-  dependency.
-- User limits use a two-phase reservation: a short pending stamp before work and
-  a durable 24-hour stamp only when a response is delivered. Keep
-  `PENDING_TTL_MS` at least as long as the effective function timeout.
-- A consumed pre-generation batch is cleared and the next batch is produced by
-  `pregenerateCuratedBatch`. Cached quests contain Places references, never
-  photo bytes; base64 photos are attached best-effort to the response only.
-- Preserve partial success. Missing Places results or a short Writer result are
-  filled with generic quests; a failed photo fetch omits the image.
-- Provider admission fails closed and is shared across all instances. Luna is
-  primary with reasoning disabled; Groq is foreground-only fallback for capacity
-  or transient failures. SDK retries stay disabled. Background jobs defer via
-  Cloud Tasks and may publish only while owning the newest job's worker lease.
-- Daily reservation commit/release must match the owning reservation ID. Keep
-  the 60s generation deadline below the 75s function timeout and 90s pending TTL.
-- Secrets are `defineSecret` values and must also appear in every consuming
-  function's `secrets` option. Never add keys or exemption UIDs to source files.
-- `generation_samples` is de-identified but still sensitive. Never record UID,
-  stable profile hashes, `additionalContext`, rendered prompts, or photo base64.
-  Moderation-blocked prompts must produce no sample. Pass new user-authored trace
-  fields through the sanitization boundary and document what remains.
+  in a payload. `generateQuests` requires Firebase Auth (`enforceAppCheck` is
+  temporarily `false` during dev and tracked as a mandatory pre-prod blocker in
+  `docs/todo.md`).
+- Validate the complete payload with Zod `discriminatedUnion("mode", ...)`
+  before touching safety limits, weather, or LLM providers.
+- Flip primary/fallback LLM providers via the single `PRIMARY_LLM_PROVIDER`
+  constant in `src/config.ts`. Keep SDK retries disabled (`maxRetries: 0`) and
+  fail fast on 400/auth/schema errors; only trip the in-memory circuit breaker
+  and fail over on 429/5xx/network/timeout.
+- Preserve partial success: drop items referencing unknown or duplicate `pid`s
+  while returning all valid Sidequests; never fake `discoveryKind: "iconic"` on
+  non-iconic candidates; clamp `unlockRadiusMeters` (`110..3000`) and Live Drop
+  `ttlHours` (`3..24`) server-side.
+- Weather lookups degrade gracefully to `null` on timeout (1.5s) or upstream
+  error so `liveDrop` never fails due to weather.
+- Secrets (`TOKENROUTER_API_KEY`, `RATE_LIMIT_EXEMPT_UIDS`) are `defineSecret`
+  values bound in `generateQuests`'s `secrets` option. Vertex AI uses GCP ADC
+  with zero secrets. Never commit keys or exemption UIDs.
+- **Privacy & Apple Attachment 6:** NEVER persist MapKit candidate names,
+  coordinates, or domains, UIDs, `additionalContext`, or `areaName` to
+  Firestore or `generation_samples`. Record only sanitized counts, latency,
+  provider/model routing, token usage, cost estimate, fallback reason, and mode.
 - `trackEvent` stores aggregate daily counters only: no IP, cookie, UID, or
   per-visitor/session record.
-
-## Finishing a change
-
-- If an exported callable or wire type changes, update the canonical API
-  contract and the corresponding iOS call site/decoder in the same change.
-- Add focused tests beside the existing `src/tests/` suites; favor pure behavior
-  tests over broad Firebase mocks.
-- Run the Jest suite and TypeScript build. Note any check that could not run.
-- Re-check Secret Manager bindings, Firestore collection names, privacy fields,
-  and the cache/rate-limit ordering whenever those paths are touched.

@@ -2,8 +2,8 @@
 //  CompletedStorySection.swift
 //  horizon
 //
-//  The journal entry. Plain text by default; a field in Edit mode, which
-//  SwiftData autosaves as the user types. An empty entry stores as nil.
+//  Borderless journal entry in read mode (omitted when empty); crisp inline
+//  editor in Edit mode.
 //
 
 import SwiftUI
@@ -13,32 +13,27 @@ struct CompletedStorySection: View {
     let isEditing: Bool
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Eyebrow(text: "The Story", color: Color("AppPrimary"), number: "02")
-
+        VStack(alignment: .leading, spacing: 10) {
             if isEditing {
-                // Boxed and tinted so the field reads as editable,
-                // in contrast to the plain read-only text.
-                TextField("How was it?", text: journalBinding, axis: .vertical)
+                Text("Journal")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Color("AppSecondaryText"))
+
+                TextField("Write a memory…", text: journalBinding, axis: .vertical)
                     .font(.body)
                     .foregroundStyle(Color("AppPrimaryText"))
                     .lineLimit(3...20)
                     .padding(14)
-                    .background(Color("AppBackground").opacity(0.6), in: RoundedRectangle(cornerRadius: 14))
+                    .background(Color("AppSurface"), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                     .overlay(
-                        RoundedRectangle(cornerRadius: 14)
+                        RoundedRectangle(cornerRadius: 14, style: .continuous)
                             .strokeBorder(Color("AppPrimary").opacity(0.45), lineWidth: 1)
                     )
-            } else if let journal = quest.journalEntry {
+            } else if let journal = quest.journalEntry, !journal.isEmpty {
                 Text(journal)
                     .font(.body)
                     .lineSpacing(5)
                     .foregroundStyle(Color("AppPrimaryText"))
-            } else {
-                Text("No journal entry yet — tap Edit to write one.")
-                    .font(.subheadline)
-                    .italic()
-                    .foregroundStyle(Color("AppSecondaryText"))
             }
         }
     }

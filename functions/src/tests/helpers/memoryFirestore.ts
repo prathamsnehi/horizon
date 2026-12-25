@@ -1,35 +1,71 @@
-/** Transaction fixture serializes commits like Firestore; no network or SDK state. */
+/**
+ * Lightweight in-memory Firestore double for unit tests.
+ * Supports `doc().get()`, `doc().set(..., { merge })` with `FieldValue.increment`,
+ * and `collection().add()` with zero network or Firebase emulator dependencies.
+ */
+export const INCREMENT_TAG = "__firestore_increment__";
+
+export function mockIncrement(by: number) {
+  return { [INCREMENT_TAG]: by };
+}
+
 export function memoryFirestore() {
-  const documents = new Map<string, any>();
-  let queue = Promise.resolve();
-  const deleted = "__deleted_field__";
-  function merge(previous: any, update: any): any {
-    const result = { ...previous };
-    for (const [key, value] of Object.entries(update)) {
-      if (value === deleted) delete result[key];
-      else result[key] = value && typeof value === "object" && !Array.isArray(value) && !(value as any).toMillis
-        ? merge(result[key] ?? {}, value) : value;
+  const documents = new Map<string, Record<string, unknown>>();
+  const added: Array<{ collection: string; data: Record<string, unknown> }> = [];
+
+  function applyValue(prev: unknown, next: unknown): unknown {
+    if (
+      next &&
+      typeof next === "object" &&
+      INCREMENT_TAG in (next as Record<string, unknown>)
+    ) {
+      const delta = Number((next as Record<string, unknown>)[INCREMENT_TAG]);
+      const base = typeof prev === "number" ? prev : 0;
+      return base + delta;
     }
-    return result;
+    return next;
   }
-  const snapshot = (path: string) => ({ exists: documents.has(path), data: () => documents.get(path) });
-  const doc = (path: string) => ({ path,
-    get: async () => snapshot(path),
-    set: async (value: any, options?: any) => { documents.set(path, options?.merge ? merge(documents.get(path) ?? {}, value) : value); },
+
+  function mergeDoc(
+    previous: Record<string, unknown>,
+    update: Record<string, unknown>,
+  ): Record<string, unknown> {
+    const out: Record<string, unknown> = { ...previous };
+    for (const [key, value] of Object.entries(update)) {
+      out[key] = applyValue(out[key], value);
+    }
+    return out;
+  }
+
+  const doc = (path: string) => ({
+    path,
+    get: async () => ({
+      exists: documents.has(path),
+      data: () => documents.get(path),
+    }),
+    set: async (
+      value: Record<string, unknown>,
+      options?: { merge?: boolean },
+    ) => {
+      const next = options?.merge
+        ? mergeDoc(documents.get(path) ?? {}, value)
+        : mergeDoc({}, value);
+      documents.set(path, next);
+    },
   });
-  const runTransaction = jest.fn((fn: any) => {
-    const result = queue.then(async () => {
-      const writes: Array<() => Promise<void>> = [];
-      const result = await fn({ get: async (ref: any) => snapshot(ref.path),
-        set: (ref: any, value: any, options?: any) => { writes.push(() => ref.set(value, options)); } });
-      for (const write of writes) await write();
-      return result;
-    });
-    queue = result.then(() => undefined, () => undefined);
-    return result;
+
+  const collection = (name: string) => ({
+    doc: (id: string) => doc(`${name}/${id}`),
+    add: jest.fn(async (data: Record<string, unknown>) => {
+      added.push({ collection: name, data });
+      return { id: `${name}_${added.length}` };
+    }),
   });
-  return { documents, deleted, doc, runTransaction,
-    collection: (name: string) => ({ doc: (id: string) => doc(`${name}/${id}`), add: jest.fn() }),
-    timestamp: (ms: number) => ({ toMillis: () => ms }),
+
+  return {
+    documents,
+    added,
+    doc,
+    collection,
   };
 }

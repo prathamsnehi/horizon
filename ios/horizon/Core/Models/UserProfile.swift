@@ -2,68 +2,71 @@
 //  UserProfile.swift
 //  horizon
 //
-//  Created by Pratham S on 6/18/26.
+//  Streamlined, high-signal user preferences for world-unlock Sidequests.
+//  Stores user-authored settings only—derived boldness progression is
+//  computed deterministically from completed Sidequests in BoldnessProgression
+//  so CloudKit LWW sync never loses or double-counts progress.
 //
 
+import CoreLocation
 import Foundation
 import SwiftData
 
-// CloudKit mirroring note: every stored property carries an inline
-// default (or is optional) — a hard requirement of SwiftData's
-// CloudKit-backed stores.
 @Model
-class UserProfile {
-    // The dedupe tiebreak when CloudKit merges in a second profile.
+final class UserProfile {
+    /// Tiebreak for CloudKit singleton deduplication.
     var updatedAt: Date = Date()
 
-    // Results from onboarding. The three free-form fields hold preset
-    // labels (ProfileVocabulary) plus the user's own additions.
+    /// 8-card taste swipe selections (+ optional custom tastes from Settings).
     var interests: [String] = []
-    var comfortZoneEdges: [String] = []
-    var vibes: [String] = []
-    var experimentationLevel: Int = 1 // 1-5 dial, how far past the edge
+
+    /// Starting adventure intensity (1 = Easygoing ... 5 = Daring).
+    var boldnessBaseline: Int = 2
+
+    /// Optional explicit manual override if the user tunes boldness in Settings.
+    var manualBoldnessOverride: Int?
+    var manualBoldnessOverrideAt: Date?
+
     var budget: [BudgetLevel] = []
     var transportation: [TransportationMode] = []
-    var locationPreferences: [LocationPreference] = []
+
+    /// Default Explore Area anchor (never a lock-in; changeable anytime).
+    var exploreAreaName: String = ""
+    var exploreLatitude: Double?
+    var exploreLongitude: Double?
+
+    /// Optional Settings-only extra context note (not asked in onboarding).
     var additionalContext: String?
 
-    // Location:
-    var city: String = ""
-    // LatLong help in calculating distances to quest
-    // locations (contributes to determine difficulty)
-    var cityLatitude: Double?
-    var cityLongitude: Double?
-
-    // Daily generation limits — each action usable once per rolling 24h
-    // window (see GenerationLimit). Client-side these gate the UI; the
-    // backend is the real enforcer, keyed on the auth uid.
-    var lastCuratedGenerationDate: Date?
-    var lastDescribedGenerationDate: Date?
-
-    // Note: whether onboarding is complete is a simple @AppStorage flag
-    // ("hasCompletedOnboarding", read by horizonApp) — not persisted
-    // here, so the launch gate never has to wait on a SwiftData query.
-
     init() {}
+
+    var exploreCoordinate: CLLocationCoordinate2D? {
+        guard let exploreLatitude, let exploreLongitude else { return nil }
+        return CLLocationCoordinate2D(latitude: exploreLatitude, longitude: exploreLongitude)
+    }
+
+    /// Mobility-derived default exploration radius in meters.
+    var defaultMobilityRadiusMeters: Double {
+        if transportation.contains(.car) || transportation.contains(.rideshare) {
+            return 14_000
+        }
+        if transportation.contains(.publicTransport) || transportation.contains(.bike) {
+            return 7_000
+        }
+        return 2_500
+    }
 }
 
-// MARK: - Preset-only profile fields
+// MARK: - Preset-Only Profile Enums
 
-/// A profile enum whose full case list is the pill grid — rendered and
-/// toggled as values, never round-tripped through `displayName`.
-/// Conformances sit with the display names, in `ProfileFormControls`.
 protocol PillDisplayable: CaseIterable, Hashable {
     var displayName: String { get }
 }
 
-enum BudgetLevel: String, Codable, CaseIterable {
+enum BudgetLevel: String, Codable, CaseIterable, Sendable {
     case free, cheap, moderate, splurge
 }
 
-enum TransportationMode: String, Codable, CaseIterable {
-    case walking, publicTransport, car, bike, rideshare
-}
-
-enum LocationPreference: String, Codable, CaseIterable {
-    case downtown, neighborhood, nature, indoors, waterfront, anywhere
+enum TransportationMode: String, Codable, CaseIterable, Sendable {
+    case walking, bike, publicTransport, car, rideshare
 }

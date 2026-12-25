@@ -1,39 +1,27 @@
 /**
- * Request-scoped end-to-end tracing.
+ * Request-scoped de-identified tracing for `generation_samples`.
  *
- * Captures one self-contained trace document per request — an ordered list of
- * pipeline spans (Scout → Maps → Writer → generic, plus rate-limit/cache/photo
- * bookkeeping) with per-stage input/output and latency — for feeding into a
- * timeline/waterfall visualizer.
+ * Uses `AsyncLocalStorage` so deep service/LLM stages record sanitized spans
+ * into the active request without threading a tracer parameter. No-op outside
+ * `runTrace`.
  *
- * The trace context lives in an {@link AsyncLocalStorage}, so deep pipeline
- * functions record spans into the *currently active* request's trace without any
- * of them taking a tracer parameter. It is **concurrency-safe** (gen2 handles
- * multiple requests per instance) and a **no-op when no context is active** — so
- * un-wrapped paths and unit tests record nothing and never crash.
- *
- * The record is ANONYMOUS: no uid, and no field that could re-link two samples
- * to the same person. See {@link ../observability/sanitize} for what survives.
+ * Privacy & Apple Attachment 6: records ONLY sanitized counts, latency,
+ * provider/model routing, token usage, cost estimates, fallback reasons, and
+ * mode — never UIDs, MapKit candidate payloads, or free-text user input.
  */
 import { AsyncLocalStorage } from "node:async_hooks";
 import { randomUUID } from "node:crypto";
 import { saveGenerationSample } from "../integrations/firestore";
+import { sanitizeErrorCode } from "./sanitize";
 
-export type TraceType = "curated" | "described" | "pregen";
-export type TraceOutcome =
-  | "success"
-  | "error"
-  | "rate_limited"
-  | "invalid"
-  | "blocked";
+export type TraceType = "planArchetypes" | "area" | "spot" | "liveDrop";
+export type TraceOutcome = "success" | "error" | "rate_limited" | "invalid";
 
 export interface TraceSpan {
   seq: number;
-  stage: string; // "scout" | "maps.resolve" | "writer" | "generic" | ...
-  offsetMs: number; // start, relative to trace start
+  stage: string;
+  offsetMs: number;
   latencyMs: number;
-  input?: unknown; // stage-specific
-  output?: unknown;
   meta?: Record<string, unknown>;
 }
 
@@ -44,8 +32,8 @@ export interface TraceContext {
   spans: TraceSpan[];
   outcome?: TraceOutcome;
   error?: string;
-  result?: unknown; // final assembled quests (image bytes stripped)
-  _seq: number; // internal span counter
+  meta?: Record<string, unknown>;
+  _seq: number;
 }
 
 export interface TraceInit {
@@ -54,32 +42,29 @@ export interface TraceInit {
 
 const als = new AsyncLocalStorage<TraceContext>();
 
-/** The active request's trace, or undefined outside any {@link runTrace}. */
 export function currentTrace(): TraceContext | undefined {
   return als.getStore();
 }
 
-/** Patch top-level trace fields (uid, outcome, result, …). No-op if inactive. */
-export function setTraceField(patch: Partial<TraceContext>): void {
+export function setTraceField(
+  patch: Partial<Pick<TraceContext, "outcome" | "error" | "meta">>,
+): void {
   const ctx = als.getStore();
   if (!ctx) return;
-  Object.assign(ctx, patch);
+  if (patch.outcome !== undefined) ctx.outcome = patch.outcome;
+  if (patch.error !== undefined) ctx.error = sanitizeErrorCode(patch.error);
+  if (patch.meta !== undefined) {
+    ctx.meta = { ...(ctx.meta ?? {}), ...patch.meta };
+  }
 }
 
-/**
- * Record a pre-timed span. Use where the latency is already known (e.g. the
- * router's RoutingResult.latencyMs). No-op when no trace is active.
- */
 export function recordSpan(
   stage: string,
   fields: {
-    input?: unknown;
-    output?: unknown;
     meta?: Record<string, unknown>;
     latencyMs?: number;
-    /** Explicit start (ms epoch). Defaults to now − latency. */
     startMs?: number;
-  } = {}
+  } = {},
 ): void {
   const ctx = als.getStore();
   if (!ctx) return;
@@ -91,24 +76,16 @@ export function recordSpan(
     stage,
     offsetMs: startMs - ctx.startMs,
     latencyMs,
-    input: fields.input,
-    output: fields.output,
     meta: fields.meta,
   });
 }
 
-/**
- * Time an async operation and auto-record it as a span. Returns the op's value.
- * When no trace is active this just runs `fn` (no timing overhead recorded).
- */
 export async function span<T>(
   stage: string,
   fn: () => Promise<T>,
   opts: {
-    input?: unknown;
-    /** Derive the span's `output`/`meta` from the result. */
-    onResult?: (result: T) => { output?: unknown; meta?: Record<string, unknown> };
-  } = {}
+    onResult?: (result: T) => Record<string, unknown> | undefined;
+  } = {},
 ): Promise<T> {
   const ctx = als.getStore();
   if (!ctx) return fn();
@@ -116,36 +93,25 @@ export async function span<T>(
   const startMs = Date.now();
   try {
     const result = await fn();
-    const derived = opts.onResult ? opts.onResult(result) : {};
     recordSpan(stage, {
       startMs,
       latencyMs: Date.now() - startMs,
-      input: opts.input,
-      output: derived.output,
-      meta: derived.meta,
+      meta: opts.onResult ? opts.onResult(result) : undefined,
     });
     return result;
   } catch (err) {
     recordSpan(stage, {
       startMs,
       latencyMs: Date.now() - startMs,
-      input: opts.input,
-      meta: { ok: false, error: String((err as Error)?.message ?? err) },
+      meta: { ok: false, error: sanitizeErrorCode(err) },
     });
     throw err;
   }
 }
 
-/**
- * Open a trace context, run `fn` inside it, and write exactly one
- * `generation_samples`
- * document when it settles. Stamps `outcome`/`totalLatencyMs`; on a thrown error
- * it records `outcome:"error"` (unless the handler already set a more specific
- * one) and rethrows — the trace write never masks the handler's result or error.
- */
 export async function runTrace<T>(
   init: TraceInit,
-  fn: () => Promise<T>
+  fn: () => Promise<T>,
 ): Promise<T> {
   const ctx: TraceContext = {
     traceId: randomUUID(),
@@ -161,32 +127,18 @@ export async function runTrace<T>(
     return result;
   } catch (err) {
     if (!ctx.outcome) ctx.outcome = "error";
-    if (!ctx.error) ctx.error = String((err as Error)?.message ?? err);
+    if (!ctx.error) ctx.error = sanitizeErrorCode(err);
     throw err;
   } finally {
-    // A blocked prompt is retained nowhere. The sample would exist only to
-    // record that someone wrote moderated text — the one thing this corpus
-    // must never accumulate.
-    if (ctx.outcome !== "blocked") {
-      await saveGenerationSample(toTraceDoc(ctx));
-    }
+    await saveGenerationSample({
+      traceId: ctx.traceId,
+      type: ctx.type,
+      startedAt: ctx.startMs,
+      totalLatencyMs: Date.now() - ctx.startMs,
+      outcome: ctx.outcome ?? "success",
+      error: ctx.error,
+      meta: ctx.meta,
+      spans: ctx.spans,
+    });
   }
-}
-
-/**
- * Serialize a trace context to the document written to Firestore. `undefined`
- * fields (which Firestore rejects) are dropped downstream by {@link saveGenerationSample}'s
- * JSON round-trip, so we can build this object directly.
- */
-function toTraceDoc(ctx: TraceContext): Record<string, unknown> {
-  return {
-    traceId: ctx.traceId,
-    type: ctx.type,
-    startedAt: ctx.startMs,
-    totalLatencyMs: Date.now() - ctx.startMs,
-    outcome: ctx.outcome ?? "success",
-    error: ctx.error,
-    spans: ctx.spans,
-    result: ctx.result,
-  };
 }

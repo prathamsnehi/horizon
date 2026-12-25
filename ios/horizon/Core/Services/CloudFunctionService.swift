@@ -2,130 +2,183 @@
 //  CloudFunctionService.swift
 //  horizon
 //
-//  All Cloud Function calls via the typed Callable API; the request and
-//  response structs mirror the wire contract in the repository's
-//  docs/old/engineering/architecture/api-contracts.md.
+//  Clean-slate Firebase Callable client for Horizon's single unified
+//  `generateQuests` endpoint (modes: planArchetypes | area | spot | liveDrop).
+//  Mirrors docs/api-contracts.md.
 //
 
-import Foundation
+import CoreLocation
 import FirebaseAuth
 import FirebaseFunctions
+import Foundation
 
-// MARK: - Request payloads (client-owned contract)
+// MARK: - Shared Wire Payloads
 
-/// The wire shape of the user's profile — the frontend-owned contract the
-/// backend accepts. A deliberate subset of `UserProfile`: persistence-only
-/// fields (id, timestamps, daily-limit stamps, onboarding flag) never
-/// leave the device. `nil` optionals are omitted from the encoded JSON.
-struct ProfilePayload: Encodable {
+nonisolated struct PreferencesPayload: Encodable, Sendable {
     let interests: [String]
-    let comfortZoneEdges: [String]
-    let vibe: [String] // wire key stays singular — backend contract
-    let experimentationLevel: Int
     let budget: [BudgetLevel]
     let transportation: [TransportationMode]
-    let locationPreferences: [LocationPreference]
     let additionalContext: String?
-    let city: String
-    let cityLatitude: Double?
-    let cityLongitude: Double?
 
+    @MainActor
     init(_ profile: UserProfile) {
-        interests = profile.interests
-        comfortZoneEdges = profile.comfortZoneEdges
-        vibe = profile.vibes
-        experimentationLevel = profile.experimentationLevel
-        budget = profile.budget
-        transportation = profile.transportation
-        locationPreferences = profile.locationPreferences
-        additionalContext = profile.additionalContext
-        city = profile.city
-        cityLatitude = profile.cityLatitude
-        cityLongitude = profile.cityLongitude
+        self.interests = profile.interests
+        self.budget = profile.budget
+        self.transportation = profile.transportation
+        self.additionalContext = profile.additionalContext
     }
 }
 
-private struct CuratedQuestsRequest: Encodable {
-    let profile: ProfilePayload
-    let excludeTitles: [String]
+nonisolated struct BoldnessPayload: Encodable, Sendable {
+    let baseline: Int
+    let effective: Double
+
+    init(_ state: BoldnessState) {
+        self.baseline = state.baseline
+        self.effective = state.effective
+    }
 }
 
-private struct DescribedQuestRequest: Encodable {
-    let prompt: String
-    let profile: ProfilePayload
+nonisolated struct LocalContextPayload: Encodable, Sendable {
+    let localHour: Int
+    let dayOfWeek: Int
+
+    static func now() -> LocalContextPayload {
+        let cal = Calendar.current
+        let hour = cal.component(.hour, from: .now)
+        let weekday = cal.component(.weekday, from: .now)
+        return LocalContextPayload(localHour: hour, dayOfWeek: weekday)
+    }
 }
 
-// MARK: - Response payloads (server contract)
+nonisolated struct CandidateWirePayload: Encodable, Sendable {
+    let pid: String
+    let name: String
+    let category: String
+    let distanceMeters: Double
+    let isExploredArea: Bool
+    let isIconicCandidate: Bool
+    let densityTier: DensityTier
+    let localDensityRadiusMeters: Double
+    let domain: String?
 
-struct QuestPayload: Decodable {
+    init(_ candidate: DiscoveredCandidate) {
+        self.pid = candidate.pid
+        self.name = candidate.name
+        self.category = candidate.category
+        self.distanceMeters = candidate.distanceMeters
+        self.isExploredArea = candidate.isExploredArea
+        self.isIconicCandidate = candidate.isIconicCandidate
+        self.densityTier = candidate.densityTier
+        self.localDensityRadiusMeters = candidate.localDensityRadiusMeters
+        self.domain = candidate.domain
+    }
+}
+
+// MARK: - Mode Requests
+
+private nonisolated struct PlanArchetypesRequest: Encodable, Sendable {
+    let mode = "planArchetypes"
+    let preferences: PreferencesPayload
+    let boldness: BoldnessPayload
+    let localContext: LocalContextPayload
+    let count: Int
+    let recentArchetypes: [String]?
+}
+
+private nonisolated struct AreaQuestsRequest: Encodable, Sendable {
+    let mode = "area"
+    let areaName: String?
+    let preferences: PreferencesPayload
+    let boldness: BoldnessPayload
+    let localContext: LocalContextPayload
+    let tasteSummary: LocalTasteSummary?
+    let candidates: [CandidateWirePayload]
+}
+
+private nonisolated struct SpotQuestsRequest: Encodable, Sendable {
+    let mode = "spot"
+    let expandedFromTapMeters: Double?
+    let preferences: PreferencesPayload
+    let boldness: BoldnessPayload
+    let localContext: LocalContextPayload
+    let tasteSummary: LocalTasteSummary?
+    let candidates: [CandidateWirePayload]
+}
+
+private nonisolated struct LiveDropRequest: Encodable, Sendable {
+    let mode = "liveDrop"
+    let latitude: Double
+    let longitude: Double
+    let preferences: PreferencesPayload
+    let boldness: BoldnessPayload
+    let localContext: LocalContextPayload
+    let tasteSummary: LocalTasteSummary?
+    let candidates: [CandidateWirePayload]
+}
+
+// MARK: - Responses
+
+private nonisolated struct PlanArchetypesResponse: Decodable, Sendable {
+    let archetypes: [ArchetypeQuery]
+}
+
+nonisolated struct GeneratedSidequestPayload: Decodable, Sendable {
+    let pid: String
     let title: String
-    let questDescription: String
-    let difficulty: DifficultyRating
+    let actionDescription: String
+    let whyHere: String
+    let boldnessTier: BoldnessTier
+    let boldnessScore: Double
+    let discoveryKind: DiscoveryKind
+    let unlockScale: UnlockScale
+    let unlockRadiusMeters: Double
     let estimatedActivityMinutes: Int
     let categories: [String]
-    /// Priority order, primary first. Absent on generic quests.
-    let pushesComfortZoneEdges: [String]?
-    let locationInformation: LocationInformation?
-
-    func makeQuest(origin: QuestOrigin, userPrompt: String? = nil) -> Quest {
-        // Decode the embedded place photo once, here at receipt; the
-        // base64 string is stripped so only the Data persists (as
-        // Quest.locationPhotoData, externalStorage) — never both.
-        var location = locationInformation
-        let photoData = location?.photoImageBase64.flatMap { Data(base64Encoded: $0) }
-        location?.photoImageBase64 = nil
-        location?.photoContentType = nil
-
-        return Quest(
-            title: title,
-            questDescription: questDescription,
-            difficulty: difficulty,
-            estimatedActivityMinutes: estimatedActivityMinutes,
-            categories: categories,
-            pushesComfortZoneEdges: pushesComfortZoneEdges ?? [],
-            origin: origin,
-            userPrompt: userPrompt,
-            locationInformation: location,
-            locationPhotoData: photoData
-        )
-    }
+    let liveReason: String?
+    let ttlHours: Int?
+    let expiresAtMs: Double?
 }
 
-private struct CuratedQuestsResponse: Decodable {
-    let quests: [QuestPayload]
-}
-
-private struct DescribedQuestResponse: Decodable {
-    let quest: QuestPayload
+nonisolated struct GenerateQuestsResponse: Decodable, Sendable {
+    let sidequests: [GeneratedSidequestPayload]
+    let weatherBucket: String?
 }
 
 // MARK: - Errors
 
 enum CloudFunctionError: LocalizedError {
     case offline
+    case unauthenticated
     case invalidArgument(String)
     case serverError(String)
     case malformedResponse
-    case rateLimited(retryAt: Date?) // User already generated: gate opens again @ retryAt: Date?
+    case rateLimited(retryAt: Date?)
     case temporarilyUnavailable(message: String, retryAt: Date?)
-    case timedOut // Server timeout, not user's fault (no penalize, only make wait for ~1.5 min)
+    case timedOut
 
     var errorDescription: String? {
         switch self {
         case .offline:
-            "You're offline. Connect to the internet to generate quests."
+            return "You're offline. Connect to the internet to find new Sidequests."
+        case .unauthenticated:
+            return "Couldn't verify your session. Check your connection and try again."
         case .invalidArgument(let message):
-            message.isEmpty ? "The request was rejected." : message
+            return message.isEmpty ? "The request couldn't be processed." : message
         case .serverError(let message):
-            message.isEmpty ? "Generation failed. Please try again." : message
+            let raw = message.trimmingCharacters(in: .whitespacesAndNewlines)
+            let isRawCode = raw.isEmpty || raw == raw.uppercased()
+            return isRawCode ? "Couldn't load Sidequests right now. Please try again in a moment." : raw
         case .malformedResponse:
-            "Received an unexpected response. Please try again."
+            return "Received an unexpected response. Please try again."
         case .rateLimited:
-            "You've used today's quest. Come back tomorrow."
+            return "You've explored a lot today! Check back tomorrow for fresh Sidequests."
         case .temporarilyUnavailable(let message, _):
-            message.isEmpty ? "Generation is temporarily busy. Please try again shortly — your daily quest wasn't used." : message
+            let raw = message.trimmingCharacters(in: .whitespacesAndNewlines)
+            let isRawCode = raw.isEmpty || raw == raw.uppercased()
+            return isRawCode ? "Sidequests are temporarily busy. Try again in a moment." : raw
         case .timedOut:
-            "Generation took too long. Give it a minute or two and try again — your daily quest wasn't used."
+            return "That took a bit too long. Please try again."
         }
     }
 }
@@ -135,42 +188,90 @@ enum CloudFunctionError: LocalizedError {
 final class CloudFunctionService {
     private let functions = Functions.functions()
 
-    /// Curated set — cache-first on the backend; set size is server-controlled.
-    func generateCuratedQuests(
+    /// Live Mini-Scout: generates fresh 1–3 word MapKit-safe place archetypes.
+    func planArchetypes(
         profile: UserProfile,
-        excludeTitles: [String]
-    ) async throws -> [QuestPayload] {
-        let request = CuratedQuestsRequest(
-            profile: ProfilePayload(profile),
-            excludeTitles: Array(excludeTitles.prefix(ValidationLimits.excludeTitles))
+        boldness: BoldnessState,
+        count: Int = 4,
+        recentArchetypes: [String]? = nil
+    ) async throws -> [ArchetypeQuery] {
+        let request = PlanArchetypesRequest(
+            preferences: PreferencesPayload(profile),
+            boldness: BoldnessPayload(boldness),
+            localContext: .now(),
+            count: count,
+            recentArchetypes: recentArchetypes
         )
-        let response: CuratedQuestsResponse = try await call("generateCuratedQuests", with: request)
-        return response.quests
+        let response: PlanArchetypesResponse = try await call("generateQuests", with: request)
+        return response.archetypes
     }
 
-    /// One quest from a freeform prompt — always live (~10–20s).
-    func generateUserDescribedQuest(
-        prompt: String,
-        profile: UserProfile
-    ) async throws -> QuestPayload {
-        let request = DescribedQuestRequest(
-            prompt: prompt,
-            profile: ProfilePayload(profile)
+    /// Area curation: picks & writes up to 6 Sidequests (~2 Must-See + ~4 Personal).
+    func generateAreaSidequests(
+        areaName: String?,
+        profile: UserProfile,
+        boldness: BoldnessState,
+        tasteSummary: LocalTasteSummary?,
+        candidates: [DiscoveredCandidate]
+    ) async throws -> [GeneratedSidequestPayload] {
+        let request = AreaQuestsRequest(
+            areaName: areaName,
+            preferences: PreferencesPayload(profile),
+            boldness: BoldnessPayload(boldness),
+            localContext: .now(),
+            tasteSummary: tasteSummary,
+            candidates: candidates.prefix(ValidationLimits.maxAreaCandidates).map(CandidateWirePayload.init)
         )
-        let response: DescribedQuestResponse = try await call("generateUserDescribedQuest", with: request)
-        return response.quest
+        let response: GenerateQuestsResponse = try await call("generateQuests", with: request)
+        return response.sidequests
+    }
+
+    /// Tap-in-fog curation: picks & writes 1–2 Sidequests right at the tapped spot.
+    func generateSpotSidequests(
+        expandedFromTapMeters: Double?,
+        profile: UserProfile,
+        boldness: BoldnessState,
+        tasteSummary: LocalTasteSummary?,
+        candidates: [DiscoveredCandidate]
+    ) async throws -> [GeneratedSidequestPayload] {
+        let request = SpotQuestsRequest(
+            expandedFromTapMeters: expandedFromTapMeters,
+            preferences: PreferencesPayload(profile),
+            boldness: BoldnessPayload(boldness),
+            localContext: .now(),
+            tasteSummary: tasteSummary,
+            candidates: candidates.prefix(ValidationLimits.maxSpotCandidates).map(CandidateWirePayload.init)
+        )
+        let response: GenerateQuestsResponse = try await call("generateQuests", with: request)
+        return response.sidequests
+    }
+
+    /// Daily timed Live Drop (3h–24h expiry, weather & time-of-day aware).
+    func generateLiveDrops(
+        coordinate: CLLocationCoordinate2D,
+        profile: UserProfile,
+        boldness: BoldnessState,
+        tasteSummary: LocalTasteSummary?,
+        candidates: [DiscoveredCandidate]
+    ) async throws -> GenerateQuestsResponse {
+        let request = LiveDropRequest(
+            latitude: coordinate.latitude,
+            longitude: coordinate.longitude,
+            preferences: PreferencesPayload(profile),
+            boldness: BoldnessPayload(boldness),
+            localContext: .now(),
+            tasteSummary: tasteSummary,
+            candidates: candidates.prefix(ValidationLimits.maxSpotCandidates).map(CandidateWirePayload.init)
+        )
+        return try await call("generateQuests", with: request)
     }
 
     // MARK: Transport
 
-    private func call<Request: Encodable, Response: Decodable>(
+    private func call<Request: Encodable & Sendable, Response: Decodable & Sendable>(
         _ name: String,
         with request: Request
     ) async throws -> Response {
-        // The backend rejects an unauthenticated call, so the session
-        // comes first. Cheap after the first launch (keychain-persisted),
-        // and its failures fall through the same mapping below — offline
-        // here reads as offline to the caller.
         do {
             try await AnonymousSession.shared.ensure()
         } catch {
@@ -178,9 +279,7 @@ final class CloudFunctionService {
         }
 
         var callable: Callable<Request, Response> = functions.httpsCallable(name)
-        // Margin above the functions' own 75s timeout, so a slow-but-
-        // successful generation is never abandoned client-side.
-        callable.timeoutInterval = 90
+        callable.timeoutInterval = 55
         do {
             return try await callable.call(request)
         } catch is DecodingError {
@@ -190,39 +289,30 @@ final class CloudFunctionService {
         }
     }
 
-    /// Everything the transport can throw, in the app's own vocabulary.
-    /// Shared by the callable and the session that precedes it — a
-    /// dropped connection reads the same either way.
     private static func mapped(_ error: Error) -> CloudFunctionError {
         let nsError = error as NSError
-
         if nsError.domain == NSURLErrorDomain {
             return nsError.code == NSURLErrorTimedOut ? .timedOut : .offline
         }
-
-        // Auth doesn't surface URL errors directly — a sign-in with no
-        // connection arrives as FIRAuthErrorDomain/networkError, and the
-        // user should read that as offline like any other lost call.
         if nsError.domain == AuthErrorDomain,
            AuthErrorCode(rawValue: nsError.code) == .networkError {
             return .offline
         }
-
         if nsError.domain == FunctionsErrorDomain {
             let message = nsError.localizedDescription
             switch FunctionsErrorCode(rawValue: nsError.code) {
+            case .unauthenticated, .permissionDenied: return .unauthenticated
             case .invalidArgument: return .invalidArgument(message)
             case .resourceExhausted: return .rateLimited(retryAt: retryAt(from: nsError))
-            case .unavailable: return .temporarilyUnavailable(message: message, retryAt: retryAt(from: nsError))
+            case .unavailable, .failedPrecondition:
+                return .temporarilyUnavailable(message: message, retryAt: retryAt(from: nsError))
             case .deadlineExceeded: return .timedOut
             default: return .serverError(message)
             }
         }
-
         return .serverError(error.localizedDescription)
     }
 
-    /// Pulls `details.retryAt` (ISO8601) off a Functions error, if present.
     private static func retryAt(from error: NSError) -> Date? {
         guard
             let details = error.userInfo[FunctionsErrorDetailsKey] as? [String: Any],

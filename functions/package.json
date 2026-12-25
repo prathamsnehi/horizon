@@ -8,15 +8,14 @@
     "start": "npm run shell",
     "deploy": "firebase deploy --only functions",
     "logs": "firebase functions:log",
-    "test": "jest",
-    "evaluate:quests": "node lib/evaluation/runner.js"
+    "test": "jest"
   },
   "engines": {
     "node": "22"
   },
   "main": "lib/index.js",
   "dependencies": {
-    "@ai-sdk/groq": "^4.0.2",
+    "@ai-sdk/google-vertex": "5.0.4",
     "@ai-sdk/openai-compatible": "3.0.2",
     "ai": "^7.0.9",
     "firebase-admin": "^13.6.0",

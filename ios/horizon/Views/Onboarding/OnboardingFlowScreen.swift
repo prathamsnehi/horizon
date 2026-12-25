@@ -2,63 +2,117 @@
 //  OnboardingFlowScreen.swift
 //  horizon
 //
-//  router for different onboarding sections:
-//  Resonance → Edge → Questionnaire → Walkthrough.
+//  4-screen onboarding flow:
+//  Hero Unlock -> 2-Column Taste Grid -> Calibration -> Explore Area -> Live Map.
+//
 
-import SwiftUI
 import SwiftData
+import SwiftUI
 
 struct OnboardingFlowScreen: View {
-    /// Fires when the user taps Start at the end of the walkthrough.
     let onFinished: () -> Void
 
     @Environment(\.modelContext) private var modelContext
-    @State private var model = OnboardingFlowScreenModel()
-    @State private var phase: Phase = .resonance
+    @Environment(WorldStore.self) private var worldStore
+    @Environment(ExplorePrefetcher.self) private var prefetcher
+    @Environment(\.accessibilityReduceMotion) private var reducedMotion
 
-    private enum Phase {
-        case resonance, edgeDeck, questionnaire, walkthrough
+    @State private var model = OnboardingFlowScreenModel()
+    @State private var step: Step = .hero
+
+    private enum Step {
+        case hero, tastes, calibration, area
     }
 
     var body: some View {
         ZStack {
-            AmbientBackground()
+            Color("AppBackground").ignoresSafeArea()
 
-            switch phase {
-            case .resonance:
-                ResonanceDeck(onBegin: { advance(to: .edgeDeck) })
+            switch step {
+            case .hero:
+                HeroUnlockStep(onContinue: { advance(to: .tastes) })
                     .transition(.opacity)
 
-            case .edgeDeck:
-                EdgeDeckSection(model: model, onFinished: { advance(to: .questionnaire) })
-                    .transition(.opacity)
+            case .tastes:
+                TasteDeckStep(
+                    model: model,
+                    onBack: { advance(to: .hero) },
+                    onContinue: { advance(to: .calibration) }
+                )
+                .transition(.opacity)
 
-            case .questionnaire:
-                QuestionnaireSection(model: model, onFinished: finishQuestionnaire)
-                    .transition(.opacity)
+            case .calibration:
+                CalibrationStep(
+                    model: model,
+                    onBack: { advance(to: .tastes) },
+                    onContinue: { advance(to: .area) }
+                )
+                .transition(.opacity)
 
-            case .walkthrough:
-                WalkthroughDeck(onStart: onFinished)
-                    .transition(.opacity)
+            case .area:
+                ExploreAreaStep(
+                    model: model,
+                    onBack: { advance(to: .calibration) },
+                    onStartExploring: finishOnboarding
+                )
+                .transition(.opacity)
             }
         }
     }
 
-    private func advance(to next: Phase) {
-        withAnimation(.easeInOut(duration: 0.4)) { phase = next }
+    private func advance(to next: Step) {
+        if reducedMotion {
+            step = next
+        } else {
+            withAnimation(.easeInOut(duration: 0.28)) {
+                step = next
+            }
+        }
     }
 
-    /// Saves the profile and fires the first generation, then hands over
-    /// to the walkthrough, which masks the wait.
-    private func finishQuestionnaire() {
-        model.finish(context: modelContext)
-        advance(to: .walkthrough)
+    private func finishOnboarding() {
+        guard let profile = model.saveProfile(in: modelContext) else { return }
+        worldStore.refresh()
+
+        if let coord = profile.exploreCoordinate, !profile.exploreAreaName.isEmpty {
+            let target = AreaTarget(
+                name: profile.exploreAreaName,
+                latitude: coord.latitude,
+                longitude: coord.longitude,
+                searchRadiusMeters: profile.defaultMobilityRadiusMeters
+            )
+            Task {
+                await prefetcher.ensureAreaReady(for: target, forceRefresh: false, worldStore: worldStore, context: modelContext)
+                await prefetcher.refreshDailyLiveDropIfNeeded(for: target, worldStore: worldStore, context: modelContext)
+            }
+        }
+
+        UINotificationFeedbackGenerator().notificationOccurred(.success)
+        onFinished()
     }
 }
 
-/// The generation the questionnaire fires needs Firebase, which previews
-/// don't configure — it fails silently, exactly as it does offline.
+struct OnboardingProgressBar: View {
+    let currentStep: Int
+    var totalSteps: Int = 3
+
+    var body: some View {
+        HStack(spacing: 6) {
+            ForEach(1...totalSteps, id: \.self) { index in
+                Capsule()
+                    .fill(index <= currentStep ? Color("AppPrimary") : Color("AppSecondaryText").opacity(0.22))
+                    .frame(height: 3.5)
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Step \(currentStep) of \(totalSteps)")
+    }
+}
+
 #Preview {
+    let container = PreviewSwiftData.container
     OnboardingFlowScreen(onFinished: {})
-        .modelContainer(PreviewSwiftData.container)
+        .modelContainer(container)
+        .environment(WorldStore(container: container))
+        .environment(ExplorePrefetcher())
 }

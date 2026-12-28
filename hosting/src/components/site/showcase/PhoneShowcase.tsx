@@ -19,25 +19,25 @@ import { color, font, layout } from "@/lib/tokens";
 const SCREENS = [
   {
     base: "/showcase/app-01-name",
-    label: "Pick your fears",
-    caption: "Swipe a deck of hesitations. Tap the ones that are yours.",
+    label: "Choose an area",
+    caption: "Start close to home or pick a place you’re visiting.",
   },
   {
     base: "/showcase/app-02-quest",
-    label: "Get tailored quests",
+    label: "Find a Sidequest",
     caption:
-      "A handful, curated for you. Or describe your own and it builds it.",
+      "Swipe through local picks and pin a favorite for later.",
   },
   {
     base: "/showcase/app-03-map",
-    label: "On the map",
+    label: "Light up your map",
     caption:
-      "Usually twenty minutes or so away. Never further than you asked for.",
+      "Complete a Sidequest to reveal more of your map.",
   },
   {
     base: "/showcase/app-04-log",
-    label: "Into the log",
-    caption: "Post how it went. It stays yours, and nothing is keeping score.",
+    label: "Revisit a memory",
+    caption: "Zoom back in to see your photos and notes from the trip.",
   },
 ];
 const N = SCREENS.length;

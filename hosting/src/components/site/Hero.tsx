@@ -285,7 +285,7 @@ export default function Hero() {
               textWrap: "pretty",
             }}
           >
-            The things you keep avoiding all have addresses.
+            See a new side of your city.
           </TextEffect>
 
           {/* Paragraph */}
@@ -300,8 +300,7 @@ export default function Hero() {
               fontWeight: 500,
             }}
           >
-            Tell Horizon the things that make you hesitate. It gives you quests
-            to get you out of your comfort zone.
+            Find a Sidequest nearby. Go there, take a photo and watch your map light up.
           </motion.p>
 
           {/* Download CTA */}

@@ -72,7 +72,7 @@ export default function CtaFooter() {
             marginBottom: 26,
           }}
         >
-          YOUR FIRST QUEST IS WAITING
+          YOUR FIRST SIDEQUEST IS WAITING
         </motion.div>
         {/* The mark stands in for the word "Horizon" — "expand your ▲" — so it
               is sized to the cap height of one line and sits on the baseline like a
@@ -108,7 +108,7 @@ export default function CtaFooter() {
           variants={rise}
           style={{ display: "flex", justifyContent: "center" }}
         >
-          <DownloadCTA caption="Free to use · no accounts or login" />
+          <DownloadCTA caption="Free to use · no sign-up required" />
         </motion.div>
       </InView>
 

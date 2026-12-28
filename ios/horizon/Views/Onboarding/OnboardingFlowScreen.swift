@@ -14,7 +14,6 @@ struct OnboardingFlowScreen: View {
 
     @Environment(\.modelContext) private var modelContext
     @Environment(WorldStore.self) private var worldStore
-    @Environment(ExplorePrefetcher.self) private var prefetcher
     @State private var model = OnboardingFlowScreenModel()
     @State private var path: [Step] = []
 
@@ -40,21 +39,8 @@ struct OnboardingFlowScreen: View {
     }
 
     private func finishOnboarding() {
-        guard let profile = model.saveProfile(in: modelContext) else { return }
+        guard model.saveProfile(in: modelContext) != nil else { return }
         worldStore.refresh()
-
-        if let coord = profile.exploreCoordinate, !profile.exploreAreaName.isEmpty {
-            let target = AreaTarget(
-                name: profile.exploreAreaName,
-                latitude: coord.latitude,
-                longitude: coord.longitude,
-                searchRadiusMeters: profile.defaultMobilityRadiusMeters
-            )
-            Task {
-                await prefetcher.ensureAreaReady(for: target, forceRefresh: false, worldStore: worldStore, context: modelContext)
-                await prefetcher.refreshDailyLiveDropIfNeeded(for: target, worldStore: worldStore, context: modelContext)
-            }
-        }
 
         UINotificationFeedbackGenerator().notificationOccurred(.success)
         onFinished()

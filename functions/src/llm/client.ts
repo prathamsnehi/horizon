@@ -90,8 +90,3 @@ export function providerOptions(
     },
   };
 }
-
-export function resetModelsForTesting(): void {
-  lunaModel = undefined;
-  vertexModel = undefined;
-}

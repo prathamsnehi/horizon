@@ -40,10 +40,6 @@ extension Quest {
         return String(format: "%.1f mi radius", max(0.2, meters / 1_609.344))
     }
 
-    var completedDateLabel: String? {
-        completedAt?.formatted(.dateTime.month(.abbreviated).day().year())
-    }
-
     var liveCountdownText: String? {
         guard let expiresAt, isLiveDrop else { return nil }
         let remaining = expiresAt.timeIntervalSinceNow
@@ -130,34 +126,12 @@ extension BoldnessTier {
 
 }
 
-extension DiscoveryKind {
-    var badgeText: String {
-        switch self {
-        case .iconic: "MUST-SEE"
-        case .personal: "FOR YOU"
-        case .liveDrop: "LIVE DROP"
-        }
-    }
-}
-
 extension PerceivedBoldness {
     var displayName: String {
         switch self {
         case .easygoing: "Easygoing"
         case .justRight: "Just right"
         case .bold: "Bold"
-        }
-    }
-}
-
-extension TransportationMode {
-    var systemIconName: String {
-        switch self {
-        case .walking: "figure.walk"
-        case .bike: "bicycle"
-        case .publicTransport: "bus.fill"
-        case .car: "car.fill"
-        case .rideshare: "car.front.waves.up"
         }
     }
 }

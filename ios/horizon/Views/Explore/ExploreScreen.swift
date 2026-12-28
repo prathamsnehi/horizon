@@ -20,23 +20,12 @@ struct ExploreScreen: View {
     @Environment(\.accessibilityReduceMotion) private var reducedMotion
 
     @Environment(WorldStore.self) private var worldStore
-    @Environment(ExplorePrefetcher.self) private var prefetcher
     @Environment(\.modelContext) private var modelContext
 
     @State private var showAreaPicker = false
 
     private var currentTarget: AreaTarget {
-        if let profile = worldStore.profile,
-           let coord = profile.exploreCoordinate,
-           !profile.exploreAreaName.isEmpty {
-            return AreaTarget(
-                name: profile.exploreAreaName,
-                latitude: coord.latitude,
-                longitude: coord.longitude,
-                searchRadiusMeters: profile.defaultMobilityRadiusMeters
-            )
-        }
-        return AreaTarget(
+        AreaTarget.saved(worldStore.profile) ?? AreaTarget(
             name: mapModel.activeAreaName,
             latitude: mapModel.activeAreaCoordinate.latitude,
             longitude: mapModel.activeAreaCoordinate.longitude,
@@ -106,16 +95,6 @@ struct ExploreScreen: View {
             activePins: worldStore.activePins,
             reducedMotion: reducedMotion
         )
-        let target = AreaTarget(
-            name: area.name,
-            latitude: area.latitude,
-            longitude: area.longitude,
-            searchRadiusMeters: worldStore.profile?.defaultMobilityRadiusMeters ?? 6_000
-        )
-        Task {
-            await prefetcher.ensureAreaReady(for: target, forceRefresh: false, worldStore: worldStore, context: modelContext)
-            await prefetcher.refreshDailyLiveDropIfNeeded(for: target, worldStore: worldStore, context: modelContext)
-        }
     }
 }
 

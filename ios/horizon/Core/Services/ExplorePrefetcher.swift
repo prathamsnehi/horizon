@@ -1,16 +1,3 @@
-//
-//  ExplorePrefetcher.swift
-//  horizon
-//
-//  Unified single-flight client pre-fetcher and orchestration service for:
-//  - Silent 6-card area pre-fetching into SwiftData (0 ms Explore open feel)
-//  - On-demand Map "Explore this area" curation
-//  - On-demand Dim-Fog Tap ("Find Sidequests here") single-spot curation
-//  - Daily auto-surfaced Live Drops (3h–24h weather/time-aware)
-//
-//  Replaces legacy FirstGenerationLauncher and ExploreScreenModel cleanly.
-//
-
 import CoreLocation
 import Foundation
 import SwiftData
@@ -22,6 +9,13 @@ struct AreaTarget: Equatable, Hashable, Sendable {
     let searchRadiusMeters: Double
     var city: CityArea? = nil
     var preferredTravel: Double? = nil
+
+    @MainActor static func saved(_ profile: UserProfile?) -> AreaTarget? {
+        guard let profile, let coordinate = profile.exploreCoordinate,
+              !profile.exploreAreaName.isEmpty else { return nil }
+        return AreaTarget(name: profile.exploreAreaName, latitude: coordinate.latitude,
+                          longitude: coordinate.longitude, searchRadiusMeters: profile.defaultMobilityRadiusMeters)
+    }
 
     var coordinate: CLLocationCoordinate2D {
         CLLocationCoordinate2D(latitude: latitude, longitude: longitude)
@@ -50,13 +44,11 @@ enum AreaLoadState: Equatable {
 final class ExplorePrefetcher {
     private(set) var areaStates: [String: AreaLoadState] = [:]
     private(set) var spotLoadState: AreaLoadState = .idle
-    private(set) var liveDropRefreshing = false
     private(set) var liveDropError: String?
 
     @ObservationIgnored private let service = CloudFunctionService()
     @ObservationIgnored private let discovery = MapKitDiscoveryService.shared
     @ObservationIgnored private var inFlightAreas: [String: Task<Void, Never>] = [:]
-    @ObservationIgnored private var debounceTasks: [String: Task<Void, Never>] = [:]
     @ObservationIgnored private var spotTask: Task<UUID?, Never>?
     @ObservationIgnored private var liveDropTask: Task<Void, Never>?
     @ObservationIgnored private var recentArchetypes: [String] = []
@@ -68,19 +60,6 @@ final class ExplorePrefetcher {
     }
 
     // MARK: Silent Pre-Fetch & Explicit Area Curation
-
-    func scheduleDebouncedPrefetch(
-        for area: AreaTarget,
-        worldStore: WorldStore,
-        context: ModelContext
-    ) {
-        debounceTasks[area.key]?.cancel()
-        debounceTasks[area.key] = Task { [weak self] in
-            try? await Task.sleep(for: .milliseconds(500))
-            guard !Task.isCancelled, let self else { return }
-            await self.ensureAreaReady(for: area, forceRefresh: false, worldStore: worldStore, context: context)
-        }
-    }
 
     /// Single-flight area curation. If already cached (> 2 fresh cards), returns immediately.
     /// If already in-flight, attaches seamlessly to the existing Task (zero duplicate calls!).
@@ -114,13 +93,6 @@ final class ExplorePrefetcher {
         }
         inFlightAreas[area.key] = task
         await task.value
-    }
-
-    func cancelArea(areaKey: String) {
-        debounceTasks[areaKey]?.cancel()
-        inFlightAreas[areaKey]?.cancel()
-        inFlightAreas[areaKey] = nil
-        areaStates[areaKey] = .idle
     }
 
     func dismissAreaError(for areaKey: String) {
@@ -243,10 +215,8 @@ final class ExplorePrefetcher {
 
         let task = Task { [weak self] in
             guard let self else { return }
-            self.liveDropRefreshing = true
             self.liveDropError = nil
             defer {
-                self.liveDropRefreshing = false
                 self.liveDropTask = nil
             }
 

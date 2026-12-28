@@ -24,6 +24,7 @@ struct MainTabView: View {
         }
     }
 
+    @Environment(\.scenePhase) private var scenePhase
     @Environment(WorldStore.self) private var worldStore
     @Environment(ExplorePrefetcher.self) private var prefetcher
     @Environment(\.modelContext) private var modelContext
@@ -74,11 +75,14 @@ struct MainTabView: View {
             }
         }
         .tint(Color("AppPrimary"))
-        .task {
-            warmHomeArea()
-        }
-        .onChange(of: worldStore.profile?.exploreAreaName) {
-            warmHomeArea()
+        .task(id: scenePhase == .active ? AreaTarget.saved(worldStore.profile) : nil) {
+            guard scenePhase == .active, let target = AreaTarget.saved(worldStore.profile) else { return }
+            // Coalesce foreground, onboarding and area changes. An open deck loads immediately.
+            try? await Task.sleep(for: .milliseconds(500))
+            guard !Task.isCancelled else { return }
+            await prefetcher.ensureAreaReady(for: target, forceRefresh: false, worldStore: worldStore, context: modelContext)
+            guard !Task.isCancelled else { return }
+            await prefetcher.refreshDailyLiveDropIfNeeded(for: target, worldStore: worldStore, context: modelContext)
         }
     }
 
@@ -90,23 +94,6 @@ struct MainTabView: View {
         mapModel.selectedPinID = nil
         mapModel.tappedDimCoordinate = nil
         mapModel.focusPin(at: quest.coordinate, offsetForCard: false, reducedMotion: reducedMotion)
-    }
-
-    private func warmHomeArea() {
-        guard let profile = worldStore.profile,
-              let coord = profile.exploreCoordinate,
-              !profile.exploreAreaName.isEmpty else { return }
-
-        let target = AreaTarget(
-            name: profile.exploreAreaName,
-            latitude: coord.latitude,
-            longitude: coord.longitude,
-            searchRadiusMeters: profile.defaultMobilityRadiusMeters
-        )
-        prefetcher.scheduleDebouncedPrefetch(for: target, worldStore: worldStore, context: modelContext)
-        Task {
-            await prefetcher.refreshDailyLiveDropIfNeeded(for: target, worldStore: worldStore, context: modelContext)
-        }
     }
 }
 

@@ -69,9 +69,9 @@
     and local POI density (`110–3,000 m`), plus deterministic local preference
     history passed from iOS.
 - **Client-Driven Silent Pre-Fetch (`ExplorePrefetcher`):** Keeps a 6-card
-  `.available` SwiftData buffer and daily Live Drop warm in the background
-  (single-flight coalesced by quantized `areaKey`, 500 ms area-switch debounce,
-  shared in-flight progress).
+  `.available` SwiftData buffer and daily Live Drop warm in the background.
+  MainTabView debounces the active saved area for 500 ms. Opening a deck loads immediately with
+  shared in-flight requests keyed by area.
 
 ## 3. World-Scale Multi-Zoom Map Engine
 

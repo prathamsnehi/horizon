@@ -42,10 +42,6 @@ export interface TraceInit {
 
 const als = new AsyncLocalStorage<TraceContext>();
 
-export function currentTrace(): TraceContext | undefined {
-  return als.getStore();
-}
-
 export function setTraceField(
   patch: Partial<Pick<TraceContext, "outcome" | "error" | "meta">>,
 ): void {

@@ -64,18 +64,6 @@ struct horizonApp: App {
             .onChange(of: scenePhase) { _, newPhase in
                 guard newPhase == .active else { return }
                 worldStore.refresh()
-                if hasCompletedOnboarding, let profile = worldStore.profile, let coord = profile.exploreCoordinate {
-                    let target = AreaTarget(
-                        name: profile.exploreAreaName,
-                        latitude: coord.latitude,
-                        longitude: coord.longitude,
-                        searchRadiusMeters: profile.defaultMobilityRadiusMeters
-                    )
-                    Task {
-                        await prefetcher.ensureAreaReady(for: target, forceRefresh: false, worldStore: worldStore, context: sharedContainer.mainContext)
-                        await prefetcher.refreshDailyLiveDropIfNeeded(for: target, worldStore: worldStore, context: sharedContainer.mainContext)
-                    }
-                }
             }
         }
         .modelContainer(sharedContainer)

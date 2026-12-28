@@ -3,10 +3,9 @@
 Horizon turns the world around you into a map you uncover by going out on
 real-world **Sidequests**—built for people who dare to adventure.
 
-The [map demo](design.md#map-demo) previews the satellite map on the first tab.
-The live world-unlock loop, multi-scale regional progress, and clean-slate
-Sidequest engine below are our active build plan. See
-[existing quest flows](old/README.md) for the legacy app still in the repo.
+Map is the home tab. Explore suggests places to pin, and Logbook keeps the
+memories that unlock the map. See [the product changes and website](website.md)
+for a comparison with the earlier quest flow.
 
 ## Brand soul
 

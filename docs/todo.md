@@ -15,6 +15,10 @@ Simulator (`horizon` scheme, 0 errors/warnings) and backend (`45/45` Jest tests
 - [ ] **Switch weather provider to Apple WeatherKit (pre-commercial launch):** Swap `functions/src/integrations/weather.ts` from Open-Meteo (non-commercial dev tier) to Apple WeatherKit before commercial App Store launch.
 - [ ] **Real-device QA & verification:** Run end-to-end live-backend smoke test on a physical iPhone (live `planArchetypes`, `area`, `spot`, `liveDrop`, CloudKit multi-device sync, thermals/power at 120 Hz for GPU SDF fog and Hybrid Pin Handoff, Alaska/Hawaii framing on iOS 18.6+).
 
+## Completed website work
+
+- [x] Replace the pre-rebrand public site and media with the [map-first showcase](website.md), restore the pinned desktop walkthrough and stacked mobile clips, and retain TestFlight, privacy, and aggregate site counters.
+
 ## Completed (Stages 1–5)
 
 - [x] **Stage 1:** Clean-slate Hybrid Normalized CloudKit-safe SwiftData models (`Quest`, `QuestPhoto`, `UserProfile`), deterministic `BoldnessProgression`, universal `RegionProgress`, `WorldStore` projection, UUID-keyed `PhotoCache`, and `MKMapItemHydrator`.

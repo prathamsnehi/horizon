@@ -52,26 +52,6 @@
   --color-q50: rgb(134 182 239);
   --color-q95: rgb(57 135 229);
 
-  /* ── Marketing site palette (the public `/` route) — warm/editorial. Separate
-     from the dashboard roles above; used as Tailwind tokens (bg-peach, text-ink…). */
-  --color-paper: #fbf8f3; /* page + phone-screen background */
-  --color-paper-warm: #fcfaf4; /* polaroid card stock */
-  --color-ink: #211d18; /* primary text, dark buttons */
-  --color-ink-body: #4a4338; /* body copy */
-  --color-ink-muted: #6e6659; /* nav links, secondary copy */
-  --color-ink-faint: #8a8073; /* meta, captions, footer */
-  --color-ink-hand: #8a6b4a; /* handwritten aside */
-  --color-peach: #ffb693; /* brand — CTA fill, pins, eyebrow */
-  --color-rust: #a0552a; /* peach's readable-on-light sibling */
-  --color-forest: #4a7a5c; /* "COMPLETED" state only */
-
-  /* Marketing type families (loaded via index.html <link>). Hanken Grotesk =
-     one crisp humanist sans across display/body/CTA; Caveat for asides. */
-  --font-display: "Hanken Grotesk", system-ui, -apple-system, sans-serif;
-  --font-body-warm: "Hanken Grotesk", system-ui, -apple-system, sans-serif;
-  --font-condensed: "Hanken Grotesk", system-ui, -apple-system, sans-serif;
-  --font-hand: "Caveat", cursive;
-
   /* Type */
   --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
@@ -91,8 +71,6 @@
     height: 100%;
   }
 
-  /* Dark dashboard theme is the <body> default; the marketing route (Home.tsx)
-     overrides <body> to the light palette per-route and reverts on unmount. */
   body {
     @apply bg-page text-fg font-sans antialiased;
   }
@@ -117,89 +95,5 @@
      default proportional figures. */
   .nums {
     font-variant-numeric: tabular-nums;
-  }
-}
-
-/* ── Lenis smooth scroll (marketing route only; classes are added to <html>
- * while Home is mounted, removed on unmount so /admin scrolls natively). */
-html.lenis,
-html.lenis body {
-  height: auto;
-}
-.lenis.lenis-smooth {
-  scroll-behavior: auto !important;
-}
-.lenis.lenis-smooth [data-lenis-prevent] {
-  overscroll-behavior: contain;
-}
-.lenis.lenis-stopped {
-  overflow: hidden;
-}
-
-/* ── Marketing site (the public `/` route) ──────────────────────────────────
- * Home.tsx themes <body> to the light palette per-route; these rules cover what
- * inline styles can't — pseudo-classes and keyframes. */
-.hz-site a {
-  color: #211d18;
-}
-.hz-site a:hover {
-  color: #a0552a;
-}
-
-/* Warm selection + visible keyboard focus for the light marketing theme. */
-.hz-site ::selection {
-  background: rgba(255, 182, 147, 0.45);
-  color: #211d18;
-}
-.hz-site a:focus-visible,
-.hz-site button:focus-visible,
-.hz-site input:focus-visible {
-  outline: 2px solid #a0552a;
-  outline-offset: 3px;
-  border-radius: 8px;
-}
-
-/* Anchor targets clear the sticky header when jumped to. */
-.hz-site section[id],
-.hz-site [id="get"] {
-  scroll-margin-top: 84px;
-}
-/* The pinned showcase must land flush at its own top: its content already keeps
-   clear of the nav internally, and any margin here leaves the hero in view and
-   starts the scroll-scrub part-way in. */
-.hz-site #steps {
-  scroll-margin-top: 0;
-}
-
-/* Animated underline for the header nav links. */
-.hz-nav-link {
-  position: relative;
-}
-.hz-nav-link::after {
-  content: "";
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: -5px;
-  height: 1.5px;
-  background: #a0552a;
-  transform: scaleX(0);
-  transform-origin: left center;
-  transition: transform 0.28s cubic-bezier(0.16, 1, 0.3, 1);
-}
-.hz-nav-link:hover::after {
-  transform: scaleX(1);
-}
-
-/* Honour reduce-motion for any CSS animation/transition on the marketing site.
-   Motion-library animations are handled by the <MotionConfig reducedMotion="user">
-   wrapper in Home.tsx. */
-@media (prefers-reduced-motion: reduce) {
-  .hz-site *,
-  .hz-site *::before,
-  .hz-site *::after {
-    animation-duration: 0.001ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.001ms !important;
   }
 }

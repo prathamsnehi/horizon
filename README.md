@@ -1,117 +1,45 @@
 # Horizon
 
-**A full-stack iPhone app that turns the edges of a user's comfort zone into
-small, real-world quests.**
+**Horizon is an iPhone app for discovering real-world Sidequests and uncovering a personal map.**
 
 [Website](https://usehorizon.app) ·
 [TestFlight](https://testflight.apple.com/join/brUjqFkr) ·
 [Privacy](https://usehorizon.app/privacy)
 
-<img src="media/demo.gif" alt="Horizon on iOS: choosing comfort-zone edges, receiving a quest, and committing to it" width="280">
-
-Horizon asks what makes someone hesitate, along with their interests, city,
-budget, and transportation constraints. It uses that context to generate a
-small set of practical quests—often tied to real nearby places—then gives the
-user a private space to commit to one, complete it, and reflect with photos and
-a journal entry.
-
-This repository contains the complete product: the native iOS application, its
-serverless generation backend, the public website, and an internal operations
-dashboard.
-
 ## Product flow
 
-1. **Onboarding** identifies comfort-zone edges and practical preferences.
-2. **Explore** presents generated quests in a nondestructive swipe deck.
-3. **Quest** holds one active commitment, with place and travel context when
-   relevant.
-4. **Completion and Logbook** preserve photos and reflections in the user's
-   private SwiftData/CloudKit store.
+1. Choose an area and set your tastes, budget, mobility and boldness.
+2. Find a Sidequest on the satellite map or swipe through Explore. Pin several
+   places and try a time-limited Live Drop.
+3. Go out, add a photo to a pin and complete the Sidequest. Fog clears around
+   the place and the photo becomes a memory pin.
+4. Open the private Logbook to revisit an outing, or zoom out to see progress
+   across states, regions and countries.
 
-The product is intentionally not a social network: there are no feeds, public
-profiles, streaks, or engagement mechanics. The focus is choosing an action and
-following through.
+[Watch the Chicago walkthrough](https://usehorizon.app/#steps) ·
+[See what changed](docs/website.md)
 
-## Engineering scope
+## iOS and backend
 
-| Domain | Technologies | Responsibility in Horizon |
-| --- | --- | --- |
-| Native iOS | Swift, SwiftUI, SwiftData, CloudKit, MapKit | Onboarding, quest discovery, lifecycle state, offline content, photos, journaling, and native platform integration |
-| Backend and AI | TypeScript, Firebase Cloud Functions, Firestore, Cloud Tasks, Vercel AI SDK, Zod, Google Places | Authenticated generation APIs, place resolution, model routing, pre-generation, rate limiting, and observability |
-| Web frontend | React, Vite, Tailwind CSS, Motion | Public product showcase, privacy policy, responsive interactions, and aggregate website analytics |
-| Internal tooling and delivery | Firebase Auth, App Check, Secret Manager, Firestore Rules, GitHub Actions | Admin authorization, operational dashboards, secret binding, deployment, and environment safeguards |
+The SwiftUI app uses MapKit for discovery and satellite previews and Metal for
+fog. SwiftData stores profiles, Sidequests and photos with private CloudKit
+sync. The app derives map progress and adaptive boldness from completed outings.
 
-## iOS application — Swift and SwiftUI
+The Node 22 Firebase backend provides the authenticated `generateQuests`
+callable, weather context for Live Drops, model routing through TokenRouter and
+Vertex AI, request limits, operational traces and aggregate site counters.
 
-The iOS client is a native SwiftUI application organized around SwiftData
-models, focused screen models, and small services for external work.
-
-- **Local-first persistence.** `UserProfile` and `Quest` live in SwiftData and
-  mirror to the user's private CloudKit database. Existing quests and the
-  logbook remain usable offline; location and journal photos use external
-  storage on the models rather than a parallel file-management layer.
-- **Explicit lifecycle rules.** Model and screen logic enforce one active quest,
-  nondestructive left swipes, safe swapping, separate replacement lanes for
-  curated and user-described quests, and append-only onboarding generation.
-- **Typed async service boundary.** Codable request/response types isolate the
-  Firebase callable contract. The service establishes anonymous Auth, maps
-  transport and Functions failures into app-level errors, reconciles server
-  retry times, and decodes place photos once for persistent offline display.
-- **Structured concurrency.** An actor coalesces concurrent anonymous sign-in
-  attempts, while the first generation runs independently of the onboarding
-  walkthrough so network latency does not block product education.
-- **Native platform work.** The app uses MapKit city search and maps, camera and
-  photo-library capture, App Check debug/App Attest modes, typed navigation,
-  adaptive SwiftUI layouts, and light/dark design tokens.
-
-More detail: [`docs/old/ios/architecture.md`](docs/old/ios/architecture.md) and
-[`docs/old/ios/design.md`](docs/old/ios/design.md).
-
-## Backend — TypeScript and Firebase
-
-The backend is a Firebase Cloud Functions gen 2 service on Node 22. Its deployed
-surface includes two authenticated quest-generation callables, a Cloud Tasks
-worker that prepares the next curated batch, and an aggregate marketing-metrics
-endpoint.
-
-- **Clear system boundaries.** Firebase concerns stay in controllers, quest
-  orchestration stays in framework-light services, and Firestore, Places, and
-  model providers sit behind integrations. Pure validation, distance, hashing,
-  schema, prompt, and rate-limit logic can be tested without live services.
-- **Cache-first generation.** A curated request can consume a profile-matched,
-  TTL-validated Firestore batch. The next batch is produced asynchronously by a
-  Cloud Task; a cache or queue miss remains correct because synchronous
-  generation is always available.
-- **Failure-safe quotas.** Requests validate before spend, reserve a short
-  transactional pending slot, and commit the rolling 24-hour stamp only after
-  delivery. Failures release the reservation or allow it to expire, preventing
-  a failed request from consuming the user's daily opportunity.
-- **Provider-aware model routing.** Structured outputs are validated with Zod,
-  candidate models are ordered by recorded quota headroom, and transient or
-  schema failures move to the next provider. SDK retries are disabled so the
-  router—not a hidden retry loop—owns failover behavior.
-- **Graceful degradation.** Missing Places results are dropped, generic quests
-  fill a short batch, unresolved described locations fall back to a
-  location-free quest, photo attachment is best-effort, and pre-generation
-  failure does not fail the current request.
-- **Privacy-aware observability.** Request-scoped traces capture pipeline timing
-  and provider attempts while excluding stable identities, profile hashes,
-  additional context, rendered prompts, and media bytes. The documentation
-  calls this data de-identified rather than claiming it is fully anonymous.
-
-More detail: [`docs/old/engineering/architecture/backend.md`](docs/old/engineering/architecture/backend.md),
-[`docs/old/engineering/architecture/observability.md`](docs/old/engineering/architecture/observability.md), and the
-canonical [`API contract`](docs/old/engineering/architecture/api-contracts.md).
+See the [architecture](docs/architecture.md) and [API contracts](docs/api-contracts.md).
 
 ## Web frontend — React and Vite
 
 The web application serves three deliberately different surfaces from one
 React/Vite project:
 
-- **`/` — public showcase.** A responsive marketing page uses a scroll-driven
-  iPhone walkthrough on desktop and four normally scrolling, auto-playing video
-  steps below 860px. Posters cover mobile loading, reduced-motion visitors see
-  stills, and the page leads from product explanation to TestFlight.
+- **`/` — public showcase.** A Three.js globe, illustrated photo pins and
+  four simulator clips show how an outing unlocks the map. Scrolling controls
+  the walkthrough on desktop. Phones play each step as it enters view.
+  Reduced motion uses stills. The site links to the TestFlight invitation.
 - **`/privacy` — product policy.** A lightweight, Firebase-free route explains
   the app and website data boundaries in plain language.
 - **`/admin` — operations console.** A protected dashboard presents generation
@@ -137,6 +65,7 @@ More detail: [`hosting/AGENTS.md`](hosting/AGENTS.md) and
 ```mermaid
 flowchart LR
     subgraph Client[SwiftUI iOS client]
+        I[MapKit discovery and previews]
         A[Onboarding and profile]
         B[Explore and quest lifecycle]
         C[SwiftData and private CloudKit]
@@ -146,9 +75,8 @@ flowchart LR
         D[Callable controllers]
         E[Quest services]
         F[LLM router]
-        G[Google Places]
+        G[Weather for Live Drops]
         H[Firestore cache and limits]
-        I[Cloud Tasks pre-generation]
         J[De-identified traces]
     end
 
@@ -164,7 +92,7 @@ flowchart LR
     E --> F
     E --> G
     D --> H
-    D --> I
+    B --> I
     D --> J
     K -->|Aggregate beacon| D
     L -->|Auth and Firestore rules| J
@@ -178,7 +106,7 @@ functions/      TypeScript Cloud Functions, tests, and provider integrations
 hosting/        React/Vite public site and admin dashboard
 firestore/      Security rules and composite indexes
 extensions/     Firebase extension configuration
-docs/           New product direction; docs/old/ documents the implemented app
+docs/           Map-first product and engineering guides, plus historical references
 ```
 
 Codex-oriented repository guidance begins in [`AGENTS.md`](AGENTS.md), with
@@ -209,7 +137,4 @@ in [`ios/README.md`](ios/README.md).
 Operational setup, secrets, and external release state are intentionally kept
 out of this overview. They live under [`docs/old/engineering/operations/`](docs/old/engineering/operations/).
 
-Start with the [documentation index](docs/README.md). This overview describes
-the app as implemented, which the [old-version docs](docs/old/README.md) cover in
-detail. Map opens with a [six-city demo](docs/design.md#map-demo).
-The [vision](docs/vision.md) covers the next steps for live exploration.
+Start with the [documentation index](docs/README.md).

@@ -10,6 +10,11 @@
 | **4. Map-Centric UX, Multi-Active Deck & Live Drops** | Done | Frictionless map-home experience with inline completion, instant Explore, and calm loading. | Floating non-modal Sidequest card w/ inline photo upload & instant reveal handoff + root native modals, 6-card multi-active Explore deck + Undo toast, single-flight silent `ExplorePrefetcher`, daily 3–24 h Live Drops, minimalistic premium loading states, updated Logbook & Settings. |
 | **5. Kinetic Onboarding & Repo Cleanup** | Done | Fast, cohesive first-run experience straight onto the 100% dim map, plus synced docs. | Interactive "Tap to Unlock" hero (real `Discovery.metal` wave), 8-card Taste Swipe Deck (early `"Done"`), Boldness/Mobility/Budget calibration, debounced Explore Area Search + action-triggered location access, legacy cleanup & synced docs. |
 
+## Public website
+
+The [map-first showcase](website.md) is implemented with a Three.js Earth,
+four scroll-driven clips of a Chicago Sidequest, and a revised privacy page.
+
 ## Planned post-v1 (v1.1 / v1.5)
 
 - **Apple Intelligence (`FoundationModels`) — Private Logbook Story Chapters (v1.1):** On-device 2-sentence city/trip chapter recaps in Logbook once Apple Intelligence hardware is available for real thermal/memory QA alongside satellite `MKMapView`.
@@ -25,6 +30,4 @@
 - Multi-stop trails / expeditions chaining several unlocks.
 - Optional sharing / friends overlays.
 
-Deferred engineering work on the old backend lives in the
-[old engineering backlog](old/engineering/planning/roadmap.md) until Stage 2
-replaces it.
+The [old engineering backlog](old/engineering/planning/roadmap.md) tracks historical work on the previous backend.

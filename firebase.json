@@ -52,7 +52,7 @@
         ]
       },
       {
-        "source": "/hero/**",
+        "source": "/earth/**",
         "headers": [
           {
             "key": "Cache-Control",

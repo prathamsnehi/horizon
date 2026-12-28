@@ -17,6 +17,7 @@ struct MapScreen: View {
 
     private enum Panel {
         case list
+        case progress(metro: Bool)
         case detail(Quest, preview: Bool)
         case area(AreaTarget)
     }
@@ -27,6 +28,11 @@ struct MapScreen: View {
     @State private var pendingMemory: Quest?
     @State private var completedQuest: Quest?
     @State private var lastScoutedSpotCoord: CLLocationCoordinate2D?
+
+    private var selection: [Double] {
+        let anchor = worldStore.profile?.exploreCoordinate ?? model.activeAreaCoordinate
+        return [anchor.latitude, anchor.longitude]
+    }
 
     private var mapAvailable: Bool { model.camera.failure == nil }
 
@@ -90,7 +96,7 @@ struct MapScreen: View {
                 model.tappedDimCoordinate = nil
             }
         }
-        .onChange(of: worldStore.profile?.exploreAreaName) {
+        .onChange(of: selection) {
             model.syncProfileAreaChange(
                 worldStore.profile,
                 pockets: worldStore.fogPockets,
@@ -105,6 +111,27 @@ struct MapScreen: View {
         .onDisappear {
             visible = false
             model.camera.animateFog = false
+        }
+        .task(id: selection) {
+            let point = CLLocationCoordinate2D(latitude: selection[0], longitude: selection[1])
+            let tags = await WorldAtlas.shared.tagOffline(coordinate: point)
+            guard !Task.isCancelled else { return }
+            let atlas = await CityAtlasService.shared.resolve(point, name: model.activeAreaName, country: tags.countryCode)
+            guard !Task.isCancelled else { return }
+            let awaitingFrame = model.awaitingCityFrame
+            model.camera.progress = CityProgress(atlas: atlas, pins: worldStore.completedPins.map { ($0.id, $0.coordinate) })
+            if awaitingFrame && model.camera.perspective.isUrban {
+                model.navigate(.city, pockets: [], activePins: [], reducedMotion: reducedMotion)
+            }
+        }
+        .onChange(of: worldStore.completedPins) {
+            if let atlas = model.camera.progress?.atlas {
+                model.camera.progress = CityProgress(atlas: atlas, pins: worldStore.completedPins.map { ($0.id, $0.coordinate) })
+            }
+        }
+        .onChange(of: model.camera.perspective) {
+            model.tappedDimCoordinate = nil
+            prefetcher.cancelSpot()
         }
         // Reveal choreography: frame unlocked pocket -> settle -> trigger 1.2s GPU SDF wave!
         .task(id: revealPocket?.id) {
@@ -122,6 +149,18 @@ struct MapScreen: View {
             set: { if !$0 { panel = nil } }
         ), onDismiss: finishDismissal) {
             switch panel {
+            case .progress(let metro):
+                if let progress = model.camera.progress {
+                    CityProgressSheet(progress: progress, isMetro: metro, onExplore: exploreCity, onZoomOut: {
+                        panel = nil
+                        model.navigate(.metro, pockets: [], activePins: [], reducedMotion: reducedMotion)
+                    }, onMemory: { quest in
+                        pendingMemory = quest
+                        panel = nil
+                    })
+                    .presentationDetents([.medium, .large])
+                    .presentationDragIndicator(.visible)
+                }
             case .area(let target):
                 ExploreAreaDeckSheet(target: target) { focusAndOpen($0) }
                     .presentationDetents([.large])
@@ -196,7 +235,22 @@ struct MapScreen: View {
                 },
                 onDismiss: { prefetcher.cancelSpot() }
             )
-        } else if model.camera.perspective == .nearby {
+        } else if model.camera.perspective.isUrban {
+            if let progress = model.camera.progress {
+                let metro = model.camera.perspective == .metro
+                let area = metro ? progress.atlas.metro : progress.atlas.city
+                let score = metro ? progress.metro : progress.city
+                Button { panel = .progress(metro: metro) } label: {
+                    HStack {
+                        Text(metro ? progress.atlas.metroName : area.name).lineLimit(1)
+                        Text("\(score.percentage)%").monospacedDigit().bold()
+                        Image(systemName: "chevron.up").font(.caption.bold())
+                    }
+                }.mapButton()
+            } else {
+                ProgressView("Finding city…").padding().background(.regularMaterial, in: Capsule())
+            }
+        } else if model.camera.perspective == .local {
             nearbyBottomDock
         }
     }
@@ -289,6 +343,13 @@ struct MapScreen: View {
                 onOpenMemory(quest)
             }
         }
+        model.onTapCity = { area in
+            if area == model.camera.progress?.atlas.city {
+                panel = .progress(metro: false)
+            } else {
+                exploreCity(area)
+            }
+        }
         model.onTapDimFog = { coord in
             if panel != nil {
                 panel = nil
@@ -297,6 +358,13 @@ struct MapScreen: View {
             prefetcher.cancelSpot()
             model.tappedDimCoordinate = coord
         }
+    }
+
+    private func exploreCity(_ area: CityArea) {
+        let origin = area == model.camera.progress?.atlas.city ? model.activeAreaCoordinate : area.center
+        panel = .area(AreaTarget(name: area.name, latitude: origin.latitude, longitude: origin.longitude,
+                                 searchRadiusMeters: area.discoveryRadius, city: area,
+                                 preferredTravel: worldStore.profile?.defaultMobilityRadiusMeters))
     }
 
     private func focusAndOpen(_ quest: Quest, preview: Bool = false) {

@@ -27,7 +27,7 @@ they might adventure next.
 ## Multi-scale map states
 
 - **Day 1:** 100% dim map until the first Sidequest is completed.
-- **Street / city (`< 35 km`):** Seamless organic GPU cloud fog pockets
+- **Local (`< 12 km`):** Seamless organic GPU cloud fog pockets
   that melt together when adjacent, distinct pin grammar—sculpted warm-peach
   teardrops for active pinned Sidequests (selected-only label chip), frosted
   obsidian countdown capsules for Live Drops (max 1 active), and completed
@@ -36,7 +36,8 @@ they might adventure next.
   immediate neighborhood is mostly explored, initial open and re-center gently
   frame out (staying inside street fog) to keep the nearest dark edge or active
   pins visible.
-- **US States, 4 US Census Regions & Globe (`>= 35 km`):** Unexplored land sits
+- **[City and Metro](city-metro.md)** combine progressive illumination with local fog. A native progress sheet links to memories and discovery. The selected city brightens fully on completion while Local keeps its street fog.
+- **US States, 4 US Census Regions & Globe (from 650 km):** Unexplored land sits
   under a borderless dark veil (`strokeColor = nil`) across all non-US and US
   layers; explored regions lift cleanly to pure crystal-clear satellite Earth
   with frosted dark-material `%` pills (shown only when explored > 0% and wide
@@ -51,8 +52,8 @@ interactive onboarding preview still demonstrates how a visit clears fog.
 ## Screens
 
 - **Map.** New users can find a first Sidequest even when a Live Drop is
-  present. The view menu offers City, Region and Globe. Choosing City
-  recenters on the saved area. Panning or tapping dim ground can launch local
+  present. The view menu offers Local, City, Region and Globe. Local and City
+  follow the saved area. Zooming out of City reveals Metro when available. Panning or tapping dim ground can launch local
   discovery without changing that area.
 - **On Your Map.** With multiple results, a native list separates pinned
   Sidequests from Live Drops. One result opens directly. The list and details

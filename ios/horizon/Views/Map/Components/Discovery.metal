@@ -134,6 +134,8 @@ static half4 evaluateFogCore(
     }
 
     float2 field = weather(tile, ground, time, resolution, phaseA, phaseB);
+    // At city altitudes the smallest cloud banks alias into pixel noise.
+    field.x = mix(field.x, 0.45, smoothstep(12.0, 55.0, resolution));
     half opacityOfFog = mix(0.70h, 0.87h, half(field.x));
     half4 fog = mix(shade, highlight, half(field.x)) * opacityOfFog;
     float shift = staticEdgeShift(tile, ground, phaseA);

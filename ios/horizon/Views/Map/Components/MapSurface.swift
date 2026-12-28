@@ -34,6 +34,8 @@ final class MapSurface: UIView, MKMapViewDelegate, UIGestureRecognizerDelegate {
     private let map = MKMapView()
     private let fog: FogMetalView
     private let pinLayer = PinLayerView()
+    private var urbanOverlay: MKMultiPolygon?
+    private var urbanID: String?
     private var regionalManager: RegionalOverlayManager?
 
     private weak var lastWorldStore: WorldStore?
@@ -500,12 +502,19 @@ final class MapSurface: UIView, MKMapViewDelegate, UIGestureRecognizerDelegate {
 
     @objc private func handleMapTap(_ recognizer: UITapGestureRecognizer) {
         guard recognizer.state == .ended else { return }
-        // Only enable dim-fog tap-to-Sidequest inside street/city fog zoom (< 35 km).
-        guard camera.pose.distance < 35_000 else { return }
+        guard camera.perspective == .local || camera.perspective.isUrban else { return }
         let point = recognizer.location(in: map)
         let coord = map.convert(point, toCoordinateFrom: map)
         guard CLLocationCoordinate2DIsValid(coord) else { return }
-        model.onTapDimFog?(coord)
+        if camera.perspective.isUrban {
+            if let place = camera.progress?.atlas.municipality(at: coord) {
+                model.onTapCity?(place)
+            } else if camera.perspective == .city {
+                model.onTapDimFog?(coord)
+            }
+        } else {
+            model.onTapDimFog?(coord)
+        }
     }
 
     // MARK: MKMapViewDelegate (Strictly Read-Only — Never Calls setCamera!)
@@ -534,6 +543,7 @@ final class MapSurface: UIView, MKMapViewDelegate, UIGestureRecognizerDelegate {
     }
 
     private func refreshGPUFog(worldStore: WorldStore) {
+        syncUrbanOverlay()
         let opacity = camera.fogOpacity
         fog.isHidden = opacity <= 0.001
         guard !fog.isHidden else {
@@ -559,6 +569,35 @@ final class MapSurface: UIView, MKMapViewDelegate, UIGestureRecognizerDelegate {
         }
         // Synchronous atomic Metal render inside the exact same CA frame as MKMapView!
         fog.syncAndRenderNow()
+    }
+
+    private func syncUrbanOverlay() {
+        let area: CityArea? = switch camera.perspective {
+        case .city: camera.progress?.atlas.city
+        case .metro: camera.progress?.atlas.metro
+        default: nil
+        }
+        if urbanID != area?.id {
+            if let urbanOverlay { map.removeOverlay(urbanOverlay) }
+            urbanOverlay = nil
+            urbanID = area?.id
+            if let area, !area.polygons.isEmpty {
+                // Shade surrounding land, leaving the selected city clear as its fog recedes.
+                let box = area.bounds
+                let margin = MKMapPointsPerMeterAtLatitude(area.center.latitude) * 600_000
+                let rect = box.insetBy(dx: -margin, dy: -margin).intersection(.world)
+                let corners = [MKMapPoint(x: rect.minX, y: rect.minY), MKMapPoint(x: rect.maxX, y: rect.minY),
+                               MKMapPoint(x: rect.maxX, y: rect.maxY), MKMapPoint(x: rect.minX, y: rect.maxY)]
+                let veil = MKPolygon(points: corners, count: corners.count, interiorPolygons: area.polygons)
+                let overlay = MKMultiPolygon([veil])
+                urbanOverlay = overlay
+                map.addOverlay(overlay, level: .aboveLabels)
+            }
+        }
+        if let urbanOverlay {
+            let d = camera.pose.distance
+            map.renderer(for: urbanOverlay)?.alpha = min(1, max(0, (d - 12_000) / 6000), max(0, (650_000 - d) / 100_000))
+        }
     }
 
     private func refreshPins(worldStore: WorldStore) {
@@ -622,6 +661,13 @@ final class MapSurface: UIView, MKMapViewDelegate, UIGestureRecognizerDelegate {
     // MARK: Renderers & Native Globe Annotations
 
     func mapView(_ mapView: MKMapView, rendererFor overlay: MKOverlay) -> MKOverlayRenderer {
+        if let urbanOverlay, overlay === urbanOverlay {
+            let renderer = MKMultiPolygonRenderer(multiPolygon: urbanOverlay)
+            renderer.lineWidth = 0
+            renderer.fillColor = UIColor.black.withAlphaComponent(0.35)
+            renderer.alpha = 1
+            return renderer
+        }
         if let regional = regionalManager?.renderer(for: overlay) {
             return regional
         }

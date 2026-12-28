@@ -10,7 +10,7 @@ struct MapControls: View {
         HStack {
             Spacer()
             Menu {
-                ForEach(MapPerspective.allCases, id: \.self) { level in
+                ForEach(MapPerspective.allCases.filter { $0 != .metro }, id: \.self) { level in
                     Button(level.accessibilityTitle, systemImage: level.icon) {
                         model.navigate(level, pockets: worldStore.fogPockets,
                                        activePins: worldStore.activePins, reducedMotion: reducedMotion)

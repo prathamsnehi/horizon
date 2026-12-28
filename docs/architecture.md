@@ -99,6 +99,8 @@ pre-launch, so Stage 1–5 schemas and endpoints replace legacy structures clean
   with Mercator clustering + `9 pt -> 44 pt` thumbnail morph, handing off to
   native `MKAnnotationView` at `>= 38 km`).
 
+- **[City and Metro](city-metro.md).** `CityAtlasService` resolves the selected coordinate on a background actor. `CityProgress` projects completed pins into independent local scores. The map uses the same boundaries for framing, highlighting, taps and candidate filtering.
+
 ## 4. Map UX & Onboarding
 
 - **Navigation.** `MainTabView` owns the tab and navigation paths. Let’s Go
@@ -106,7 +108,7 @@ pre-launch, so Stage 1–5 schemas and endpoints replace legacy structures clean
   Map consumes this ID once. Pin alone leaves the user in the deck. Both
   actions use the existing active status. Changing area clears pending focus.
 - **Sheet presentation.** `MapScreen` routes one sheet between the list,
-  panned deck and quest details. Map interaction is available behind a medium
+  area deck, city and metro progress, and quest details. Map interaction is available behind a medium
   list or clean detail sheet. Keep the satellite map independent of keyboard
   insets. The detail presents Place Info, camera and photo selection.
 - **Completion.** Scope `CompletionFlowModel` to the quest ID. Protect edits

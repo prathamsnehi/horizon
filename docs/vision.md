@@ -75,6 +75,7 @@ that unlock the map. See [screens and map states](design.md).
   pockets anchored to each completed Sidequest, sized dynamically from
   `~110 m` in dense urban cores up to `~3,000 m` in sparse/rural areas based on
   outing scope, boldness bonus, and local POI density.
+- **How do I finish a city?** Complete 10–20 Sidequests depending on its size. Zoom out to discover neighbors and complete the [metro](city-metro.md) with 20–35 Sidequests across at least two cities. Zoom back in to relive individual memories.
 - **How does regional exploration work?** US-first with full global support:
   bundled US 4 Census Regions (AK/HI included in West), 50 US States + DC, and
   World Countries lit by a forgiving saturating curve so even a handful of

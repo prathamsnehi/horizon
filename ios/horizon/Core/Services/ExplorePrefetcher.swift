@@ -20,6 +20,8 @@ struct AreaTarget: Equatable, Hashable, Sendable {
     let latitude: Double
     let longitude: Double
     let searchRadiusMeters: Double
+    var city: CityArea? = nil
+    var preferredTravel: Double? = nil
 
     var coordinate: CLLocationCoordinate2D {
         CLLocationCoordinate2D(latitude: latitude, longitude: longitude)
@@ -27,6 +29,7 @@ struct AreaTarget: Equatable, Hashable, Sendable {
 
     /// Quantized ~3–4 km bucket key for SwiftData caching & single-flight coalescing.
     var key: String {
+        if let city { return "city-" + city.id }
         let latQ = Int((latitude * 25).rounded())
         let lonQ = Int((longitude * 25).rounded())
         return "\(latQ),\(lonQ)"
@@ -334,6 +337,7 @@ final class ExplorePrefetcher {
             let batch = await discovery.discoverForArea(
                 center: area.coordinate,
                 searchRadiusMeters: area.searchRadiusMeters,
+                city: area.city, preferredTravel: area.preferredTravel,
                 archetypes: archetypes,
                 interests: profile.interests,
                 unlockedPockets: worldStore.fogPockets,

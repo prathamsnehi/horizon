@@ -10,25 +10,24 @@ import CoreLocation
 import SwiftUI
 
 enum MapPerspective: String, CaseIterable {
-    case nearby = "Nearby"
-    case country = "Country"
+    case local = "Local"
+    case city = "City"
+    case metro = "Metro"
+    case region = "Region"
     case globe = "Globe"
 
     var icon: String {
         switch self {
-        case .nearby: "building.2.fill"
-        case .country: "map.fill"
+        case .local: "location.fill"
+        case .city: "building.2.fill"
+        case .metro: "building.2.crop.circle.fill"
+        case .region: "map.fill"
         case .globe: "globe"
         }
     }
 
-    var accessibilityTitle: String {
-        switch self {
-        case .nearby: "City view"
-        case .country: "Region view"
-        case .globe: "Globe view"
-        }
-    }
+    var accessibilityTitle: String { rawValue + " view" }
+    var isUrban: Bool { self == .city || self == .metro }
 }
 
 struct MapPose: Equatable {
@@ -72,22 +71,16 @@ struct MapPose: Equatable {
         return defaultPitch * (1 - eased)
     }
 
-    /// Smooth log crossfade: 1.0 up to 10 km -> 0.0 at 35 km.
-    var fogOpacity: Double {
-        if distance <= 10_000 { return 1 }
-        if distance >= 35_000 { return 0 }
-        return log2(35_000 / distance) / log2(3.5)
-    }
-
     /// Latitude-normalized altitude so perspective bands stay consistent globally.
     var scaleDistance: Double {
         distance / max(0.05, cos(center.latitude * .pi / 180))
     }
 
-    var perspective: MapPerspective {
+    func perspective(metroStart: Double = 110_000) -> MapPerspective {
         if scaleDistance > 18_500_000 { return .globe }
-        if distance >= 35_000 { return .country }
-        return .nearby
+        if distance >= 650_000 { return .region }
+        if distance >= metroStart { return .metro }
+        return distance >= 12_000 ? .city : .local
     }
 
     /// Approximate ground radius visible on screen (used to scale "Explore this area").
@@ -119,7 +112,7 @@ struct MapFlight {
         } else if abs(zoom) > 2 || abs(longitudeDelta) > 45 {
             duration = 0.80
         } else {
-            duration = from.perspective == to.perspective ? 0.36 : 0.52
+            duration = from.perspective() == to.perspective() ? 0.36 : 0.52
         }
     }
 
@@ -151,17 +144,32 @@ struct MapFlight {
 @MainActor
 final class MapCameraModel {
     @ObservationIgnored var pose: MapPose {
-        didSet {
-            let nextPerspective = pose.perspective
-            let opacity = pose.fogOpacity
-            if nextPerspective != perspective { perspective = nextPerspective }
-            if abs(opacity - fogOpacity) > 0.005 || opacity == 0 || opacity == 1 {
-                fogOpacity = opacity
-            }
-        }
+        didSet { updateScale() }
     }
 
-    private(set) var perspective = MapPerspective.nearby
+    var progress: CityProgress? {
+        didSet {
+            metroStart = progress?.atlas.metroStart ?? 110_000
+            updateScale()
+        }
+    }
+    @ObservationIgnored private var metroStart = 110_000.0
+
+    private func updateScale() {
+        let next = pose.perspective(metroStart: metroStart)
+        if next != perspective { perspective = next }
+        let d = pose.distance
+        func ramp(_ lo: Double, _ hi: Double) -> Double {
+            min(1, max(0, (d - lo) / (hi - lo)))
+        }
+        let city = 0.68 * (1 - Double(progress?.city.percentage ?? 0) / 100)
+        let metro = 0.60 * (1 - Double(progress?.metro.percentage ?? 0) / 100)
+        let wide = city + (metro - city) * ramp(metroStart, metroStart * 1.22)
+        let opacity = (1 + (wide - 1) * ramp(10_000, 17_000)) * (1 - ramp(550_000, 650_000))
+        if abs(opacity - fogOpacity) > 0.005 || opacity == 0 || opacity == 1 { fogOpacity = opacity }
+    }
+
+    private(set) var perspective = MapPerspective.local
     private(set) var fogOpacity = 1.0
     var animateFog = false
     var projection = GroundProjection()
@@ -222,6 +230,8 @@ struct SatelliteMap: View {
             model.revealingPocket?.id,
             model.userLocation?.latitude,
             model.camera.animateFog,
+            model.camera.progress?.atlas.city.id,
+            model.camera.progress?.metro.percentage,
             model.camera.revealNonce
         )
         NativeMap(

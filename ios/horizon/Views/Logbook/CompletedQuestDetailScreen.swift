@@ -78,7 +78,7 @@ struct CompletedQuestDetailScreen: View {
                     }
                 }
                 .font(.subheadline.weight(.semibold))
-                .foregroundStyle(Color("AppPrimary"))
+                .foregroundStyle(.primary)
             }
         }
         .mapItemDetailSheet(isPresented: $showPlaceInfo, item: placeInfoItem, displaysMap: true)
@@ -99,16 +99,9 @@ struct CompletedQuestDetailScreen: View {
                 .font(.title.weight(.bold))
                 .foregroundStyle(Color("AppPrimaryText"))
 
-            HStack(spacing: 8) {
-                BoldnessPips(tier: quest.boldnessTier)
-                Text(quest.boldnessTier.displayName)
-                    .foregroundStyle(quest.boldnessTier.displayColor)
-                Text("·")
-                    .foregroundStyle(Color("AppSecondaryText"))
-                Label(quest.formattedUnlockRadius, systemImage: "rays")
-                    .foregroundStyle(Color("AppSecondaryText"))
-            }
-            .font(.footnote.weight(.medium))
+            Text("\(quest.boldnessTier.displayName) · \(quest.formattedUnlockRadius)")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
         }
     }
 

@@ -29,7 +29,7 @@ final class MapScreenModel: NSObject, CLLocationManagerDelegate {
     private(set) var pendingReveal: FogPocketSnapshot?
     private(set) var revealingPocket: FogPocketSnapshot?
 
-    /// Active area shown in the top Area Selector pill.
+    /// Saved area chosen in Explore.
     var activeAreaName: String
     var activeAreaCoordinate: CLLocationCoordinate2D
 
@@ -42,7 +42,7 @@ final class MapScreenModel: NSObject, CLLocationManagerDelegate {
     /// Passive live user location (populated only when When-In-Use permission is already granted).
     private(set) var userLocation: CLLocationCoordinate2D?
 
-    /// Quest ID pinned in Explore tab so switching to Map can fly smoothly to it.
+    /// One-shot destination for Let’s Go. Ordinary pins leave the map alone.
     var pendingFocusQuestID: UUID?
 
     @ObservationIgnored private var lastExploredCenter: CLLocationCoordinate2D
@@ -94,7 +94,7 @@ final class MapScreenModel: NSObject, CLLocationManagerDelegate {
         }
     }
 
-    /// Syncs MapScreenModel when the user changes their Explore Area from Settings or Explore.
+    /// Syncs MapScreenModel when the user changes their Explore Area from Explore.
     func syncProfileAreaChange(_ profile: UserProfile?, pockets: [FogPocketSnapshot], activePins: [MapPinSnapshot], reducedMotion: Bool) {
         guard let profile, let coord = profile.exploreCoordinate, !profile.exploreAreaName.isEmpty else { return }
         let key = Self.profileAreaKey(name: profile.exploreAreaName, coord: coord)
@@ -113,6 +113,7 @@ final class MapScreenModel: NSObject, CLLocationManagerDelegate {
 
     func jumpToArea(_ area: SelectedExploreArea, pockets: [FogPocketSnapshot], activePins: [MapPinSnapshot], reducedMotion: Bool) {
         finishReveal()
+        pendingFocusQuestID = nil
         tappedDimCoordinate = nil
         selectedPinID = nil
         reverseGeocodeTask?.cancel()
@@ -154,7 +155,7 @@ final class MapScreenModel: NSObject, CLLocationManagerDelegate {
         var targetCenter = coordinate
         if offsetForCard {
             // Heading is locked north-up, so shifting center south places the pin
-            // cleanly in the open upper ~35% of the screen above FloatingSidequestCard.
+            // cleanly in the open upper ~35% of the screen above the medium detail sheet.
             let southMeters = targetDist * 0.14
             targetCenter.latitude = max(-85, coordinate.latitude - southMeters / 111_320.0)
         }

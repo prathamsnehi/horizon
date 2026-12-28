@@ -42,19 +42,8 @@ struct TimelineQuestRow: View {
                 }
             }
 
-            Spacer(minLength: 4)
-
-            Image(systemName: "chevron.right")
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(Color("AppSecondaryText").opacity(0.55))
         }
-        .padding(12)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color("AppSurface"), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .strokeBorder(Color("AppSecondaryText").opacity(0.14), lineWidth: 0.5)
-        )
+        .padding(.vertical, 4)
     }
 }
 
@@ -82,7 +71,7 @@ private struct RowThumbnail: View {
                 }
             }
         }
-        .frame(width: 64, height: 64)
+        .frame(width: 84, height: 84)
         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 }

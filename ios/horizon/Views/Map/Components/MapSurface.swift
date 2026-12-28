@@ -648,7 +648,7 @@ final class MapSurface: UIView, MKMapViewDelegate, UIGestureRecognizerDelegate {
             view.layer.cornerRadius = 5
             view.backgroundColor = .white
             view.layer.borderWidth = 1.5
-            view.layer.borderColor = (UIColor(named: "AppMapAccent") ?? UIColor(red: 1.0, green: 0.7137, blue: 0.5765, alpha: 1.0)).cgColor
+            view.layer.borderColor = (UIColor(resource: .appPrimary)).cgColor
             view.layer.shadowColor = UIColor.black.cgColor
             view.layer.shadowOpacity = 0.35
             view.layer.shadowRadius = 3

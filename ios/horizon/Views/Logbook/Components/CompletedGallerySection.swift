@@ -122,17 +122,19 @@ struct CompletedGallerySection: View {
                     maxSelectionCount: 8,
                     matching: .images
                 ) {
-                    PhotoSourceLabel(icon: "photo.on.rectangle.angled", text: "Add photos")
+                    Label("Add Photos", systemImage: "photo.on.rectangle.angled")
                 }
-                .buttonStyle(PressableButtonStyle())
+                .buttonStyle(.bordered)
+                .tint(.primary)
 
                 if CameraPicker.isAvailable {
                     Button {
                         showCamera = true
                     } label: {
-                        PhotoSourceLabel(icon: "camera", text: "Take photo")
+                        Label("Take Photo", systemImage: "camera")
                     }
-                    .buttonStyle(PressableButtonStyle())
+                    .buttonStyle(.bordered)
+                    .tint(.primary)
                 }
             }
         }

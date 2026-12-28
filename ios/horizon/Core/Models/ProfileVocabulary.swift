@@ -3,7 +3,7 @@
 //  horizon
 //
 //  The 8 high-signal exploration tastes presented as a fast single-screen
-//  2-column grid in onboarding and editable in Settings.
+//  list in onboarding and editable in Settings.
 //
 
 import Foundation
@@ -29,7 +29,7 @@ struct TasteCard: Identifiable, Hashable, Sendable {
 enum ProfileVocabulary {
     static let interests: [String] = TasteCard.presets.map(\.label)
 
-    static func pillOptions(presets: [String], selected: [String]) -> [String] {
+    static func interestOptions(presets: [String], selected: [String]) -> [String] {
         presets + selected.filter { value in
             !presets.contains { $0.caseInsensitiveCompare(value) == .orderedSame }
         }

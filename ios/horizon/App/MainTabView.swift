@@ -53,14 +53,23 @@ struct MainTabView: View {
             Tab(AppTab.explore.rawValue, systemImage: AppTab.explore.icon, value: AppTab.explore) {
                 ExploreScreen(
                     mapModel: mapModel,
-                    onOpenMap: { selectedTab = .map }
+                    onOpenMap: {
+                        mapPath.removeAll()
+                        selectedTab = .map
+                    },
+                    onGo: { quest in
+                        mapPath.removeAll()
+                        mapModel.pendingFocusQuestID = quest.id
+                        selectedTab = .map
+                    }
                 )
             }
 
             Tab(AppTab.logbook.rawValue, systemImage: AppTab.logbook.icon, value: AppTab.logbook) {
                 LogbookScreen(
                     path: $logbookPath,
-                    onShowOnMap: { quest in showQuestOnMap(quest) }
+                    onShowOnMap: { quest in showQuestOnMap(quest) },
+                    onExplore: { selectedTab = .explore }
                 )
             }
         }
@@ -74,6 +83,8 @@ struct MainTabView: View {
     }
 
     private func showQuestOnMap(_ quest: Quest) {
+        mapPath.removeAll()
+        mapModel.pendingFocusQuestID = nil
         logbookPath.removeAll()
         selectedTab = .map
         mapModel.selectedPinID = nil

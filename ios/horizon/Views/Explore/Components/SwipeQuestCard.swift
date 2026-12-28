@@ -16,13 +16,13 @@ struct SwipeQuestCard: View {
     let quest: Quest
     let position: Int
     let total: Int
-    /// -1...1 drag progress for smooth PIN TO MAP / PASS stamps.
-    let dragProgress: CGFloat
     let onPass: () -> Void
     let onPin: () -> Void
+    let onGo: () -> Void
     let onOpenPlaceInfo: () -> Void
     let onOpenLookAround: (MKLookAroundScene) -> Void
 
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var satelliteSnapshot: UIImage?
     @State private var lookAroundBadge: (image: UIImage, scene: MKLookAroundScene)?
 
@@ -77,7 +77,7 @@ struct SwipeQuestCard: View {
             } else {
                 LinearGradient(
                     colors: [
-                        Color("AppMapAccent").opacity(0.24),
+                        Color("AppPrimary").opacity(0.24),
                         Color(red: 0.08, green: 0.11, blue: 0.15)
                     ],
                     startPoint: .topLeading,
@@ -86,7 +86,7 @@ struct SwipeQuestCard: View {
                 .overlay {
                     Image(systemName: "map.fill")
                         .font(.title2)
-                        .foregroundStyle(Color("AppMapAccent").opacity(0.6))
+                        .foregroundStyle(Color("AppPrimary").opacity(0.6))
                 }
             }
 
@@ -104,11 +104,11 @@ struct SwipeQuestCard: View {
                 HStack(spacing: 5) {
                     Image(systemName: "star.fill")
                         .font(.caption2)
-                        .foregroundStyle(Color("AppMapAccent"))
+                        .foregroundStyle(Color("AppPrimary"))
                     Text("MUST-SEE")
                         .font(.caption2.weight(.bold))
                         .tracking(1.1)
-                        .foregroundStyle(Color("AppMapAccent"))
+                        .foregroundStyle(Color("AppPrimary"))
                 }
                 .padding(.horizontal, 11)
                 .padding(.vertical, 6)
@@ -141,68 +141,28 @@ struct SwipeQuestCard: View {
                     }
                     .shadow(color: .black.opacity(0.35), radius: 6, y: 2)
                 }
-                .buttonStyle(PressableButtonStyle())
+                .buttonStyle(.plain)
                 .padding(12)
                 .accessibilityLabel("Preview street view")
             }
         }
-        .overlay {
-            swipeStampOverlay
-        }
     }
-
-    @ViewBuilder
-    private var swipeStampOverlay: some View {
-        if dragProgress > 0.14 {
-            let alpha = min(1, Double((dragProgress - 0.14) / 0.5))
-            Text("PIN TO MAP")
-                .font(.headline.weight(.black))
-                .tracking(1.6)
-                .foregroundStyle(Color("AppOnPrimary"))
-                .padding(.horizontal, 16)
-                .padding(.vertical, 9)
-                .background(Color("AppPrimary"), in: Capsule())
-                .rotationEffect(.degrees(-10))
-                .opacity(alpha)
-                .allowsHitTesting(false)
-        } else if dragProgress < -0.14 {
-            let alpha = min(1, Double((-dragProgress - 0.14) / 0.5))
-            Text("PASS")
-                .font(.headline.weight(.black))
-                .tracking(1.6)
-                .foregroundStyle(.white)
-                .padding(.horizontal, 16)
-                .padding(.vertical, 9)
-                .background(.black.opacity(0.72), in: Capsule())
-                .rotationEffect(.degrees(10))
-                .opacity(alpha)
-                .allowsHitTesting(false)
-        }
-    }
-
-    // MARK: Card Details (Spacious, Zero Truncation)
 
     private var detailsSection: some View {
         VStack(alignment: .leading, spacing: 10) {
             ViewThatFits(in: .vertical) {
-                detailsTextBlock
-                ScrollView(showsIndicators: false) {
-                    detailsTextBlock
+                detailsTextBlock.fixedSize(horizontal: false, vertical: true)
+                ScrollView {
+                    detailsTextBlock.padding(.trailing, 6)
                 }
+                .scrollIndicators(.visible, axes: .vertical)
             }
 
             Spacer(minLength: 6)
 
-            DeckActionButtons(
-                passIcon: "xmark",
-                passLabel: "Pass",
-                commitIcon: "mappin.and.ellipse",
-                commitLabel: "Pin",
-                onPass: onPass,
-                onCommit: onPin
-            )
-            .frame(maxWidth: .infinity)
-            .padding(.bottom, 2)
+            DeckActionButtons(onPass: onPass, onPin: onPin)
+                .frame(maxWidth: .infinity)
+                .padding(.bottom, 2)
         }
         .padding(.horizontal, 20)
         .padding(.vertical, 16)
@@ -217,45 +177,38 @@ struct SwipeQuestCard: View {
                 .lineLimit(2)
                 .fixedSize(horizontal: false, vertical: true)
 
-            Button(action: onOpenPlaceInfo) {
-                HStack(spacing: 6) {
-                    Image(systemName: "mappin.and.ellipse")
-                        .foregroundStyle(Color("AppPrimary"))
-                    Text(quest.placeLine)
-                        .foregroundStyle(Color("AppPrimaryText"))
-                        .lineLimit(1)
-                    Image(systemName: "chevron.right")
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(Color("AppSecondaryText"))
+            let layout = dynamicTypeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout(spacing: 8))
+            layout {
+                Button(action: onOpenPlaceInfo) {
+                    Label(quest.placeDisplayName, systemImage: "mappin.and.ellipse")
+                        .font(.subheadline.weight(.medium))
+                        .multilineTextAlignment(.leading)
                 }
-                .font(.footnote.weight(.semibold))
-                .padding(.horizontal, 11)
-                .padding(.vertical, 7)
-                .background(Color("AppBackground"), in: Capsule())
+                .buttonStyle(.plain)
+                .accessibilityHint("Shows place information")
+                if !dynamicTypeSize.isAccessibilitySize { Spacer(minLength: 0) }
+                Button("Let’s Go", systemImage: "arrow.right.circle", action: onGo)
+                    .font(.subheadline.weight(.semibold))
+                    .buttonStyle(.bordered)
+                    .tint(.primary)
+                    .layoutPriority(1)
+                    .accessibilityHint("Pins this Sidequest and opens it on your map")
             }
-            .buttonStyle(PressableButtonStyle())
-            .accessibilityLabel("Place info for \(quest.placeDisplayName)")
 
-            HStack(spacing: 6) {
-                Text(quest.boldnessTier.displayName)
-                    .foregroundStyle(quest.boldnessTier.displayColor)
-                Text("·")
-                    .foregroundStyle(Color("AppSecondaryText"))
-                Text(quest.formattedActivityTime)
-                    .foregroundStyle(Color("AppSecondaryText"))
-                Text("·")
-                    .foregroundStyle(Color("AppSecondaryText"))
-                Text(quest.formattedUnlockRadius)
-                    .foregroundStyle(Color("AppSecondaryText"))
-            }
-            .font(.footnote.weight(.medium))
+            Text("\(quest.formattedActivityTime) · \(quest.boldnessTier.displayName)")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
 
             Text(quest.actionDescription)
                 .font(.subheadline)
-                .foregroundStyle(Color("AppPrimaryText").opacity(0.9))
-                .lineSpacing(2)
-                .lineLimit(4)
                 .fixedSize(horizontal: false, vertical: true)
+
+            if !quest.whyHere.isEmpty {
+                Text(quest.whyHere)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
     }
 }

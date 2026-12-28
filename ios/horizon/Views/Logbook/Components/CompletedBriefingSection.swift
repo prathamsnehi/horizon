@@ -34,8 +34,9 @@ struct CompletedBriefingSection: View {
             }
 
             if !quest.categories.isEmpty {
-                CategoryChips(categories: quest.categories)
-                    .padding(.top, 2)
+                Text(quest.categories.formatted(.list(type: .and)))
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
             }
         }
     }

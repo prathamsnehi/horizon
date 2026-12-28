@@ -3,12 +3,12 @@
 //  horizon
 //
 //  Shared adventure-forward preference controls used in Onboarding and Settings:
-//  the 1–5 Starting Boldness dial + preset display names for Budget & Mobility.
+//  the 1–5 Starting Boldness picker + preset display names for Budget & Mobility.
 //
 
 import SwiftUI
 
-struct BoldnessDial: View {
+struct PacePicker: View {
     @Binding var level: Int
 
     private static let captions = [
@@ -28,47 +28,36 @@ struct BoldnessDial: View {
     ]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Slider(
-                value: Binding(
-                    get: { Double(level) },
-                    set: { level = Int($0.rounded()) }
-                ),
-                in: 1...5,
-                step: 1
-            )
-            .tint(Color("AppPrimary"))
-            .sensoryFeedback(.impact(weight: .light, intensity: 0.5), trigger: level)
-
-            HStack {
-                Text("Chill")
-                Spacer()
-                Text("Spontaneous")
-                Spacer()
-                Text("Adventurous")
+        Picker("Pace", selection: $level) {
+            ForEach(1...5, id: \.self) { value in
+                Text(Self.captions[value] ?? "").tag(value)
             }
-            .font(.caption2)
-            .fontWeight(.medium)
-            .foregroundStyle(Color("AppSecondaryText"))
+        }
+        Text(Self.details[level] ?? "")
+            .font(.footnote)
+            .foregroundStyle(.secondary)
+    }
+}
 
-            VStack(alignment: .leading, spacing: 4) {
-                Text(Self.captions[level] ?? "")
-                    .font(.subheadline)
-                    .fontWeight(.semibold)
-                    .foregroundStyle(Color("AppPrimary"))
+struct PreferenceSection<Option: ProfileOption>: View {
+    let label: String
+    let selected: [Option]
+    let onToggle: (Option) -> Void
 
-                Text(Self.details[level] ?? "")
-                    .font(.footnote)
-                    .foregroundStyle(Color("AppSecondaryText"))
-                    .fixedSize(horizontal: false, vertical: true)
+    var body: some View {
+        Section(label) {
+            ForEach(Array(Option.allCases), id: \.self) { option in
+                Toggle(option.displayName, isOn: Binding(
+                    get: { selected.contains(option) },
+                    set: { _ in onToggle(option) }
+                ))
+                .tint(Color("AppPrimary"))
             }
-            .contentTransition(.opacity)
-            .animation(.easeInOut(duration: 0.15), value: level)
         }
     }
 }
 
-extension BudgetLevel: PillDisplayable {
+extension BudgetLevel: ProfileOption {
     var displayName: String {
         switch self {
         case .free: "Free"
@@ -79,7 +68,7 @@ extension BudgetLevel: PillDisplayable {
     }
 }
 
-extension TransportationMode: PillDisplayable {
+extension TransportationMode: ProfileOption {
     var displayName: String {
         switch self {
         case .walking: "Walking"
@@ -87,6 +76,24 @@ extension TransportationMode: PillDisplayable {
         case .publicTransport: "Transit"
         case .car: "Car"
         case .rideshare: "Rideshare"
+        }
+    }
+}
+
+struct InterestOptions: View {
+    let selected: [String]
+    let onToggle: (String) -> Void
+
+    var body: some View {
+        let options = ProfileVocabulary.interestOptions(presets: ProfileVocabulary.interests, selected: selected)
+        ForEach(options, id: \.self) { option in
+            Toggle(isOn: Binding(
+                get: { selected.contains(option) },
+                set: { _ in onToggle(option) }
+            )) {
+                Label(option, systemImage: TasteCard.presets.first { $0.label == option }?.icon ?? "star")
+            }
+            .tint(Color("AppPrimary"))
         }
     }
 }

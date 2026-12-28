@@ -80,7 +80,7 @@ final class RegionPercentAnnotationView: MKAnnotationView {
         blurView.contentView.addSubview(nameLabel)
 
         pctLabel.font = .monospacedDigitSystemFont(ofSize: 11.5, weight: .bold)
-        pctLabel.textColor = UIColor(named: "AppMapAccent") ?? UIColor(red: 1.0, green: 0.7137, blue: 0.5765, alpha: 1.0)
+        pctLabel.textColor = UIColor(resource: .appPrimary)
         blurView.contentView.addSubview(pctLabel)
     }
 
@@ -89,7 +89,7 @@ final class RegionPercentAnnotationView: MKAnnotationView {
     func configure(name: String, percentage: Int) {
         nameLabel.text = name
         pctLabel.text = "\(percentage)%"
-        pctLabel.textColor = UIColor(named: "AppMapAccent") ?? UIColor(red: 1.0, green: 0.7137, blue: 0.5765, alpha: 1.0)
+        pctLabel.textColor = UIColor(resource: .appPrimary)
         nameLabel.sizeToFit()
         pctLabel.sizeToFit()
 

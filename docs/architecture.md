@@ -101,14 +101,18 @@ pre-launch, so Stage 1–5 schemas and endpoints replace legacy structures clean
 
 ## 4. Map UX & Onboarding
 
-- **Hybrid Map Choreography:** Active Sidequests, Live Drops, and dim-fog taps
-  open in a non-modal floating card docked above the Tab Bar (keeping tabs
-  tappable, isolating `MKMapView` from keyboard resizing, and enabling instant
-  0.22 s dismiss into the 1.2 s reveal wave); `"Place Info"` (`.mapItemDetailSheet`),
-  Camera, Area Search, and `"Explore this area"` 6-card deck present as
-  single-level root modals with zero sheet-over-sheet conflicts.
-- **Kinetic Onboarding:** Interactive "Tap to Unlock" hero (bundled HEIC
-  satellite plate + real `Discovery.metal` wave) → 8-card Taste Swipe Deck
-  (with early `"Done"` after ≥ 2 likes, ~0.8 MB HEIC) → Boldness/Mobility/Budget
-  calibration → debounced single/conditional Explore Area Search + action-triggered
-  `CLLocationManager` permission → live 100% dim Map.
+- **Navigation.** `MainTabView` owns the tab and navigation paths. Let’s Go
+  pins the quest and passes its ID to `MapScreenModel` when coming from Explore.
+  Map consumes this ID once. Pin alone leaves the user in the deck. Both
+  actions use the existing active status. Changing area clears pending focus.
+- **Sheet presentation.** `MapScreen` routes one sheet between the list,
+  panned deck and quest details. Map interaction is available behind a medium
+  list or clean detail sheet. Keep the satellite map independent of keyboard
+  insets. The detail presents Place Info, camera and photo selection.
+- **Completion.** Scope `CompletionFlowModel` to the quest ID. Protect edits
+  from accidental dismissal and pin changes. Failed loads and saves keep
+  the user in the sheet. A successful save queues the reveal at dismissal,
+  then refreshes the map and Logbook from `WorldStore`.
+- **Area selection.** Onboarding and Explore share `AreaSearchList` with
+  debounced MapKit search and explicit location requests. Settings retains
+  the saved area when applying preference edits. Map discovery is temporary.

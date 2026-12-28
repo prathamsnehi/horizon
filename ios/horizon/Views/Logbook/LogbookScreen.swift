@@ -12,6 +12,7 @@ import SwiftUI
 struct LogbookScreen: View {
     @Binding var path: [Quest]
     let onShowOnMap: (Quest) -> Void
+    let onExplore: () -> Void
 
     @Environment(WorldStore.self) private var worldStore
     @Environment(\.modelContext) private var modelContext
@@ -47,49 +48,34 @@ struct LogbookScreen: View {
 
     var body: some View {
         NavigationStack(path: $path) {
-            ZStack {
-                Color("AppBackground").ignoresSafeArea()
-
+            Group {
                 if completed.isEmpty {
-                    ContentUnavailableView(
-                        "No Unlocked Places Yet",
-                        systemImage: "book.closed",
-                        description: Text("Complete a Sidequest with a photo and your memories will live here.")
-                    )
+                    ContentUnavailableView {
+                        Label("Your first memory", systemImage: "book.closed")
+                    } description: {
+                        Text("Add a photo to a Sidequest to unlock the place and remember your visit here.")
+                    } actions: {
+                        Button("Find a Sidequest", action: onExplore)
+                            .buttonStyle(.borderedProminent)
+                            .foregroundStyle(Color("AppOnPrimary"))
+                    }
                 } else {
-                    ScrollView(showsIndicators: false) {
-                        VStack(alignment: .leading, spacing: 24) {
-                            statsBar
-
-                            ForEach(daySections) { section in
-                                VStack(alignment: .leading, spacing: 10) {
-                                    Text(formatDayHeader(section.day))
-                                        .font(.subheadline.weight(.semibold))
-                                        .foregroundStyle(Color("AppSecondaryText"))
-
-                                    VStack(spacing: 10) {
-                                        ForEach(section.quests, id: \.id) { quest in
-                                            Button {
-                                                path.append(quest)
-                                            } label: {
-                                                TimelineQuestRow(quest: quest)
-                                            }
-                                            .buttonStyle(PressableButtonStyle())
-                                            .contextMenu {
-                                                Button {
-                                                    onShowOnMap(quest)
-                                                } label: {
-                                                    Label("Show on Map", systemImage: "map")
-                                                }
-                                            }
+                    List {
+                        statsBar
+                            .listRowBackground(Color.clear)
+                        ForEach(daySections) { section in
+                            Section(formatDayHeader(section.day)) {
+                                ForEach(section.quests, id: \.id) { quest in
+                                    NavigationLink(value: quest) { TimelineQuestRow(quest: quest) }
+                                        .swipeActions(edge: .leading) {
+                                            Button("Show on Map", systemImage: "map") { onShowOnMap(quest) }
                                         }
-                                    }
+                                        .contextMenu {
+                                            Button("Show on Map", systemImage: "map") { onShowOnMap(quest) }
+                                        }
                                 }
                             }
                         }
-                        .padding(.horizontal, 20)
-                        .padding(.top, 6)
-                        .padding(.bottom, 32)
                     }
                 }
             }
@@ -164,7 +150,7 @@ struct LogbookScreen: View {
 
 #Preview {
     let container = PreviewSwiftData.container
-    LogbookScreen(path: .constant([]), onShowOnMap: { _ in })
+    LogbookScreen(path: .constant([]), onShowOnMap: { _ in }, onExplore: {})
         .modelContainer(container)
         .environment(WorldStore(container: container))
 }

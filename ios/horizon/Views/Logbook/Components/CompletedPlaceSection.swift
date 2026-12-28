@@ -45,35 +45,12 @@ struct CompletedPlaceSection: View {
                 }
             }
 
-            HStack(spacing: 10) {
-                Button(action: onShowOnMap) {
-                    Label("Show on Map", systemImage: "map")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(Color("AppPrimaryText"))
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 11)
-                        .background(Color("AppSurface"), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                .strokeBorder(Color("AppSecondaryText").opacity(0.18), lineWidth: 0.5)
-                        )
-                }
-                .buttonStyle(PressableButtonStyle())
-
-                Button(action: onOpenPlaceInfo) {
-                    Label("Place Info", systemImage: "info.circle")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(Color("AppPrimaryText"))
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 11)
-                        .background(Color("AppSurface"), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                .strokeBorder(Color("AppSecondaryText").opacity(0.18), lineWidth: 0.5)
-                        )
-                }
-                .buttonStyle(PressableButtonStyle())
+            ViewThatFits(in: .horizontal) {
+                HStack { actions }.fixedSize(horizontal: true, vertical: false)
+                VStack(alignment: .leading) { actions }
             }
+            .buttonStyle(.bordered)
+            .tint(.primary)
         }
         .task(id: quest.id) {
             snapshot = await PlaceSnapshotService.shared.satelliteHero(
@@ -82,5 +59,11 @@ struct CompletedPlaceSection: View {
                 unlockRadiusMeters: quest.unlockRadiusMeters
             )
         }
+    }
+
+    @ViewBuilder
+    private var actions: some View {
+        Button("Show on Map", systemImage: "map", action: onShowOnMap)
+        Button("Place Info", systemImage: "info.circle", action: onOpenPlaceInfo)
     }
 }

@@ -3,7 +3,7 @@
 //  horizon
 //
 //  Debounced Explore Area search supporting cities, neighborhoods, downtowns,
-//  and university campuses—shared by Onboarding, Map Area Selector, and Settings.
+//  and university campuses—shared by onboarding and Explore.
 //  Includes a mandatory 320 ms debounce + conditional .university fallback so
 //  rapid typing never trips Apple's ~50 req/60s GEO throttle or causes list flicker.
 //
@@ -107,6 +107,7 @@ final class ExploreAreaSearch: NSObject, MKLocalSearchCompleterDelegate {
     private func scheduleQueryUpdate() {
         debounceTask?.cancel()
         universityFallbackTask?.cancel()
+        errorMessage = nil
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
 
         guard trimmed.count >= 2 else {

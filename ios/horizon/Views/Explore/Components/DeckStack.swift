@@ -12,7 +12,7 @@ import MapKit
 import SwiftUI
 
 enum DeckSlot: Identifiable {
-    case curating(startedAt: Date, isCompleting: Bool)
+    case curating
     case quest(Quest, position: Int)
     case bookend
 
@@ -28,6 +28,7 @@ enum DeckSlot: Identifiable {
 struct DeckActions {
     let onPass: (Quest) -> Void
     let onPin: (Quest) -> Void
+    let onGo: (Quest) -> Void
     let onOpenPlaceInfo: (Quest) -> Void
     let onOpenLookAround: (MKLookAroundScene) -> Void
     let onRefresh: () -> Void
@@ -71,7 +72,7 @@ struct DeckStack<SwipeGesture: Gesture>: View {
                     let lift = item.depth == 1 ? min(1, abs(dragProgress)) : 0
                     let shadowStrength = Double(isTop ? 1 : lift)
 
-                    slotView(for: item.slot, isTop: isTop)
+                    slotView(for: item.slot)
                         .allowsHitTesting(isTop)
                         .accessibilityHidden(!isTop)
                         .frame(width: geo.size.width, height: max(200, geo.size.height - 12))
@@ -96,23 +97,21 @@ struct DeckStack<SwipeGesture: Gesture>: View {
     }
 
     @ViewBuilder
-    private func slotView(for slot: DeckSlot, isTop: Bool) -> some View {
+    private func slotView(for slot: DeckSlot) -> some View {
         switch slot {
-        case .curating(let startedAt, let isCompleting):
-            CuratingDeckCard(
-                areaName: areaName,
-                startedAt: startedAt,
-                isCompleting: isCompleting
-            )
+        case .curating:
+            ProgressView("Finding Sidequests in \(AreaLabelFormatter.shortDisplayName(areaName))…")
+                .multilineTextAlignment(.center)
+                .padding()
 
         case .quest(let quest, let position):
             SwipeQuestCard(
                 quest: quest,
                 position: position,
                 total: max(totalCount, position),
-                dragProgress: isTop ? dragProgress : 0,
                 onPass: { actions.onPass(quest) },
                 onPin: { actions.onPin(quest) },
+                onGo: { actions.onGo(quest) },
                 onOpenPlaceInfo: { actions.onOpenPlaceInfo(quest) },
                 onOpenLookAround: actions.onOpenLookAround
             )
@@ -128,76 +127,6 @@ struct DeckStack<SwipeGesture: Gesture>: View {
                 onSwitchArea: actions.onSwitchArea
             )
         }
-    }
-}
-
-/// Calm, full-bleed loading card rendered directly inside the deck frame.
-private struct CuratingDeckCard: View {
-    let areaName: String
-    let startedAt: Date
-    let isCompleting: Bool
-
-    @Environment(\.accessibilityReduceMotion) private var reducedMotion
-
-    private var shortArea: String {
-        AreaLabelFormatter.shortDisplayName(areaName)
-    }
-
-    var body: some View {
-        ZStack {
-            // Transparent full-bleed ambient glow — zero clipped inner square!
-            if reducedMotion {
-                RadialGradient(
-                    colors: [Color("AppPrimary").opacity(0.10), .clear],
-                    center: .center,
-                    startRadius: 0,
-                    endRadius: 240
-                )
-                .allowsHitTesting(false)
-            } else {
-                TimelineView(.animation(minimumInterval: 1 / 30)) { context in
-                    let phase = (sin(context.date.timeIntervalSinceReferenceDate * 0.7) + 1) / 2
-                    RadialGradient(
-                        colors: [Color("AppPrimary").opacity(0.08 + 0.05 * phase), .clear],
-                        center: .center,
-                        startRadius: 0,
-                        endRadius: 220 + 45 * phase
-                    )
-                }
-                .allowsHitTesting(false)
-            }
-
-            VStack(spacing: 16) {
-                Spacer()
-
-                HStack(spacing: 5) {
-                    Image(systemName: "mappin.and.ellipse")
-                        .font(.caption2.weight(.semibold))
-                    Text(shortArea)
-                        .font(.caption.weight(.semibold))
-                }
-                .foregroundStyle(Color("AppPrimary"))
-                .padding(.horizontal, 12)
-                .padding(.vertical, 6)
-                .background(Color("AppPrimary").opacity(0.12), in: Capsule())
-
-                Text("Finding Sidequests.")
-                    .font(.title.weight(.bold))
-                    .foregroundStyle(Color("AppPrimaryText"))
-                    .multilineTextAlignment(.center)
-
-                CuratingProgressView(startedAt: startedAt, isComplete: isCompleting)
-                    .padding(.top, 10)
-
-                Spacer()
-            }
-            .padding(.horizontal, 32)
-        }
-        .clipShape(RoundedRectangle(cornerRadius: 32, style: .continuous))
-        .background(
-            RoundedRectangle(cornerRadius: 32, style: .continuous)
-                .fill(Color("AppSurface"))
-        )
     }
 }
 

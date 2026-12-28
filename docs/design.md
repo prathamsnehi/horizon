@@ -7,12 +7,11 @@ zoom level—from street-level satellite pockets up to US States, the 4 US Censu
 Regions, and the globe—so people can always see where they have been and where
 they might adventure next.
 
-- **Palette & surfaces:** Neutral surfaces (`AppBackground`, `AppSurface`) paired
-  with adaptive warm coral-terracotta (`AppPrimary`) + accessible `AppOnPrimary`
-  on UI chrome, and luminous warm peach (`AppMapAccent`) on always-dark
-  satellite/fog/hero surfaces. Boldness tiers use a calm neutral-to-accent
-  hierarchy (`Chill · Spontaneous · Adventurous`). Support light and dark modes,
-  `Locale`-aware distance/radius formatting, and Dynamic Type up to `.xxxLarge`.
+- **Palette and surfaces.** Use the single peach `AppPrimary` asset (#FFB693)
+  for the app tint, pins, reveals and primary buttons in both appearances.
+  Use dark `AppOnPrimary` labels on peach and semantic text colors on neutral
+  surfaces. Keep system destructive roles. Support light and dark appearances,
+  Dynamic Type and locale-aware units.
 - **Motion & accessibility:** Use motion to keep people spatially oriented and
   respect `accessibilityReduceMotion` across every glow, beacon, and loading
   state. Newly unlocked areas should still stand out clearly with Reduce Motion
@@ -21,11 +20,9 @@ they might adventure next.
   realistic satellite preview of the exact dim pocket the Sidequest unlocks,
   paired with an optional street-level Look Around badge and 1-tap access to
   Apple's native Place Info sheet (full photos, hours, ratings, directions).
-- **Minimalistic, premium loading:** Most Explore sessions open instantly via
-  silent background pre-fetching. When a live wait does happen (panning to a
-  new city or tapping dim fog), use calm, non-blocking states—an in-place
-  morphing glass pill + subtle target ring on the map, or a sculpted curating
-  card inside the deck frame—never a heavy blocking spinner.
+- **Loading.** Show an indeterminate progress indicator in the existing card
+  frame while finding suggestions. Explain a failed search where it happened
+  and offer a retry without covering the map.
 
 ## Multi-scale map states
 
@@ -48,17 +45,33 @@ they might adventure next.
 
 ## Map demo
 
-The six-city demo currently in the repository previews satellite imagery,
-organic reveals, and globe flights using hardcoded city lists. Stage 3 replaces
-it with the live world-scale map engine.
+The former six-city demo has been replaced by the live world map. The
+interactive onboarding preview still demonstrates how a visit clears fog.
 
-## Planned screens
+## Screens
 
-| Screen | Purpose and content |
-| --- | --- |
-| **Home map** | Full-screen world map with dark-glass Area Selector pill, unified City/Region/Globe capsule switcher, bottom Active Quests pill + non-modal `ActiveQuestsTray` (`Pinned` vs. `Today's Live Drop`), `"Explore <Place>"` panned trigger, dim-fog `"Explore this spot"` callout, and zoom-morphing memory pins. |
-| **Floating Sidequest card** | Content-hugging non-modal card docked above the tab bar for active pins, Live Drops (with countdown and dismiss), and dim-fog previews—showing place/mission info, 1-tap Directions & Apple Place Info, and **single-row photo upload → Unlock & Complete** transitioning directly into the fog-reveal wave. |
-| **Explore deck** | 6-card swipe deck (shared by Tab 2 and the Map `"Explore <Place>"` modal sheet) with whisper-thin top progress bar, clean width-locked 3D satellite hero (unobstructed `Maps` attribution), optional Look Around inset, balanced Pass/Pin buttons, and top-bar morphing Undo toast. |
-| **Logbook** | Calendar-day grouped archive of completed Sidequests with quiet world stats, `"Show on Map"` deep-links, full-bleed photo detail view, and the single Settings entry point. |
-| **Settings** | Native inset-grouped `Form` sheet (Explore Area & mobility, Adventure Pace, Tastes, optional note, local reset) with seamless `Done` auto-commit when changed. |
-| **Onboarding** | Fast 4-step flow: interactive tap-to-unlock native 3D satellite hero using the real fog shader, single-screen 2-column 8-taste grid, boldness/mobility/budget calibration, and starting Explore Area picker with action-triggered location access. |
+- **Map.** New users can find a first Sidequest even when a Live Drop is
+  present. The view menu offers City, Region and Globe. Choosing City
+  recenters on the saved area. Panning or tapping dim ground can launch local
+  discovery without changing that area.
+- **On Your Map.** With multiple results, a native list separates pinned
+  Sidequests from Live Drops. One result opens directly. The list and details
+  support medium and large heights. Dismiss the sheet to switch tabs.
+- **Quest details.** Show the activity, place, directions and photo actions.
+  Place Info opens Apple’s sheet. Require a photo to unlock, with an optional
+  note and reaction. Protect edits during photo loading and confirm before
+  discarding a draft. Reveal the map after saving and dismissing the sheet.
+- **Explore.** The only area picker after setup lives here. Share the deck
+  with the map’s temporary area search. Preserve the card frame, image size,
+  rotation, stack, thresholds, haptics and swipe timing. Omit swipe stamps.
+  Pass and Pin use 64 pt targets with 60 pt spacing. Swiping left passes,
+  swiping right pins with Undo, and Let’s Go pins and opens that exact quest.
+  Explain what to do and why the place is interesting. Keep the unlock radius
+  in details and omit distances measured from a search center.
+- **Logbook.** Group photo memories by day. Open a memory for its gallery,
+  journal and Show on Map action. An empty Logbook leads to Explore.
+- **Onboarding and Settings.** Use native navigation, optional interests,
+  a five-level pace picker and multiple selections for travel and spending.
+  Setup ends with the starting area. Ask for location only on explicit
+  request and always support manual search. Settings retains custom interests,
+  personal notes, automatic saving and the destructive reset confirmation.

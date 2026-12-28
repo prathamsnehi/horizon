@@ -241,7 +241,7 @@ final class PlaceSnapshotService {
             }
 
             // Soft cartographic radial glow + delicate hairline perimeter ring.
-            let accent = UIColor(named: "AppMapAccent") ?? UIColor(red: 1.0, green: 0.7137, blue: 0.5765, alpha: 1.0)
+            let accent = UIColor(resource: .appPrimary)
             let glowColors = [
                 accent.withAlphaComponent(0.18).cgColor,
                 accent.withAlphaComponent(0.0).cgColor

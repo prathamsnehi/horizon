@@ -37,7 +37,7 @@ struct HeroUnlockStep: View {
 
             interactiveMapPlate
                 .frame(maxWidth: .infinity)
-                .frame(height: 360)
+                .frame(minHeight: 140, idealHeight: 360, maxHeight: 360)
                 .padding(.horizontal, 20)
 
             Spacer(minLength: 20)
@@ -50,7 +50,7 @@ struct HeroUnlockStep: View {
                     .contentTransition(.numericText())
 
                 Text(unlocked
-                     ? "Snap a photo at each Sidequest to clear the fog and build your map."
+                     ? "Find Sidequests in Explore or tap a dark spot on the map. Add a photo from your visit to unlock it."
                      : "Your map starts dark. Tap the pin above to clear the fog.")
                     .font(.body)
                     .foregroundStyle(Color("AppSecondaryText"))
@@ -72,9 +72,12 @@ struct HeroUnlockStep: View {
                     Image(systemName: unlocked ? "arrow.right" : "sparkles")
                     Text(unlocked ? "Continue" : "Tap to Unlock")
                 }
-                .primaryCapsule()
+                .frame(maxWidth: .infinity)
             }
-            .buttonStyle(PressableButtonStyle())
+            .buttonStyle(.borderedProminent)
+            .controlSize(.large)
+            .tint(Color("AppPrimary"))
+            .foregroundStyle(Color("AppOnPrimary"))
             .padding(.horizontal, 24)
             .padding(.bottom, 24)
         }
@@ -144,7 +147,7 @@ struct HeroUnlockStep: View {
                                 .float(isRevealing ? Float(pocketRadius * 3.0) : 0.0),
                                 .float(1.73),
                                 .float(isRevealing ? waveProgress : 0.0),
-                                .color(Color("AppMapAccent")),
+                                .color(Color("AppPrimary")),
                                 .floatArray(pocketData)
                             )
                         )
@@ -168,20 +171,20 @@ struct HeroUnlockStep: View {
                         } else {
                             ZStack {
                                 Circle()
-                                    .stroke(Color("AppMapAccent").opacity(0.45), lineWidth: 2)
+                                    .stroke(Color("AppPrimary").opacity(0.45), lineWidth: 2)
                                     .frame(width: 58, height: 58)
                                     .scaleEffect(reducedMotion ? 1 : 1.16)
                                     .opacity(reducedMotion ? 0.5 : 0.4)
 
                                 Circle()
-                                    .fill(Color("AppMapAccent"))
+                                    .fill(Color("AppPrimary"))
                                     .frame(width: 40, height: 40)
                                     .overlay(
                                         Image(systemName: "flag.fill")
                                             .font(.subheadline.weight(.bold))
                                             .foregroundStyle(Color(white: 0.07))
                                     )
-                                    .shadow(color: Color("AppMapAccent").opacity(0.55), radius: 10)
+                                    .shadow(color: Color("AppPrimary").opacity(0.55), radius: 10)
                             }
                         }
                     }
@@ -204,7 +207,7 @@ struct HeroUnlockStep: View {
             .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: 28, style: .continuous)
-                    .strokeBorder(Color("AppMapAccent").opacity(unlocked ? 0.35 : 0.16), lineWidth: 1)
+                    .strokeBorder(Color("AppPrimary").opacity(unlocked ? 0.35 : 0.16), lineWidth: 1)
             )
             .shadow(color: .black.opacity(0.22), radius: 18, y: 8)
             .contentShape(RoundedRectangle(cornerRadius: 28, style: .continuous))

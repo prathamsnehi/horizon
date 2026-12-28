@@ -144,6 +144,7 @@ final class ExplorePrefetcher {
 
         let task = Task<UUID?, Never> { [weak self] in
             guard let self else { return nil }
+            guard !Task.isCancelled else { return nil }
             self.spotLoadState = .loading(startedAt: .now)
             do {
                 let batch = await self.discovery.discoverForSpot(
@@ -155,10 +156,7 @@ final class ExplorePrefetcher {
                     recentlyPassedKeys: RecentlyPassedStore.activeCooldownKeys()
                 )
 
-                guard !Task.isCancelled else {
-                    self.spotLoadState = .idle
-                    return nil
-                }
+                guard !Task.isCancelled else { return nil }
 
                 guard !batch.candidates.isEmpty else {
                     self.spotLoadState = .empty("No public spots to unlock right here—try tapping nearby.")
@@ -173,10 +171,7 @@ final class ExplorePrefetcher {
                     candidates: batch.candidates
                 )
 
-                guard !Task.isCancelled else {
-                    self.spotLoadState = .idle
-                    return nil
-                }
+                guard !Task.isCancelled else { return nil }
 
                 let areaKey = AreaTarget(name: "", latitude: coordinate.latitude, longitude: coordinate.longitude, searchRadiusMeters: 1500).key
                 let inserted = await self.materialize(
@@ -188,6 +183,7 @@ final class ExplorePrefetcher {
                     context: context
                 )
 
+                guard !Task.isCancelled else { return nil }
                 guard let first = inserted.first else {
                     self.spotLoadState = .empty("Couldn't find a Sidequest right there—try nearby.")
                     return nil
@@ -199,9 +195,7 @@ final class ExplorePrefetcher {
                 self.spotLoadState = .ready
                 return first.id
             } catch {
-                if Task.isCancelled {
-                    self.spotLoadState = .idle
-                } else {
+                if !Task.isCancelled {
                     self.spotLoadState = .failed(error.localizedDescription)
                 }
                 return nil

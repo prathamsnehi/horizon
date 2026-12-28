@@ -3,7 +3,7 @@
 //  horizon
 //
 //  4-screen onboarding flow:
-//  Hero Unlock -> 2-Column Taste Grid -> Calibration -> Explore Area -> Live Map.
+//  Hero Unlock -> Interests -> Calibration -> Explore Area -> Live Map.
 //
 
 import SwiftData
@@ -15,59 +15,28 @@ struct OnboardingFlowScreen: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(WorldStore.self) private var worldStore
     @Environment(ExplorePrefetcher.self) private var prefetcher
-    @Environment(\.accessibilityReduceMotion) private var reducedMotion
-
     @State private var model = OnboardingFlowScreenModel()
-    @State private var step: Step = .hero
+    @State private var path: [Step] = []
 
-    private enum Step {
-        case hero, tastes, calibration, area
+    private enum Step: Hashable {
+        case tastes, calibration, area
     }
 
     var body: some View {
-        ZStack {
-            Color("AppBackground").ignoresSafeArea()
-
-            switch step {
-            case .hero:
-                HeroUnlockStep(onContinue: { advance(to: .tastes) })
-                    .transition(.opacity)
-
-            case .tastes:
-                TasteDeckStep(
-                    model: model,
-                    onBack: { advance(to: .hero) },
-                    onContinue: { advance(to: .calibration) }
-                )
-                .transition(.opacity)
-
-            case .calibration:
-                CalibrationStep(
-                    model: model,
-                    onBack: { advance(to: .tastes) },
-                    onContinue: { advance(to: .area) }
-                )
-                .transition(.opacity)
-
-            case .area:
-                ExploreAreaStep(
-                    model: model,
-                    onBack: { advance(to: .calibration) },
-                    onStartExploring: finishOnboarding
-                )
-                .transition(.opacity)
-            }
+        NavigationStack(path: $path) {
+            HeroUnlockStep { path.append(.tastes) }
+                .navigationDestination(for: Step.self) { step in
+                    switch step {
+                    case .tastes:
+                        TasteDeckStep(model: model) { path.append(.calibration) }
+                    case .calibration:
+                        CalibrationStep(model: model) { path.append(.area) }
+                    case .area:
+                        ExploreAreaStep(model: model, onStartExploring: finishOnboarding)
+                    }
+                }
         }
-    }
-
-    private func advance(to next: Step) {
-        if reducedMotion {
-            step = next
-        } else {
-            withAnimation(.easeInOut(duration: 0.28)) {
-                step = next
-            }
-        }
+        .tint(.primary)
     }
 
     private func finishOnboarding() {
@@ -92,20 +61,19 @@ struct OnboardingFlowScreen: View {
     }
 }
 
-struct OnboardingProgressBar: View {
-    let currentStep: Int
-    var totalSteps: Int = 3
+struct ContinueButton: View {
+    let action: () -> Void
 
     var body: some View {
-        HStack(spacing: 6) {
-            ForEach(1...totalSteps, id: \.self) { index in
-                Capsule()
-                    .fill(index <= currentStep ? Color("AppPrimary") : Color("AppSecondaryText").opacity(0.22))
-                    .frame(height: 3.5)
-            }
+        Button(action: action) {
+            Text("Continue").frame(maxWidth: .infinity)
         }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Step \(currentStep) of \(totalSteps)")
+        .buttonStyle(.borderedProminent)
+        .controlSize(.large)
+        .tint(Color("AppPrimary"))
+        .foregroundStyle(Color("AppOnPrimary"))
+        .padding()
+        .background(.bar)
     }
 }
 

@@ -19,18 +19,12 @@ import {
 /** Stage → categorical slot. Identity is fixed per stage, never assigned by
  *  rank, so a stage keeps its color as the mix changes between runs. */
 const STAGE_FILL: Record<string, string> = {
-  request: "bg-s6",
-  "ratelimit.reserve": "bg-s7",
-  "cache.lookup": "bg-s5",
-  scout: "bg-s1",
-  "maps.resolve": "bg-s3",
-  enrich: "bg-s6",
-  writer: "bg-s2",
-  generic: "bg-s4",
-  planner: "bg-s1",
-  moderation: "bg-s7",
-  "photos.attach": "bg-s5",
-  "ratelimit.commit": "bg-s7",
+  "safety.limit": "bg-s7",
+  "weather.fetch": "bg-s5",
+  "llm.planArchetypes": "bg-s1",
+  "llm.area": "bg-s2",
+  "llm.spot": "bg-s3",
+  "llm.liveDrop": "bg-s4",
 };
 
 export default function LogDetail() {
@@ -137,6 +131,11 @@ export default function LogDetail() {
         </div>
       </section>
 
+      {sample.meta != null && (
+        <section className="card p-4">
+          <Labeled label="Request metadata" value={sample.meta} />
+        </section>
+      )}
       {sample.result != null && (
         <section className="card p-4">
           <h2 className="mb-3 text-tiny font-semibold text-dim">Result</h2>

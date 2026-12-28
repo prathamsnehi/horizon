@@ -1,7 +1,4 @@
-# Architecture blueprint
-
-Clean-slate technical decisions for Horizon's world-unlock overhaul. Horizon is
-pre-launch, so Stage 1–5 schemas and endpoints replace legacy structures cleanly.
+# Horizon architecture
 
 ## 1. Persistence & Data Model (iOS SwiftData + CloudKit)
 
@@ -58,24 +55,23 @@ pre-launch, so Stage 1–5 schemas and endpoints replace legacy structures clean
     Firebase; never persisted server-side.
 - **Unified Firebase Gen 2 Backend (`functions/src/`):**
   - Single `generateQuests` callable (`mode: "planArchetypes" | "area" | "spot" | "liveDrop"`),
-    Auth + App Check, `maxInstances: 10`, simple atomic daily safety counter
-    (replacing 3-phase reservations, Cloud Tasks `pregen_cache`, and Firestore
-    `ai_gateway_state`).
+    Firebase Auth required, App Check temporarily disabled, `maxInstances: 10`.
+    See [operations](operations.md) for burst and daily limits.
   - **LLM Stack:** TokenRouter (`openai/gpt-6-luna`, `reasoning_effort: "none"`)
-    primary (free credits) → Google Vertex AI (`gemini-3.1-flash-lite`, global
+    primary → Google Vertex AI (`gemini-3.1-flash-lite`, global
     endpoint, `thinkingLevel: "minimal"`, zero-secret ADC) fallback, backed by
     a lightweight in-memory circuit breaker and de-identified `generation_samples`.
   - **Weather (`integrations/weather.ts`):** Swappable interface starting on
     Open-Meteo (`0.1°` 30-min cache + `wind_speed_10m`) for dev, swapping to
-    Apple WeatherKit (500k free/mo) before commercial App Store monetization.
+    Apple WeatherKit before commercial App Store monetization.
   - **Unlock Radius:** Computed deterministically server-side from
     `unlockScale` (`micro` / `neighborhood` / `landmark`), `Adventurous` bonus,
     and local POI density (`110–3,000 m`), plus deterministic local preference
-    history passed from iOS (zero AI hallucination, works on 100% of iPhones).
+    history passed from iOS.
 - **Client-Driven Silent Pre-Fetch (`ExplorePrefetcher`):** Keeps a 6-card
   `.available` SwiftData buffer and daily Live Drop warm in the background
   (single-flight coalesced by quantized `areaKey`, 500 ms area-switch debounce,
-  mid-flight progress attachment, 0 ms instant Explore feel).
+  shared in-flight progress).
 
 ## 3. World-Scale Multi-Zoom Map Engine
 

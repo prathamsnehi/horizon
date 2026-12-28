@@ -20,8 +20,6 @@ The [discovery trials](../scripts/place_benchmark/README.md) compare Apple Maps 
 
 - **Apple Intelligence (`FoundationModels`) — Private Logbook Story Chapters (v1.1):** On-device 2-sentence city/trip chapter recaps in Logbook once Apple Intelligence hardware is available for real thermal/memory QA alongside satellite `MKMapView`.
 - **Live Local Events Provider (v1.5):** Plug real concerts, pop-up markets, and festivals into the v1 Live Drop slot.
-- **Apple WeatherKit Switch (pre-commercial launch):** Swap `integrations/weather.ts` from free Open-Meteo dev weather to Apple WeatherKit (500k free calls/month) prior to commercial App Store launch.
-- **Commercial Photo Upgrade Seam (optional post-PMF):** Foursquare Places Premium + FSQ OS Places only if user testing proves swipe cards need interior venue photos before tapping `.mapItemDetailSheet`.
 - **International Sub-Country Regions (post-launch):** Drop simplified provincial/prefectural GeoJSON into the existing data-driven layer with zero user-data migration.
 
 ## Parked ideas
@@ -30,7 +28,3 @@ The [discovery trials](../scripts/place_benchmark/README.md) compare Apple Maps 
 - A 10–15 person campus pilot measuring first outing and repeat exploration.
 - Multi-stop trails / expeditions chaining several unlocks.
 - Optional sharing / friends overlays.
-
-Deferred engineering work on the old backend lives in the
-[old engineering backlog](old/engineering/planning/roadmap.md) until Stage 2
-replaces it.

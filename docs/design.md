@@ -44,11 +44,6 @@ they might adventure next.
   enough on screen, smart-nudged away from pins and hiding behind the far side
   of the globe).
 
-## Map demo
-
-The former six-city demo has been replaced by the live world map. The
-interactive onboarding preview still demonstrates how a visit clears fog.
-
 ## Screens
 
 - **Map.** New users can find a first Sidequest even when a Live Drop is

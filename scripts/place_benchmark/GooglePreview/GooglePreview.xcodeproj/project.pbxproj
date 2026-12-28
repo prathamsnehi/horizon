@@ -1,0 +1,18 @@
+// !$*UTF8*$!
+{ archiveVersion = 1; classes = {}; objectVersion = 56; objects = {
+AA1111111111111111111111 = {isa = PBXProject; buildConfigurationList = AA2222222222222222222222; compatibilityVersion = "Xcode 14.0"; developmentRegion = en; knownRegions = (en, Base); mainGroup = AA3333333333333333333333; packageReferences = (BB1111111111111111111111,); projectDirPath = ""; targets = (AA4444444444444444444444,); };
+AA2222222222222222222222 = {isa = XCConfigurationList; buildConfigurations = (AA5555555555555555555555,); defaultConfigurationName = Debug; };
+AA3333333333333333333333 = {isa = PBXGroup; children = (AA6666666666666666666666, AA7777777777777777777777,); sourceTree = "<group>"; };
+AA4444444444444444444444 = {isa = PBXNativeTarget; buildConfigurationList = AA8888888888888888888888; buildPhases = (AA9999999999999999999999, BB4444444444444444444444,); buildRules = (); dependencies = (); name = GooglePreview; productName = GooglePreview; productReference = AA7777777777777777777777; productType = "com.apple.product-type.application"; packageProductDependencies = (BB2222222222222222222222,); };
+AA5555555555555555555555 = {isa = XCBuildConfiguration; name = Debug; buildSettings = { SDKROOT = iphoneos; IPHONEOS_DEPLOYMENT_TARGET = 18.6; SWIFT_VERSION = 5.0; CLANG_ENABLE_MODULES = YES; }; };
+AA6666666666666666666666 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Preview.swift; sourceTree = "<group>"; };
+AA7777777777777777777777 = {isa = PBXFileReference; explicitFileType = wrapper.application; path = GooglePreview.app; sourceTree = BUILT_PRODUCTS_DIR; };
+AA8888888888888888888888 = {isa = XCConfigurationList; buildConfigurations = (AABBBBBBBBBBBBBBBBBBBBBB,); defaultConfigurationName = Debug; };
+AA9999999999999999999999 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (AACCCCCCCCCCCCCCCCCCCCCC,); runOnlyForDeploymentPostprocessing = 0; };
+AABBBBBBBBBBBBBBBBBBBBBB = {isa = XCBuildConfiguration; name = Debug; buildSettings = {PRODUCT_BUNDLE_IDENTIFIER = com.prathamsnehi.horizonplacespreview; PRODUCT_NAME = GooglePreview; GENERATE_INFOPLIST_FILE = YES; INFOPLIST_KEY_UILaunchScreen_Generation = YES; INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES; TARGETED_DEVICE_FAMILY = 1; SUPPORTED_PLATFORMS = iphonesimulator; }; };
+AACCCCCCCCCCCCCCCCCCCCCC = {isa = PBXBuildFile; fileRef = AA6666666666666666666666; };
+BB1111111111111111111111 = {isa = XCRemoteSwiftPackageReference; repositoryURL = "https://github.com/googlemaps/ios-places-sdk.git"; requirement = {kind = exactVersion; version = 11.4.1; }; };
+BB2222222222222222222222 = {isa = XCSwiftPackageProductDependency; package = BB1111111111111111111111; productName = GooglePlacesSwift; };
+BB3333333333333333333333 = {isa = PBXBuildFile; productRef = BB2222222222222222222222; };
+BB4444444444444444444444 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (BB3333333333333333333333,); runOnlyForDeploymentPostprocessing = 0; };
+}; rootObject = AA1111111111111111111111; }

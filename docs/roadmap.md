@@ -10,6 +10,11 @@
 | **4. Map, deck and Live Drops** | Done | Discover and save outings. | Shared six-card deck, multi-pin support, daily Live Drops, photo completion and map reveals. |
 | **5. Onboarding** | Done | Start with a familiar area. | Interactive map preview, interests, outing preferences and area search. |
 | **6. Native iOS redesign** | Done | Find, save and start adventures with fewer decisions. | Native sheets, Explore-only area changes after setup, Let’s Go, protected photo drafts, shared peach accent and a photo journal. |
+| **7. City and Metro** | Implemented · release QA pending | Follow the selected place from Local to City and Metro. | [Independent scores, boundaries, memories and citywide discovery](city-metro.md). |
+
+## Place recommendations
+
+The [discovery trials](../scripts/place_benchmark/README.md) compare Apple Maps and Foursquare, then test curated Sidequests with venue photography in the Twin Cities and San Francisco. Resume the [photography and catalog investigation](discovery-research.md) separately before choosing a provider.
 
 ## Planned post-v1 (v1.1 / v1.5)
 

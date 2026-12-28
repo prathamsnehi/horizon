@@ -1,0 +1,454 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none';img-src https:;style-src 'unsafe-inline';script-src 'unsafe-inline'">
+<title>Horizon · Where would you go?</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:light dark;--bg:light-dark(#f3f3f7,#101011);--fg:light-dark(#1b1b1f,#fafafa);--sub:light-dark(#606067,#b9b9bf);--panel:light-dark(white,#202023);--mut:light-dark(#e6e6ec,#333337);--p:#ffb693;--ink:#241711}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.38 -apple-system,BlinkMacSystemFont,system-ui,sans-serif;letter-spacing:-.018em}
+main{max-width:883px;margin:auto;padding:23px 24px}
+button,a{color:inherit;font:inherit;letter-spacing:inherit;cursor:pointer;touch-action:manipulation}
+button{border:0;padding:0;background:none;font-weight:560}
+button:active{transform:scale(.98)}button:disabled{opacity:.4;cursor:default}
+a{text-underline-offset:3px}svg{display:block;width:22px;height:22px;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;fill:none;flex:none}
+header,.row,.brand,.rail,.tags,.place,.actions,.place button,.foot,.place a,.score,.pick,.steps{display:flex;align-items:center;gap:10px}
+header,.row,.place,.foot,.score{justify-content:space-between}
+.brand{font-size:23px;letter-spacing:-.055em;font-weight:740}
+.brand svg{height:34px;width:34px}
+.pill,.place button,.place a{background:var(--mut);font-size:14px;border-radius:30px;padding:10px 15px;text-decoration:none}
+.rail{gap:3px;background:var(--mut);padding:4px;border-radius:24px}
+.rail button{padding:8px 17px;font-size:14px;border-radius:22px}
+.rail button[aria-pressed=true]{background:var(--panel);box-shadow:0 1px 5px #0001}
+.stage{display:grid;grid-template-columns:minmax(0,407px) 1fr;gap:42px;align-items:start;margin-top:24px}
+.steps{gap:5px;margin:0 5px 11px}
+.steps i{height:4px;flex:1;border-radius:9px;background:var(--mut)}
+.steps .current{background:var(--p)}.steps .seen{background:var(--sub)}
+article{border-radius:32px;overflow:hidden;box-shadow:0 11px 26px #14142010,0 2px 4px #14142008;background:var(--panel);position:relative;touch-action:pan-y;user-select:none;display:flex;flex-direction:column;min-height:605px}
+.hero{position:relative;display:block;width:100%;aspect-ratio:1.54;background:var(--mut);overflow:hidden}
+.hero img{object-fit:cover;display:block;position:absolute;width:100%;height:100%;inset:0}
+.hero .tag{position:absolute;right:15px;bottom:14px;color:white;background:#111a;backdrop-filter:blur(8px);font-size:12px;border-radius:22px;padding:6px 10px;display:flex;gap:6px;align-items:center}
+.tag svg{height:15px;width:15px}
+.copy{padding:18px 21px 5px}
+h1,h2,p{margin:0}h1{font-size:25px;letter-spacing:-.043em;line-height:1.1}
+.place{margin:11px 0 8px}
+.place button{font-size:15px;background:none;text-align:left;gap:6px;padding:4px 0}
+.place button svg{width:17px}
+.place a{white-space:nowrap;font-size:13px;padding:8px 10px;gap:4px}
+.place a svg{height:16px;width:16px}
+.sub,small,.foot{color:var(--sub);font-size:13px}
+.copy p{margin-top:9px;font-size:15px}
+.copy .why{color:var(--sub);font-size:14px}
+.actions{margin-top:auto;justify-content:center;gap:60px;padding:13px 0 17px}
+.actions button{color:var(--sub);font-size:12px}
+.actions svg{box-sizing:content-box;border-radius:50%;width:25px;height:25px;padding:19px;background:var(--bg);color:var(--fg);margin:0 0 5px}
+.actions .pin svg,.peach{background:var(--p);color:var(--ink)}
+.actions button[aria-pressed=true] svg{outline:2px solid var(--fg);outline-offset:2px}
+.foot{margin-top:9px;gap:5px;padding:0 4px}
+.foot button{display:flex;align-items:center;font-size:13px;padding:7px;gap:4px}
+.foot svg{height:17px;width:17px}
+aside{padding:23px 0 0}
+aside h2{font-size:30px;letter-spacing:-.05em;line-height:1.12;margin:4px 0 12px}
+aside p{font-size:15px;color:var(--sub)}
+#list{margin:21px 0 20px}
+.pick{width:100%;border-radius:18px;padding:9px;text-align:left;gap:13px;font-size:15px;line-height:1.2}
+.pick[aria-current=true]{background:var(--panel);box-shadow:0 1px 5px #0001}
+.pick img{display:block;width:66px;height:55px;object-fit:cover;border-radius:11px;background:var(--mut)}
+.pick span{flex:1}.pick small{display:block;margin-top:5px;font-weight:400}
+.pick b{font-size:12px;padding:5px 8px;border-radius:18px;font-weight:600;display:flex;align-items:center}
+.score{font-size:14px;border-top:1px solid var(--mut);padding-top:16px}
+.score button{min-height:42px}
+dialog{color:inherit;background:var(--panel);border:0;border-radius:26px;padding:21px;width:min(460px,95vw);max-height:91dvh}
+dialog::backdrop{background:#1118;backdrop-filter:blur(6px)}
+dialog img{display:block;width:100%;border-radius:15px;margin:14px 0 4px}
+dialog p{margin:14px 0;font-size:15px}dialog h2{font-size:21px;line-height:1.15}
+dialog .pill{display:inline-block;margin:4px 4px 0 0}
+#report{width:100%;height:155px;background:var(--bg);color:inherit;font:14px/1.4 system-ui;border:0;padding:10px;border-radius:12px;resize:vertical}
+@media(max-width:780px){
+main{max-width:458px;padding:12px 14px}header{flex-wrap:wrap;gap:12px}.rail{order:3;width:100%}.rail button{flex:1;padding:9px 3px}
+.stage{display:block;margin-top:13px}article{min-height:0}.hero{aspect-ratio:1.57}.copy{padding:15px 18px 4px}.copy p{font-size:14px}.copy .why{font-size:13px}h1{font-size:22px}
+.actions{padding:13px 0}.actions svg{padding:16px}aside{padding-top:14px}aside h2{font-size:24px}.foot button{min-height:40px}.place a{font-size:12px}.place button{font-size:14px}
+}
+</style>
+<main>
+<header>
+<div class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="16" fill="#ffb693" stroke="none"/><path d="M6 19h20M9 16a7.2 7.2 0 0 1 14 0M11 23h10" stroke="#281f1a"/></svg>Horizon</div>
+<div class="rail"><button>Twin Cities</button><button>San Francisco</button></div>
+<button class="pill" id="results">My picks</button>
+</header>
+<div class="stage">
+<section>
+<div class="steps"></div>
+<article id="quest" aria-live="polite"></article>
+<div class="foot"><button id="undo">↶ Undo</button><span id="count"></span><button id="details">Visit info ↗</button></div>
+</section>
+<aside>
+<small id="area"></small><h2 id="intent"></h2>
+<p id="context"></p><div id="list"></div>
+<div class="score"><span id="tally"></span><button class="pill" id="next"></button></div>
+</aside>
+</div>
+</main>
+<dialog><div class="row"><h2 id="heading"></h2><button class="pill" id="done">Done</button></div><div id="inside"></div></dialog>
+<script>
+const cards=[
+ {
+  "name": "George Latimer Central Library",
+  "location": "Saint Paul · 90 W 4th St",
+  "intent": "Study spot",
+  "mins": 45,
+  "title": "Study under the printers’ marks",
+  "why": "Look up in Nicholson Commons. Those painted symbols belonged to printers and publishers.",
+  "task": "Pick a symbol above your seat. Finish one chapter, then photograph the mark you’d put on your own book.",
+  "visit": "Find Nicholson Commons inside Central Library. Keep readers out of frame. The library’s photo is archival.",
+  "links": [
+   "https://sppl.org/locations/C/",
+   "https://sppl.org/central-library-tour/"
+  ],
+  "photos": [
+   "lat2.25",
+   "lat2.24"
+  ],
+  "known": false
+ },
+ {
+  "name": "Spyhouse at the Emery",
+  "location": "Minneapolis · 215 S 4th St",
+  "intent": "Coffee & architecture",
+  "mins": 30,
+  "title": "Coffee outside the vault",
+  "why": "An old bank vault hides among the plants in this hotel café.",
+  "task": "Order your usual, then find the vault door. Frame the steel through the leaves so the bank and the café share one shot.",
+  "visit": "The coffee bar is inside the Emery Hotel. Stay in the public lobby.",
+  "links": [
+   "https://spyhousecoffee.com/pages/downtown-emery",
+   "https://feastio.com/best-coffee-shops-downtown-minneapolis/"
+  ],
+  "photos": [
+   "feast2",
+   "spy0"
+  ],
+  "known": false
+ },
+ {
+  "name": "FRGMNT at Open Book",
+  "location": "Minneapolis · 1011 S Washington Ave",
+  "intent": "Reading break",
+  "mins": 40,
+  "title": "Write the first line",
+  "why": "A multi-roaster café shares a building with a literary arts center in the Mill District.",
+  "task": "Bring a book and read the first page over coffee. Write a new opening sentence on a slip of paper and photograph it by the window.",
+  "visit": "Try the Mill District location. Meeting rooms are separate rentals.",
+  "links": [
+   "https://frgmntcoffee.com/pages/openbook"
+  ],
+  "photos": [
+   "ob1"
+  ],
+  "known": false
+ },
+ {
+  "name": "FIKA Café",
+  "location": "Minneapolis · American Swedish Institute",
+  "intent": "Coffee & design",
+  "mins": 30,
+  "title": "A Swedish coffee break",
+  "why": "The museum café looks onto the Turnblad Mansion. There’s a courtyard patio in warm weather.",
+  "task": "Pick a pastry and put the phone away for ten minutes. Before you leave, take one photo that pairs the café’s clean lines with the ornate mansion.",
+  "visit": "Check café hours separately from museum hours. The menu changes and the patio is seasonal.",
+  "links": [
+   "https://asimn.org/visit/fika-cafe/"
+  ],
+  "photos": [
+   "fika0",
+   "fika8"
+  ],
+  "known": false
+ },
+ {
+  "name": "Backstory Coffee Roasters",
+  "location": "Minneapolis · 528 Washington Ave N",
+  "intent": "Study spot",
+  "mins": 50,
+  "title": "A desk in the green",
+  "why": "Plant-filled shelves divide this North Loop coffee bar into little pockets of workspace.",
+  "task": "Find a seat with greenery in view. Finish one task you’ve been putting off and capture your setup before you pack up.",
+  "visit": "North Loop location. This is one of the places you named.",
+  "links": [
+   "https://backstory.coffee/pages/locations",
+   "https://northloop.org/backstory-coffee-is-ready-for-its-north-loop-debut/"
+  ],
+  "photos": [
+   "nloop6",
+   "nloop9"
+  ],
+  "known": true
+ },
+ {
+  "name": "The Interval at Long Now",
+  "location": "Fort Mason · 2 Marina Blvd",
+  "intent": "Tech & coffee",
+  "mins": 35,
+  "title": "Save one book for the future",
+  "why": "A café with a floor-to-ceiling library and a chalkboard robot. Closed Dec 24–Jan 1.",
+  "task": "Choose one book you’d save for someone living a thousand years from now. Photograph the shelves and put your choice in the caption.",
+  "visit": "Check special hours before going. The venue lists a Dec 24–Jan 1 closure. The robot may be idle.",
+  "links": [
+   "https://theinterval.org/"
+  ],
+  "photos": [
+   "inter1"
+  ],
+  "known": false
+ },
+ {
+  "name": "Presidio Tunnel Tops",
+  "location": "Presidio · San Francisco",
+  "intent": "Golden Gate views",
+  "mins": 45,
+  "title": "A picnic above the highway",
+  "why": "A park built over road tunnels opens straight onto the bay and the Golden Gate Bridge.",
+  "task": "Bring a snack to the lawn. Line up the bridge between two objects from your picnic and photograph the view from blanket height.",
+  "visit": "Check the Presidio’s visitor page for access and weather. Fog can hide the bridge.",
+  "links": [
+   "https://presidio.gov/explore/attractions/presidio-tunnel-tops"
+  ],
+  "photos": [
+   "tops1",
+   "tops6"
+  ],
+  "known": false
+ },
+ {
+  "name": "Cable Car Museum",
+  "location": "Nob Hill · 1201 Mason St",
+  "intent": "Engineering",
+  "mins": 30,
+  "title": "Follow the cable underground",
+  "why": "The museum overlooks the working machinery that pulls San Francisco’s cable cars.",
+  "task": "Start at the winding wheels. Head to the lower viewing area and trace where a cable enters from the street. Capture the part that finally makes it click.",
+  "visit": "Use the public viewing decks. Check museum hours before visiting.",
+  "links": [
+   "https://cablecarmuseum.org/museum.html"
+  ],
+  "photos": [
+   "cab0"
+  ],
+  "known": false
+ },
+ {
+  "name": "Sightglass Coffee",
+  "location": "SoMa · 270 7th St",
+  "intent": "Coffee & engineering",
+  "mins": 30,
+  "title": "From roaster to cup",
+  "why": "The flagship coffee bar and production roastery share an open timber-framed room.",
+  "task": "Trace the route from roasting equipment to espresso bar from the public seating area. See how many steps fit into one photo.",
+  "visit": "Choose the 7th Street flagship. Roasting activity varies.",
+  "links": [
+   "https://sightglasscoffee.com/pages/sightglass-san-francisco-soma"
+  ],
+  "photos": [
+   "soma31",
+   "soma32"
+  ],
+  "known": false
+ },
+ {
+  "name": "Delah Coffee",
+  "location": "SoMa · 370 4th St",
+  "intent": "Yemeni coffee",
+  "mins": 25,
+  "title": "The cup you remember",
+  "why": "Delah’s menu moves from cardamom coffee to spiced tea. This is the Fourth Street location.",
+  "task": "Try a drink you passed over last time. Take a photo of the cup and write down the first memory the aroma brings back.",
+  "visit": "The photograph is from Delah’s menu and does not identify a specific branch. This is one of the places you named.",
+  "links": [
+   "https://delahcoffee.com/locations/",
+   "https://delahcoffee.com/"
+  ],
+  "photos": [
+   "delah8"
+  ],
+  "known": true
+ }
+];
+const images={
+ "nloop6": [
+  "https://northloop.org/wp-content/uploads/2022/10/IMG_0918-1024x576.jpg",
+  "https://northloop.org/backstory-coffee-is-ready-for-its-north-loop-debut/",
+  "North Loop Neighborhood Association",
+  "Plant shelves, armchairs and tables inside Backstory"
+ ],
+ "nloop9": [
+  "https://northloop.org/wp-content/uploads/2022/10/IMG_0915-1024x576.jpg",
+  "https://northloop.org/backstory-coffee-is-ready-for-its-north-loop-debut/",
+  "North Loop Neighborhood Association",
+  "The counter at Backstory"
+ ],
+ "lat2.25": [
+  "https://cdn-web-main.bibliocms.com/wp-content/uploads/sites/40/2019/11/information_commons_2013.jpg",
+  "https://sppl.org/central-library-tour/",
+  "Saint Paul Public Library · 2013",
+  "Arched windows and tall shelves in Nicholson Commons"
+ ],
+ "lat2.24": [
+  "https://cdn-web-main.bibliocms.com/wp-content/uploads/sites/40/2019/11/information_commons_ceiling.jpg",
+  "https://sppl.org/central-library-tour/",
+  "Saint Paul Public Library",
+  "Painted ceiling in Nicholson Commons"
+ ],
+ "fika0": [
+  "https://asimn.org/wp-content/uploads/2025/01/FIKA-stairs-and-front-desk.png",
+  "https://asimn.org/visit/fika-cafe/",
+  "American Swedish Institute",
+  "Daylight and red pendant lamps in FIKA Café"
+ ],
+ "fika8": [
+  "https://asimn.org/wp-content/uploads/2024/04/FIKA_SpringMenu2024_040424-21-scaled.jpg",
+  "https://asimn.org/visit/fika-cafe/",
+  "American Swedish Institute · seasonal menu",
+  "Two pastries from a past menu at FIKA"
+ ],
+ "spy0": [
+  "https://cdn.shopify.com/s/files/1/0266/4909/files/Emery_7.jpg?v=1614325010",
+  "https://spyhousecoffee.com/pages/downtown-emery",
+  "Spyhouse",
+  "The coffee counter at the Emery"
+ ],
+ "feast2": [
+  "https://feastio.com/wp-content/uploads/2026/08/spyhouse-coffee-bank-vault-minneapolis.jpg",
+  "https://feastio.com/best-coffee-shops-downtown-minneapolis/",
+  "Feastio",
+  "The old vault behind the plants in the Emery lobby"
+ ],
+ "ob1": [
+  "https://frgmntcoffee.com/cdn/shop/files/MD_1024x1024.jpg?v=1684243585",
+  "https://frgmntcoffee.com/pages/openbook",
+  "FRGMNT Coffee",
+  "The tall front windows and tables at Open Book"
+ ],
+ "inter1": [
+  "https://static.longnow.org/longnow.org/hero-theinterval-day.jpg",
+  "https://theinterval.org/",
+  "The Long Now Foundation",
+  "A spiral staircase beside the tall library at The Interval"
+ ],
+ "cab0": [
+  "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/30/San_Francisco_Cable_Car_Museum%2C_Powerhouse_%282016%29.jpg/1280px-San_Francisco_Cable_Car_Museum%2C_Powerhouse_%282016%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=index&utm_content=thumbnail",
+  "https://commons.wikimedia.org/wiki/File:San_Francisco_Cable_Car_Museum,_Powerhouse_(2016).jpg",
+  "Frank Schulenburg · CC BY-SA 4.0",
+  "Winding wheels in the cable car powerhouse"
+ ],
+ "soma31": [
+  "https://sightglasscoffee.com/cdn/shop/files/7th_Street-min.jpg?v=1757985881&width=1360",
+  "https://sightglasscoffee.com/pages/sightglass-san-francisco-soma",
+  "Sightglass Coffee",
+  "Sightglass roastery and coffee bar under timber trusses"
+ ],
+ "soma32": [
+  "https://sightglasscoffee.com/cdn/shop/files/Sightglass-7th-Street-Community.jpg?v=1760669020&width=1083",
+  "https://sightglasscoffee.com/pages/sightglass-san-francisco-soma",
+  "Sightglass Coffee",
+  "Shared tables overlooking the roastery"
+ ],
+ "tops1": [
+  "https://presidio.gov/_next/image?url=https%3A%2F%2Fwp.presidio.gov%2Fwp-content%2Fuploads%2F2023%2F07%2Ftunneltops2410b-1976.jpg&w=3840&q=75",
+  "https://presidio.gov/explore/attractions/presidio-tunnel-tops",
+  "Presidio Trust",
+  "Golden Gate Bridge from the park above the highway tunnels"
+ ],
+ "tops6": [
+  "https://presidio.gov/_next/image?url=https%3A%2F%2Fwp.presidio.gov%2Fwp-content%2Fuploads%2F2023%2F07%2F20250830_outpost_meadow.01.jpg&w=3840&q=75",
+  "https://presidio.gov/explore/attractions/presidio-tunnel-tops",
+  "Presidio Trust",
+  "Outpost Meadow and the bay"
+ ],
+ "delah8": [
+  "https://delahcoffee.com/wp-content/uploads/2023/01/2-768x462.jpg",
+  "https://delahcoffee.com/",
+  "Delah Coffee · menu",
+  "A coffee and pastry spread from Delah Coffee"
+ ]
+};
+const $=s=>document.querySelector(s), all=s=>[...document.querySelectorAll(s)];
+const icons={pin:'M12 16V9M12 9a3.5 3.5 0 1 1 0-7 3.5 3.5 0 1 1 0 7M7 14c-8 1-7 7 5 7s13-6 5-7',pass:'M5 5l14 14M5 19L19 5',map:'M19 10c0 5-7 11-7 11S5 15 5 10a7 7 0 0 1 14 0M14 10a2 2 0 1 1-4 0 2 2 0 1 1 4 0',go:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M8 12h8M13 9l3 3-3 3',photos:'M4 6h16v14H4zM7 3h10M4 17l5-5 3 3 3-3 5 5'};
+const icon=k=>'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+icons[k]+'"/></svg>';
+const link=(u,x)=>'<a href="'+u+'" target="_blank" rel="noopener">'+x+'</a>';
+let city=0,positions=[0,5],votes={},undo=[],photo={},busy=false;
+const key='horizon-venue-test-2';
+try{votes=JSON.parse(localStorage.getItem(key))||{}}catch{}
+function save(){try{localStorage.setItem(key,JSON.stringify(votes))}catch{}}
+const score=items=>items.filter(c=>votes[c.name]==='Pin').length;
+function modal(title,body){
+ $('#heading').textContent=title;$('#inside').innerHTML=body;$('dialog').showModal();$('dialog').scrollTop=0;
+}
+$('#done').onclick=()=>$('dialog').close();
+function info(c){
+ const gallery=c.photos.map(k=>{
+ const [url,credit,author,alt]=images[k];
+ return '<img alt="'+alt+'" src="'+url+'"><small>'+link(credit,author)+(k==='cab0'?' · '+link('https://creativecommons.org/licenses/by-sa/4.0/','License'):'')+'</small>'
+ }).join('');
+ modal(c.name,'<p>'+c.location+'</p><p>'+c.visit+'</p>'+c.links.map((u,i)=>link(u,i?'Background ↗':'Venue & hours ↗')).join(' · ')+gallery+'<p class="sub">Photography belongs to the credited sources. Suggested activity times are estimates. Check access and hours before visiting.</p>')
+}
+function report(){
+ const selected=cards.filter(c=>!c.known),reviewed=selected.filter(c=>votes[c.name]);
+ const lines=['Horizon • '+score(selected)+' pinned out of '+reviewed.length+' new places reviewed',...['Twin Cities','San Francisco'].map((name,i)=>name+' — '+cards.slice(i*5,i*5+5).map(c=>c.name+(c.known?' (known)':'')+' · '+(votes[c.name]||'unrated')).join(', '))];
+ modal('My picks','<p>'+lines[0]+'.</p><small>Backstory and Delah are reference picks. Neither counts toward the eight new suggestions.</small><p>These votes stay in your browser. Copy them to share your feedback.</p><textarea readonly id="report" aria-label="Feedback"></textarea><button class="pill peach" id="copy">Copy feedback</button><p class="sub">This preview pairs AI suggestions with venue and publisher photos. The activities are written for this trial. Let’s Go opens a search in Apple Maps. Pin and Pass affect only this preview.</p>');
+ $('#report').value=lines.join(String.fromCharCode(10,10));$('#copy').onclick=async()=>{
+ const t=$('#report');t.select();try{await navigator.clipboard.writeText(t.value);$('#copy').textContent='Copied'}catch{$('#copy').textContent=document.execCommand('copy')?'Copied':'Text selected — copy to share'}}
+}
+$('#results').onclick=report;
+function change(n){if(busy)return;city=n;render();window.scrollTo(0,0)}
+all('.rail button').forEach((b,i)=>b.onclick=()=>change(i));
+$('#undo').onclick=()=>{if(busy||!undo.length)return;const [n,i,v]=undo.pop();city=n;positions[n]=i;votes[cards[i].name]=v;save();render()};
+function decide(v){
+ if(busy)return;
+ const i=positions[city],c=cards[i],old=votes[c.name];
+ undo.push([city,i,old]);votes[c.name]=v;save();
+ const next=[1,2,3,4].map(n=>city*5+(i+n)%5).find(j=>!votes[cards[j].name]);
+ if(next===undefined){render();return}
+ const move=()=>{busy=false;positions[city]=next;render()};
+ if(matchMedia('(prefers-reduced-motion: reduce)').matches){move();return}
+ busy=true;const el=$('article'),d=v==='Pin'?1:-1;
+ el.style.transition='opacity .17s,transform .17s';el.style.transform='translateX('+d*80+'px) rotate('+d*7+'deg)';el.style.opacity=0;setTimeout(move,180)
+}
+function render(){
+ const start=city*5, deck=cards.slice(start,start+5), i=positions[city], c=cards[i], v=votes[c.name], index=photo[i]||0;
+ const [url,,,alt]=images[c.photos[index]];
+ const href='https://maps.apple.com/?q='+encodeURIComponent(c.name+', '+c.location.replace(' · ',', ')+', '+(city?'San Francisco CA':'MN'));
+ all('.rail button').forEach((b,n)=>b.setAttribute('aria-pressed',city===n));
+ $('#area').textContent=city?'SAN FRANCISCO':'MINNEAPOLIS & SAINT PAUL';
+ $('#intent').textContent=city?'Must-See':'Local Favorites';
+ $('#context').textContent=city?'A city of working machines, ambitious ideas and coffee worth crossing town for.':'Find a place you’d come back to for a quiet chapter, a fresh pastry or an hour of focus.';
+ $('#undo').disabled=!undo.length;
+ $('#count').textContent=(i-start+1)+' of 5 · '+score(deck)+' pinned';
+ $('.steps').innerHTML=deck.map((item,n)=>'<i class="'+(i===start+n?'current':votes[item.name]?'seen':'')+'"></i>').join('');
+ const el=$('#quest');el.style='';el.innerHTML='<button class="hero" aria-label="View '+(c.photos.length>1?'next photo':'photo source')+'"><img draggable="false" alt="'+alt+'" src="'+url+'"><span class="tag">'+icon('photos')+' '+(index+1)+' / '+c.photos.length+'</span></button>'+
+ '<div class="copy"><h1>'+c.title+'</h1><div class="place"><button>'+icon('map')+c.name+'</button>'+link(href,icon('go')+'Let’s Go')+'</div><small>'+c.intent+' · '+c.mins+' min</small><p>'+c.task+'</p><p class="why">'+c.why+'</p></div>'+
+ '<div class="actions"><button aria-pressed="'+(v==='Pass')+'">'+icon('pass')+(v==='Pass'?'Passed':'Pass')+'</button><button class="pin" aria-pressed="'+(v==='Pin')+'">'+icon('pin')+(v==='Pin'?'Pinned':'Pin')+'</button></div>';
+ $('.hero img').onerror=()=>{$('.hero').textContent='Photo unavailable · View source ↗';$('.hero').onclick=()=>info(c)};
+ $('.hero').onclick=()=>{if(c.photos.length===1)return info(c);photo[i]=(index+1)%c.photos.length;render()};
+ $('.place button').onclick=$('#details').onclick=()=>info(c);
+ all('.actions button').forEach((b,n)=>b.onclick=()=>decide(n?'Pin':'Pass'));
+ $('#list').replaceChildren();
+ deck.forEach((a,n)=>{
+ const b=document.createElement('button');b.className='pick';b.setAttribute('aria-current',n+start===i);
+ b.innerHTML='<img alt="" src="'+images[a.photos[0]][0]+'"><span>'+a.name+'<small>'+(a.known?'Your example':a.intent)+'</small></span>'+(votes[a.name]?'<b class="'+(votes[a.name]==='Pin'?'peach':'')+'">'+(votes[a.name]==='Pin'?'Pinned':'Passed')+'</b>':'');
+ b.onclick=()=>{if(!busy){positions[city]=start+n;render();window.scrollTo(0,0)}};$('#list').append(b)
+ });
+ const fresh=deck.filter(a=>!a.known);
+ $('#tally').textContent=score(fresh)+' of 4 new picks pinned';
+ $('#next').textContent=city?'Review picks':'San Francisco →';$('#next').onclick=city?report:()=>change(1);
+}
+const el=$('#quest');let startX=null;
+el.onpointerdown=e=>{if(busy||e.button!==0||e.target.closest('a,.actions,.place'))return;startX=e.clientX};
+el.onpointermove=e=>{if(startX===null)return;const x=e.clientX-startX;if(Math.abs(x)>8){el.setPointerCapture(e.pointerId);el.style.transform='translateX('+x+'px) rotate('+x/21+'deg)'}};
+el.onpointercancel=()=>{startX=null;el.style.transform=''};
+el.onpointerup=e=>{if(startX===null)return;const x=e.clientX-startX;el.onpointercancel();if(Math.abs(x)>67)decide(x>0?'Pin':'Pass')};
+document.onkeydown=e=>{if($('dialog').open||e.metaKey||e.altKey||e.ctrlKey)return;if(e.key==='ArrowLeft')decide('Pass');if(e.key==='ArrowRight')decide('Pin')};
+render()
+</script>
+</html>

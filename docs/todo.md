@@ -3,6 +3,20 @@
 The [world-unlock roadmap](roadmap.md) includes the native iOS redesign.
 See [screen behavior](design.md) and [navigation and completion](architecture.md#4-map-ux--onboarding).
 
+## City and Metro
+
+- [x] Implement [Local, City and automatic Metro](city-metro.md) with independent scores, cached geography, memory sheets and city decks.
+- [x] Verify US score separation and two-city completion, Amsterdam boundaries and the Chicago simulator deck.
+- [ ] Before release, validate sparse and cross-border areas, large downloads, offline fallback, and live city generation on device.
+
+## Place discovery (after City and Metro)
+
+- [ ] Resume the [catalog, photography, cost and benchmark investigation](discovery-research.md) before choosing a provider.
+
+- [x] Review the blind decks and curated follow-up. The curated decks earned 7 pins across 8 new places.
+- [x] Verify live Google photos, venue matching and filtered search at Backstory North Loop and The Interval in the [Google preview](../scripts/place_benchmark/README.md#google-photo-trial-on-iphone-simulator).
+- [ ] Review the remaining eight venue matches and compare photo quality across the full deck.
+
 ## Required before production (Launch Blockers)
 
 - [ ] **Re-enable Firebase App Check end-to-end (REQUIRED BEFORE PROD):**

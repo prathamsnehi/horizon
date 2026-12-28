@@ -58,3 +58,4 @@ image-originals
 
 # Local iOS configuration
 /ios/Config/*.local.xcconfig
+/ios/buildServer.json

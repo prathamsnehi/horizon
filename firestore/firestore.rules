@@ -34,8 +34,7 @@ service cloud.firestore {
       allow write: if false;
     }
 
-    // Everything else stays closed to clients: user_rate_limits, pregen_cache,
-    // ai_gateway_state and logs are server-only.
+    // Default deny includes server-only safety_counters and weather_cache.
     match /{document=**} {
       allow read, write: if false;
     }

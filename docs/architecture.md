@@ -1,7 +1,4 @@
-# Architecture blueprint
-
-Clean-slate technical decisions for Horizon's world-unlock overhaul. Horizon is
-pre-launch, so Stage 1–5 schemas and endpoints replace legacy structures cleanly.
+# Horizon architecture
 
 ## 1. Persistence & Data Model (iOS SwiftData + CloudKit)
 
@@ -58,24 +55,23 @@ pre-launch, so Stage 1–5 schemas and endpoints replace legacy structures clean
     Firebase; never persisted server-side.
 - **Unified Firebase Gen 2 Backend (`functions/src/`):**
   - Single `generateQuests` callable (`mode: "planArchetypes" | "area" | "spot" | "liveDrop"`),
-    Auth + App Check, `maxInstances: 10`, simple atomic daily safety counter
-    (replacing 3-phase reservations, Cloud Tasks `pregen_cache`, and Firestore
-    `ai_gateway_state`).
+    Firebase Auth required, App Check temporarily disabled, `maxInstances: 10`.
+    See [operations](operations.md) for burst and daily limits.
   - **LLM Stack:** TokenRouter (`openai/gpt-6-luna`, `reasoning_effort: "none"`)
-    primary (free credits) → Google Vertex AI (`gemini-3.1-flash-lite`, global
+    primary → Google Vertex AI (`gemini-3.1-flash-lite`, global
     endpoint, `thinkingLevel: "minimal"`, zero-secret ADC) fallback, backed by
     a lightweight in-memory circuit breaker and de-identified `generation_samples`.
   - **Weather (`integrations/weather.ts`):** Swappable interface starting on
     Open-Meteo (`0.1°` 30-min cache + `wind_speed_10m`) for dev, swapping to
-    Apple WeatherKit (500k free/mo) before commercial App Store monetization.
+    Apple WeatherKit before commercial App Store monetization.
   - **Unlock Radius:** Computed deterministically server-side from
     `unlockScale` (`micro` / `neighborhood` / `landmark`), `Adventurous` bonus,
     and local POI density (`110–3,000 m`), plus deterministic local preference
-    history passed from iOS (zero AI hallucination, works on 100% of iPhones).
+    history passed from iOS.
 - **Client-Driven Silent Pre-Fetch (`ExplorePrefetcher`):** Keeps a 6-card
-  `.available` SwiftData buffer and daily Live Drop warm in the background
-  (single-flight coalesced by quantized `areaKey`, 500 ms area-switch debounce,
-  mid-flight progress attachment, 0 ms instant Explore feel).
+  `.available` SwiftData buffer and daily Live Drop warm in the background.
+  MainTabView debounces the active saved area for 500 ms. Opening a deck loads immediately with
+  shared in-flight requests keyed by area.
 
 ## 3. World-Scale Multi-Zoom Map Engine
 
@@ -99,16 +95,22 @@ pre-launch, so Stage 1–5 schemas and endpoints replace legacy structures clean
   with Mercator clustering + `9 pt -> 44 pt` thumbnail morph, handing off to
   native `MKAnnotationView` at `>= 38 km`).
 
+- **[City and Metro](city-metro.md).** `CityAtlasService` resolves the selected coordinate on a background actor. `CityProgress` projects completed pins into independent local scores. The map uses the same boundaries for framing, highlighting, taps and candidate filtering.
+
 ## 4. Map UX & Onboarding
 
-- **Hybrid Map Choreography:** Active Sidequests, Live Drops, and dim-fog taps
-  open in a non-modal floating card docked above the Tab Bar (keeping tabs
-  tappable, isolating `MKMapView` from keyboard resizing, and enabling instant
-  0.22 s dismiss into the 1.2 s reveal wave); `"Place Info"` (`.mapItemDetailSheet`),
-  Camera, Area Search, and `"Explore this area"` 6-card deck present as
-  single-level root modals with zero sheet-over-sheet conflicts.
-- **Kinetic Onboarding:** Interactive "Tap to Unlock" hero (bundled HEIC
-  satellite plate + real `Discovery.metal` wave) → 8-card Taste Swipe Deck
-  (with early `"Done"` after ≥ 2 likes, ~0.8 MB HEIC) → Boldness/Mobility/Budget
-  calibration → debounced single/conditional Explore Area Search + action-triggered
-  `CLLocationManager` permission → live 100% dim Map.
+- **Navigation.** `MainTabView` owns the tab and navigation paths. Let’s Go
+  pins the quest and passes its ID to `MapScreenModel` when coming from Explore.
+  Map consumes this ID once. Pin alone leaves the user in the deck. Both
+  actions use the existing active status. Changing area clears pending focus.
+- **Sheet presentation.** `MapScreen` routes one sheet between the list,
+  area deck, city and metro progress, and quest details. Map interaction is available behind a medium
+  list or clean detail sheet. Keep the satellite map independent of keyboard
+  insets. The detail presents Place Info, camera and photo selection.
+- **Completion.** Scope `CompletionFlowModel` to the quest ID. Protect edits
+  from accidental dismissal and pin changes. Failed loads and saves keep
+  the user in the sheet. A successful save queues the reveal at dismissal,
+  then refreshes the map and Logbook from `WorldStore`.
+- **Area selection.** Onboarding and Explore share `AreaSearchList` with
+  debounced MapKit search and explicit location requests. Settings retains
+  the saved area when applying preference edits. Map discovery is temporary.

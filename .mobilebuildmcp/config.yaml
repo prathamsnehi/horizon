@@ -8,7 +8,7 @@ enabledWorkflows:
   - ui-automation
   - utilities
   - xcode-ide
-debug: true
+debug: false
 sentryDisabled: true
 setupPreferences:
   platforms:
@@ -16,6 +16,4 @@ setupPreferences:
 sessionDefaults:
   projectPath: ios/horizon.xcodeproj
   scheme: horizon
-  simulatorId: A7853C27-C9E3-4A61-8A43-4F9C7DC6DF10
-  simulatorName: iPhone 18 Pro
   simulatorPlatform: iOS Simulator

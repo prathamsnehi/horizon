@@ -24,19 +24,16 @@ struct SubtleErrorPill: View {
             Text(message)
                 .font(.footnote.weight(.medium))
                 .foregroundStyle(Color("AppPrimaryText"))
-                .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
                 .multilineTextAlignment(.leading)
 
             Spacer(minLength: 4)
 
             if let onRetry {
                 Button(retryTitle, action: onRetry)
-                    .font(.footnote.weight(.bold))
+                    .buttonStyle(.borderedProminent)
+                    .tint(Color("AppPrimary"))
                     .foregroundStyle(Color("AppOnPrimary"))
-                    .padding(.horizontal, 11)
-                    .padding(.vertical, 6)
-                    .background(Color("AppPrimary"), in: Capsule())
-                    .buttonStyle(PressableButtonStyle())
             }
 
             if let onDismiss {

@@ -1,9 +1,21 @@
 # Current assignment
 
-All five stages of the [world-unlock roadmap](roadmap.md) and
-[architecture blueprint](architecture.md) are implemented and verified on
-Simulator (`horizon` scheme, 0 errors/warnings) and backend (`45/45` Jest tests
-+ `tsc` clean).
+The [world-unlock roadmap](roadmap.md) includes the native iOS redesign.
+See [screen behavior](design.md) and [navigation and completion](architecture.md#4-map-ux--onboarding).
+
+## City and Metro
+
+- [x] Implement [Local, City and automatic Metro](city-metro.md) with independent scores, cached geography, memory sheets and city decks.
+- [x] Verify US score separation and two-city completion, Amsterdam boundaries and the Chicago simulator deck.
+- [ ] Before release, validate sparse and cross-border areas, large downloads, offline fallback, and live city generation on device.
+
+## Place discovery (after City and Metro)
+
+- [ ] Resume the [catalog, photography, cost and benchmark investigation](discovery-research.md) before choosing a provider.
+
+- [x] Review the blind decks and curated follow-up. The curated decks earned 7 pins across 8 new places.
+- [x] Verify live Google photos, venue matching and filtered search at Backstory North Loop and The Interval in the [Google preview](../scripts/place_benchmark/README.md#google-photo-trial-on-iphone-simulator).
+- [ ] Review the remaining eight venue matches and compare photo quality across the full deck.
 
 ## Required before production (Launch Blockers)
 
@@ -15,14 +27,13 @@ Simulator (`horizon` scheme, 0 errors/warnings) and backend (`45/45` Jest tests
 - [ ] **Switch weather provider to Apple WeatherKit (pre-commercial launch):** Swap `functions/src/integrations/weather.ts` from Open-Meteo (non-commercial dev tier) to Apple WeatherKit before commercial App Store launch.
 - [ ] **Real-device QA & verification:** Run end-to-end live-backend smoke test on a physical iPhone (live `planArchetypes`, `area`, `spot`, `liveDrop`, CloudKit multi-device sync, thermals/power at 120 Hz for GPU SDF fog and Hybrid Pin Handoff, Alaska/Hawaii framing on iOS 18.6+).
 
-## Completed website work
+## Release verification
 
-- [x] Replace the pre-rebrand public site and media with the [map-first showcase](website.md), restore the pinned desktop walkthrough and stacked mobile clips, and retain TestFlight, privacy, and aggregate site counters.
+- [ ] Check [operations](operations.md) against the intended environment. Verify secrets, anonymous and Google sign-in, browser restrictions, admin access, rules, indexes, TTL policies and deployment permissions.
+- [ ] Confirm retention and Auth deletion behavior for historical rate limits and current safety counters. Verify privacy disclosures, App Store labels and policy URL.
+- [ ] Test malformed requests, simultaneous requests near the daily limit, missing authentication, provider failover and weather outages.
+- [ ] Exercise all SwiftData fields against development CloudKit before promoting the schema. Verify offline use, camera and Photos permissions, VoiceOver, Dynamic Type, both appearances and version/build metadata.
+- [x] Replace the original website and recordings with the [Chicago walkthrough](website.md), including desktop scrolling and mobile playback.
+- [ ] Check the walkthrough and social card against the release build.
 
-## Completed (Stages 1–5)
-
-- [x] **Stage 1:** Clean-slate Hybrid Normalized CloudKit-safe SwiftData models (`Quest`, `QuestPhoto`, `UserProfile`), deterministic `BoldnessProgression`, universal `RegionProgress`, `WorldStore` projection, UUID-keyed `PhotoCache`, and `MKMapItemHydrator`.
-- [x] **Stage 2:** Clean-slate unified `generateQuests` Gen 2 callable (`TokenRouter → Vertex AI` global endpoint, in-memory circuit breaker, swappable Open-Meteo `weather.ts`, deterministic `unlockRadius.ts`, atomic `safetyLimits.ts`, privacy-audited telemetry, 45/45 Jest tests), canonical [`docs/api-contracts.md`](api-contracts.md), `actor MapKitDiscoveryService` (2-track iconic + Live Mini-Scout, 4-layer anti-chain, 4-layer dedupe, coastline-corrected density), and native `PlaceSnapshotService`.
-- [x] **Stage 3:** Direct GPU SDF cloud fog (`Discovery.metal` + rolling `MapAtlas` + 4-octave UV phases + 128-pocket LOD + 24-ray `FrontierFraming`), reproducible open-data LZFSE World Atlas pipeline (`scripts/build_world_atlas.py`, 253.6 KB, 20.48 ms cold decode, 292 verified features), `WorldAtlas` offline coastal PIP, `RegionalOverlayManager` (hemisphere-split dim veil + warm peach glow + native `%` pills w/ 2D AABB culling), and Hybrid Pin Handoff (`PinLayerView` `< 38 km` ↔ native `MKAnnotationView` `>= 38 km`).
-- [x] **Stage 4:** Non-modal `FloatingSidequestCard` w/ inline photo upload & instant 1.2 s fog-reveal handoff, single-slot root native modals, shared 6-card multi-active Explore deck + Undo toast + sculpted Curating Card, single-flight silent `ExplorePrefetcher`, daily 3–24 h Live Drops, updated Logbook & Settings, and app-wide subtle error feedback.
-- [x] **Stage 5:** 4-screen kinetic onboarding (Interactive "Tap to Unlock" hero running real `Discovery.metal` fog, 8-card Taste Swipe Deck w/ early `"Done"`, Boldness/Mobility/Budget calibration, action-triggered GPS + debounced Explore Area Search), legacy file cleanup, and Simulator visual QA.
+Completed milestones are tracked in the [roadmap](roadmap.md).

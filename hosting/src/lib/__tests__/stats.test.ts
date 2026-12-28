@@ -13,7 +13,7 @@ function sample(over: Partial<GenerationSample> = {}): GenerationSample {
   return {
     id: "x",
     traceId: "t",
-    type: "curated",
+    type: "area",
     startedAt: NOW - HOUR,
     totalLatencyMs: 1000,
     outcome: "success",
@@ -50,9 +50,6 @@ describe("computeStats — empty window", () => {
 
   it("returns null ratios, not 0%, when nothing was measured", () => {
     expect(stats.successRate.value).toBeNull();
-    expect(stats.mapsResolutionRate.value).toBeNull();
-    expect(stats.cacheHitRate.value).toBeNull();
-    expect(stats.genericFallbackRate.value).toBeNull();
     expect(stats.failoverRate.value).toBeNull();
     expect(stats.totalLatencyP50).toBeNull();
   });
@@ -99,50 +96,29 @@ describe("computeStats — outcomes and latency", () => {
 });
 
 describe("computeStats — pipeline health", () => {
-  it("derives maps resolution from span meta", () => {
-    const stats = computeStats(
-      [
-        sample({
-          spans: [
-            span("maps.resolve", { meta: { hit: true } }),
-            span("maps.resolve", { meta: { hit: false } }),
-            span("maps.resolve", { meta: { hit: true } }),
-          ],
-        }),
-      ],
-      NOW,
-      24 * HOUR
+  it("measures every current mode and separates service spans from model attempts", () => {
+    const rows = (["planArchetypes", "area", "spot", "liveDrop"] as const).map((type) =>
+      sample({ type, spans: [
+        span("safety.limit", { latencyMs: 3 }),
+        ...(type === "liveDrop" ? [span("weather.fetch")] : []),
+        span(`llm.${type}`, { meta: {
+          provider: "vertex", model: "gemini", fallbackReason: "timeout",
+          attemptLog: [{ ok: false }, { ok: true, estimatedCostUsd: 0.01 }],
+        } }),
+      ] })
     );
-    expect(stats.mapsResolutionRate).toMatchObject({ hits: 2, total: 3 });
+    const stats = computeStats(rows, NOW, 24 * HOUR);
+    expect(stats.stageLatencies.map((l) => [l.stage, l.count])).toEqual([
+      ["safety.limit", 4], ["weather.fetch", 1], ["llm.planArchetypes", 1],
+      ["llm.area", 1], ["llm.spot", 1], ["llm.liveDrop", 1],
+    ]);
+    expect(stats.providers[0].count).toBe(4);
+    expect(stats.estimatedCostUsd).toBeCloseTo(0.04);
+    expect(stats.unpricedAttempts).toBe(4);
+    expect(stats.failoverRate).toMatchObject({ hits: 4, total: 4 });
   });
 
-  it("derives cache hits from span output", () => {
-    const stats = computeStats(
-      [
-        sample({ spans: [span("cache.lookup", { output: { hit: true } })] }),
-        sample({ spans: [span("cache.lookup", { output: { hit: false } })] }),
-      ],
-      NOW,
-      24 * HOUR
-    );
-    expect(stats.cacheHitRate.value).toBe(0.5);
-  });
-
-  it("counts generic fallback only against runs that reached the pipeline", () => {
-    const stats = computeStats(
-      [
-        sample({ spans: [span("scout"), span("generic")] }),
-        sample({ spans: [span("scout")] }),
-        // Never reached Scout — must not land in the denominator.
-        sample({ outcome: "invalid", spans: [span("request")] }),
-      ],
-      NOW,
-      24 * HOUR
-    );
-    expect(stats.genericFallbackRate).toMatchObject({ hits: 1, total: 2 });
-  });
-
-  it("counts a failover only when more than one provider was tried", () => {
+  it("counts a retry on a second provider even without a reason", () => {
     const stats = computeStats(
       [
         sample({
@@ -218,7 +194,7 @@ describe("failingStage", () => {
   });
 });
 
-it("counts capacity-triggered fallback and prices only attempts with known usage", () => {
+it("preserves fallback and cost estimates from historical stages", () => {
   const rows = [sample({ spans: [span("writer", { meta: {
     fallbackReason: "luna_capacity", provider: "groq", model: "openai/gpt-oss-120b",
     attemptLog: [{ provider: "groq", model: "openai/gpt-oss-120b", ok: true, latencyMs: 10, estimatedCostUsd: 0.001 }],

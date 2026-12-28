@@ -20,7 +20,7 @@ export default function Privacy() {
         <p>Updated December 2026</p>
         <p>
           Horizon helps you discover real places and keep a private record of your outings. You can
-          start without creating an account or sharing your current location.
+          start without signing up or sharing your current location.
         </p>
 
         <h2>Finding Sidequests</h2>
@@ -28,13 +28,15 @@ export default function Privacy() {
           You can search for an area or choose to use your location. Apple MapKit supplies maps,
           place search, and previews. For time-limited Live Drops, Horizon sends the target
           coordinates to our server for local weather. We use Open-Meteo and cache weather by a
-          rounded grid cell.
+          grid rounded to a tenth of a degree. For local boundaries, Horizon requests data from
+          geoBoundaries by country.
         </p>
         <p>
           To suggest Sidequests, our servers process your interests, budget, travel preferences,
           boldness, any extra context you provide, and information about the area and nearby places.
           Suggestions can also use a summary of your past choices, such as favorite categories,
-          travel distances, and how challenging outings felt.
+          travel distances, and how challenging outings felt. Place names, identifiers, website
+          domains, categories, distances and visit history can reveal your area.
         </p>
         <p>
           We use TokenRouter and Google Vertex AI to help generate suggestions from this
@@ -51,8 +53,9 @@ export default function Privacy() {
         <h2>Running the service</h2>
         <p>
           We use Google Firebase for hosting, database services, and anonymous sign-in. A random
-          user ID helps us limit requests. Our generation diagnostics record operational details
-          such as counts, timings, model selection, and errors. They exclude the user ID, place
+          user ID helps us limit requests. We store daily counts linked to that ID
+          with an expiration date. Our generation diagnostics record operational details
+          such as counts, timings, model selection, estimated costs, and errors. They exclude the user ID, place
           names, coordinates, free-text input, and photos.
         </p>
         <p>
@@ -69,14 +72,14 @@ export default function Privacy() {
           Our public site uses no tracking cookies or third-party analytics scripts. We count page
           views, visits, download clicks, device categories, and referring domains in daily totals.
           The counters contain no IP addresses or visitor IDs. A flag in session storage helps avoid
-          counting a reload as a new visit and disappears when you close the tab.
+          counting a reload as a new visit and disappears when you close the tab. The private admin console uses Google sign-in.
         </p>
 
         <h2>Deleting your data</h2>
         <p>
           Open Settings from Logbook and use Delete All Data to clear your profile, Sidequests, and
           photos. Changes can sync to your other devices through iCloud. This reset preserves your
-          anonymous Firebase sign-in. Contact us with questions or requests about your data.
+          anonymous Firebase sign-in, server counters, camera roll and some app preferences. Contact us with questions or requests about your data.
         </p>
 
         <h2>Children</h2>

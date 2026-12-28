@@ -5,18 +5,9 @@
  * silently empty dashboard rather than a type error.
  */
 
-export type TraceType = "curated" | "described" | "pregen";
-
-/**
- * `blocked` never reaches Firestore — the tracer skips the write entirely for a
- * moderated prompt — but it stays in the union so the mirror is faithful.
- */
-export type TraceOutcome =
-  | "success"
-  | "error"
-  | "rate_limited"
-  | "invalid"
-  | "blocked";
+export const MODES = ["planArchetypes", "area", "spot", "liveDrop"] as const;
+export type TraceType = typeof MODES[number];
+export type TraceOutcome = "success" | "error" | "rate_limited" | "invalid";
 
 /** One attempt in the LLM router's failover chain (`meta.attemptLog`). */
 export interface RoutingAttempt {
@@ -27,16 +18,15 @@ export interface RoutingAttempt {
   error?: string;
   usage?: { inputTokens?: number; outputTokens?: number; totalTokens?: number };
   estimatedCostUsd?: number;
-  unknownUsage?: boolean;
 }
 
 export interface TraceSpan {
   seq: number;
-  /** "request" | "scout" | "maps.resolve" | "writer" | "photos.attach" | … */
   stage: string;
   /** Start, relative to the trace start. */
   offsetMs: number;
   latencyMs: number;
+  // Older traces may include payloads that current functions never write.
   input?: unknown;
   output?: unknown;
   meta?: Record<string, unknown>;
@@ -47,13 +37,14 @@ export interface GenerationSample {
   /** Firestore document id, attached on read (not a stored field). */
   id: string;
   traceId: string;
-  type: TraceType;
+  type: TraceType | "curated" | "described" | "pregen";
   /** Epoch ms. */
   startedAt: number;
   totalLatencyMs: number;
   outcome: TraceOutcome;
   error?: string;
   spans: TraceSpan[];
+  meta?: Record<string, unknown>;
   result?: unknown;
 }
 
@@ -76,11 +67,6 @@ export function spanMetaBool(span: TraceSpan, key: string): boolean | undefined 
   return typeof value === "boolean" ? value : undefined;
 }
 
-export function spanOutputBool(span: TraceSpan, key: string): boolean | undefined {
-  const value = record(span.output)?.[key];
-  return typeof value === "boolean" ? value : undefined;
-}
-
 export function spanMetaString(span: TraceSpan, key: string): string | undefined {
   const value = record(span.meta)?.[key];
   return typeof value === "string" ? value : undefined;
@@ -91,14 +77,7 @@ export function spanAttemptLog(span: TraceSpan): RoutingAttempt[] {
   return Array.isArray(value) ? (value as RoutingAttempt[]) : [];
 }
 
-/** The LLM stages — the ones that carry provider/model/attemptLog metadata. */
-export const LLM_STAGES = ["scout", "writer", "generic", "planner"] as const;
-
-/** Stages shown in the latency breakdown, in pipeline order. */
-export const TIMED_STAGES = [
-  "scout",
-  "maps.resolve",
-  "writer",
-  "generic",
-  "photos.attach",
-] as const;
+const currentStages = MODES.map((mode) => `llm.${mode}`);
+export const TIMED_STAGES = ["safety.limit", "weather.fetch", ...currentStages];
+// Retain cost and routing history when a window spans a backend rollout.
+export const LLM_STAGES = [...currentStages, "scout", "writer", "generic", "planner"];

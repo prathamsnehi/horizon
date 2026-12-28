@@ -167,6 +167,7 @@ actor MapKitDiscoveryService {
     func discoverForArea(
         center: CLLocationCoordinate2D,
         searchRadiusMeters: Double,
+        city: CityArea? = nil, preferredTravel: Double? = nil,
         archetypes: [ArchetypeQuery],
         interests: [String],
         unlockedPockets: [FogPocketSnapshot],
@@ -174,12 +175,19 @@ actor MapKitDiscoveryService {
         excludedFallbackSpots: [(name: String, coordinate: CLLocationCoordinate2D)],
         recentlyPassedKeys: Set<String>
     ) async -> DiscoveryBatch {
-        let clampedRadius = min(15_000, max(1_500, searchRadiusMeters))
-        let (anchors, expanded) = selectFrontierAnchors(
-            center: center,
+        let clampedRadius = min(city == nil ? 15_000 : 90_000, max(1_500, searchRadiusMeters))
+        let (frontier, expanded) = selectFrontierAnchors(
+            center: city?.center ?? center,
             mobilityRadius: clampedRadius,
             unlocked: unlockedPockets
         )
+        let anchors: [CLLocationCoordinate2D]
+        if let city {
+            let outer = frontier.filter { city.contains($0) }
+            anchors = [center] + outer + [city.center]
+        } else {
+            anchors = frontier
+        }
         let probeRadius = min(clampedRadius <= 4_000 ? 1_500 : 2_000, MKLocalPointsOfInterestRequest.maxRadius)
 
         var rawItems: [RawPOI] = []
@@ -201,16 +209,20 @@ actor MapKitDiscoveryService {
         let searchSpanMeters = min(clampedRadius * 1.4, clampedRadius > 8_000 ? 13_000 : 6_000)
 
         for (index, phrase) in queries.enumerated() {
-            let anchor = anchors.indices.contains(index) ? anchors[index] : center
+            let wide = city != nil && index == queries.count - 1
+            let anchor = wide ? (city?.center ?? center) : (anchors.indices.contains(index) ? anchors[index] : center)
             let items = await runSemanticSearch(
                 query: phrase,
                 center: anchor,
-                spanMeters: searchSpanMeters,
+                spanMeters: wide ? clampedRadius * 2 : searchSpanMeters,
                 strictRegion: true
             )
             rawItems.append(contentsOf: items)
         }
 
+        if let city {
+            rawItems = rawItems.filter { city.contains($0.coordinate) && distanceMeters($0.coordinate, center) <= 100_000 }
+        }
         let candidates = buildFinalCandidates(
             rawItems: rawItems,
             densities: densities,
@@ -221,7 +233,7 @@ actor MapKitDiscoveryService {
             excludedFallbackSpots: excludedFallbackSpots,
             recentlyPassedKeys: recentlyPassedKeys,
             targetCount: 18,
-            preferFrontierMix: true
+            preferFrontierMix: true, preferredTravel: preferredTravel
         )
 
         return DiscoveryBatch(
@@ -521,7 +533,7 @@ actor MapKitDiscoveryService {
         excludedFallbackSpots: [(name: String, coordinate: CLLocationCoordinate2D)],
         recentlyPassedKeys: Set<String>,
         targetCount: Int,
-        preferFrontierMix: Bool
+        preferFrontierMix: Bool, preferredTravel: Double? = nil
     ) -> [DiscoveredCandidate] {
         // 1. Deduplicate raw batch across probes (exact ID + alternateIdentifiers + 60m fuzzy)
         let deduped = deduplicate(rawItems)
@@ -596,7 +608,9 @@ actor MapKitDiscoveryService {
             if isIconic { s += 20 }
             if let dom = item.hostDomain, !Self.aggregatorDomains.contains(dom) { s += 10 }
             let ratio = dist / max(mobilityRadius, 1)
-            if ratio >= 0.12 && ratio <= 0.85 { s += 14 }
+            if let preferredTravel {
+                s += 24 / (1 + dist / max(1, preferredTravel))
+            } else if ratio >= 0.12 && ratio <= 0.85 { s += 14 }
             scored.append((item, s, isExplored, isIconic, density, dist))
         }
 

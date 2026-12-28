@@ -19,7 +19,7 @@ struct SettingsScreen: View {
 
     @State private var model: SettingsScreenModel
     @State private var showDeleteConfirm = false
-    @State private var showAreaPicker = false
+    @State private var newInterest = ""
     @State private var didCommit = false
     @State private var didRequestReset = false
 
@@ -32,64 +32,29 @@ struct SettingsScreen: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("Explore Area") {
-                    Button {
-                        showAreaPicker = true
-                    } label: {
-                        HStack(spacing: 10) {
-                            Image(systemName: "mappin.and.ellipse")
-                                .foregroundStyle(Color("AppPrimary"))
-                            Text(model.selectedArea?.name ?? "Choose an area")
-                                .foregroundStyle(Color("AppPrimaryText"))
-                                .lineLimit(1)
-                            Spacer()
-                            Image(systemName: "chevron.right")
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(Color("AppSecondaryText"))
-                        }
-                    }
-
-                    EnumPillField(
-                        label: "How you get around",
-                        selected: model.transportation,
-                        onToggle: { model.toggleTransportationGuarded($0) }
-                    )
-                    .padding(.vertical, 4)
-
-                    EnumPillField(
-                        label: "Typical spend",
-                        selected: model.budget,
-                        onToggle: { model.toggleBudgetGuarded($0) }
-                    )
-                    .padding(.vertical, 4)
-                }
-
                 Section {
-                    BoldnessDial(level: $model.boldnessBaseline)
-                        .padding(.vertical, 4)
+                    PacePicker(level: $model.boldnessBaseline)
                 } header: {
                     Text("Adventure Pace")
                 } footer: {
                     Text(paceFooterText)
                 }
 
-                Section("Tastes") {
-                    VStack(alignment: .leading, spacing: 12) {
-                        SelectablePillGrid(
-                            options: ProfileVocabulary.pillOptions(
-                                presets: ProfileVocabulary.interests,
-                                selected: model.interests
-                            ),
-                            isSelected: { model.interests.contains($0) },
-                            onToggle: { model.toggleInterest($0) }
-                        )
+                PreferenceSection(label: "How you get around", selected: model.transportation,
+                                  onToggle: model.toggleTransportationGuarded)
+                PreferenceSection(label: "Typical spend", selected: model.budget,
+                                  onToggle: model.toggleBudgetGuarded)
 
-                        CustomPillInput(
-                            placeholder: "Add your own…",
-                            onAdd: { model.addCustomInterest($0) }
-                        )
+                Section("Interests") {
+                    InterestOptions(selected: model.interests, onToggle: model.toggleInterest)
+                    HStack {
+                        TextField("Add an interest", text: $newInterest)
+                            .characterLimit(ValidationLimits.profileStringChars, $newInterest)
+                            .onSubmit(addInterest)
+                        Button("Add", action: addInterest)
+                            .buttonStyle(.borderless)
+                            .disabled(newInterest.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     }
-                    .padding(.vertical, 4)
                 }
 
                 Section {
@@ -135,12 +100,7 @@ struct SettingsScreen: View {
             }
         }
         .presentationDragIndicator(.visible)
-        .sheet(isPresented: $showAreaPicker) {
-            AreaPickerSheet(currentAreaName: model.selectedArea?.name ?? "") { picked in
-                model.selectedArea = picked
-            }
-            .presentationDetents([.medium, .large])
-        }
+        .tint(.primary)
         .alert("Delete all data?", isPresented: $showDeleteConfirm) {
             Button("Cancel", role: .cancel) {}
             Button("Delete", role: .destructive) {
@@ -154,6 +114,11 @@ struct SettingsScreen: View {
         .onDisappear {
             commitIfNeeded()
         }
+    }
+
+    private func addInterest() {
+        model.addCustomInterest(newInterest)
+        newInterest = ""
     }
 
     private var paceFooterText: String {

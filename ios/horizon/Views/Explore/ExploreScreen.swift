@@ -16,25 +16,16 @@ import SwiftUI
 struct ExploreScreen: View {
     let mapModel: MapScreenModel
     let onOpenMap: () -> Void
+    let onGo: (Quest) -> Void
+    @Environment(\.accessibilityReduceMotion) private var reducedMotion
 
     @Environment(WorldStore.self) private var worldStore
-    @Environment(ExplorePrefetcher.self) private var prefetcher
     @Environment(\.modelContext) private var modelContext
 
     @State private var showAreaPicker = false
 
     private var currentTarget: AreaTarget {
-        if let profile = worldStore.profile,
-           let coord = profile.exploreCoordinate,
-           !profile.exploreAreaName.isEmpty {
-            return AreaTarget(
-                name: profile.exploreAreaName,
-                latitude: coord.latitude,
-                longitude: coord.longitude,
-                searchRadiusMeters: profile.defaultMobilityRadiusMeters
-            )
-        }
-        return AreaTarget(
+        AreaTarget.saved(worldStore.profile) ?? AreaTarget(
             name: mapModel.activeAreaName,
             latitude: mapModel.activeAreaCoordinate.latitude,
             longitude: mapModel.activeAreaCoordinate.longitude,
@@ -48,15 +39,7 @@ struct ExploreScreen: View {
             header: { topBar },
             onSwitchArea: { showAreaPicker = true },
             onViewMap: onOpenMap,
-            onQuestPinned: { quest in
-                mapModel.pendingFocusQuestID = quest.id
-            },
-            onQuestUnpinned: { quest in
-                if mapModel.pendingFocusQuestID == quest.id {
-                    mapModel.pendingFocusQuestID = nil
-                }
-            },
-            onPinnedFocus: nil
+            onGo: onGo
         )
         .sheet(isPresented: $showAreaPicker) {
             AreaPickerSheet(currentAreaName: currentTarget.name) { area in
@@ -68,53 +51,34 @@ struct ExploreScreen: View {
 
     private var topBar: some View {
         let shortName = AreaLabelFormatter.shortDisplayName(currentTarget.name)
-        return HStack(spacing: 10) {
+        return HStack {
             Button {
                 showAreaPicker = true
             } label: {
-                HStack(spacing: 6) {
-                    Image(systemName: "mappin.and.ellipse")
-                        .font(.subheadline)
-                        .foregroundStyle(Color("AppPrimary"))
-                    Text(shortName)
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(Color("AppPrimaryText"))
-                        .lineLimit(1)
-                    Image(systemName: "chevron.down")
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(Color("AppSecondaryText"))
-                }
-                .padding(.horizontal, 14)
-                .frame(height: 40)
-                .background(Color("AppSurface"), in: Capsule())
-                .overlay(
-                    Capsule().strokeBorder(Color("AppSecondaryText").opacity(0.18), lineWidth: 1)
-                )
-                .contentShape(Capsule())
+                Text(shortName)
+                    .fontWeight(.semibold)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
+                Image(systemName: "chevron.down").font(.caption)
             }
-            .buttonStyle(PressableButtonStyle())
-            .accessibilityLabel("Explore area: \(shortName)")
-
+            .accessibilityLabel("Change area, \(shortName)")
+            .layoutPriority(1)
             Spacer(minLength: 4)
-
             if !worldStore.activeQuests.isEmpty {
                 Button(action: onOpenMap) {
-                    HStack(spacing: 5) {
-                        Text("\(worldStore.activeQuests.count) on map")
-                            .font(.caption.weight(.bold))
-                        Image(systemName: "arrow.right")
-                            .font(.caption2.weight(.bold))
+                    ViewThatFits(in: .horizontal) {
+                        Label("\(worldStore.activeQuests.count) on map", systemImage: "map")
+                        Label("\(worldStore.activeQuests.count)", systemImage: "map")
                     }
-                    .foregroundStyle(Color("AppOnPrimary"))
-                    .padding(.horizontal, 13)
-                    .frame(height: 36)
-                    .background(Color("AppPrimary"), in: Capsule())
                 }
-                .fixedSize(horizontal: true, vertical: false)
-                .layoutPriority(1)
-                .buttonStyle(PressableButtonStyle())
+                .accessibilityLabel("\(worldStore.activeQuests.count) pinned on map")
             }
         }
+        .font(.subheadline.weight(.semibold))
+        .buttonStyle(.bordered)
+        .tint(.primary)
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+        .frame(height: 40)
     }
 
     private func applyNewArea(_ area: SelectedExploreArea) {
@@ -129,18 +93,8 @@ struct ExploreScreen: View {
             area,
             pockets: worldStore.fogPockets,
             activePins: worldStore.activePins,
-            reducedMotion: false
+            reducedMotion: reducedMotion
         )
-        let target = AreaTarget(
-            name: area.name,
-            latitude: area.latitude,
-            longitude: area.longitude,
-            searchRadiusMeters: worldStore.profile?.defaultMobilityRadiusMeters ?? 6_000
-        )
-        Task {
-            await prefetcher.ensureAreaReady(for: target, forceRefresh: false, worldStore: worldStore, context: modelContext)
-            await prefetcher.refreshDailyLiveDropIfNeeded(for: target, worldStore: worldStore, context: modelContext)
-        }
     }
 }
 
@@ -148,7 +102,7 @@ struct ExploreScreen: View {
 
 struct ExploreAreaDeckSheet: View {
     let target: AreaTarget
-    let onPinnedFocus: (CLLocationCoordinate2D) -> Void
+    let onGo: (Quest) -> Void
 
     @Environment(\.dismiss) private var dismiss
 
@@ -157,35 +111,21 @@ struct ExploreAreaDeckSheet: View {
             target: target,
             header: {
                 HStack {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("NEARBY")
-                            .font(.caption2.weight(.bold))
-                            .tracking(1.1)
-                            .foregroundStyle(Color("AppPrimary"))
-                        Text(AreaLabelFormatter.shortDisplayName(target.name))
-                            .font(.headline.weight(.bold))
-                            .foregroundStyle(Color("AppPrimaryText"))
-                            .lineLimit(1)
-                    }
+                    Text(AreaLabelFormatter.shortDisplayName(target.name))
+                        .font(.headline)
+                        .lineLimit(1)
                     Spacer()
-                    Button {
-                        dismiss()
-                    } label: {
-                        Image(systemName: "xmark")
-                            .font(.caption.weight(.bold))
-                            .foregroundStyle(Color("AppSecondaryText"))
-                            .frame(width: 34, height: 34)
-                            .background(Color("AppSurface"), in: Circle())
-                    }
-                    .buttonStyle(PressableButtonStyle())
-                    .accessibilityLabel("Close")
+                    Button("Close", systemImage: "xmark") { dismiss() }
+                        .labelStyle(.iconOnly)
+                        .buttonStyle(.bordered)
+                        .buttonBorderShape(.circle)
+                        .tint(.primary)
                 }
+                .frame(height: 38)
             },
             onSwitchArea: nil,
             onViewMap: { dismiss() },
-            onQuestPinned: nil,
-            onQuestUnpinned: nil,
-            onPinnedFocus: onPinnedFocus
+            onGo: onGo
         )
     }
 }
@@ -197,9 +137,7 @@ private struct SidequestDeckCore<Header: View>: View {
     @ViewBuilder let header: () -> Header
     let onSwitchArea: (() -> Void)?
     let onViewMap: () -> Void
-    let onQuestPinned: ((Quest) -> Void)?
-    let onQuestUnpinned: ((Quest) -> Void)?
-    let onPinnedFocus: ((CLLocationCoordinate2D) -> Void)?
+    let onGo: (Quest) -> Void
 
     @Environment(WorldStore.self) private var worldStore
     @Environment(ExplorePrefetcher.self) private var prefetcher
@@ -212,7 +150,8 @@ private struct SidequestDeckCore<Header: View>: View {
     @State private var crossedThreshold = false
     @State private var isAnimatingOut = false
 
-    // Non-blocking top-bar morphing "Pinned · Undo" toast
+    // Only the last pin can be undone from the deck.
+    @State private var pinFailed = false
     @State private var lastPinned: Quest?
     @State private var undoDismissTask: Task<Void, Never>?
 
@@ -247,10 +186,8 @@ private struct SidequestDeckCore<Header: View>: View {
 
     private var slots: [DeckSlot] {
         switch loadState {
-        case .loading(let startedAt) where queuedQuests.isEmpty:
-            return [.curating(startedAt: startedAt, isCompleting: false)]
-        case .completing where queuedQuests.isEmpty:
-            return [.curating(startedAt: .now, isCompleting: true)]
+        case .loading where queuedQuests.isEmpty, .completing where queuedQuests.isEmpty:
+            return [.curating]
         default:
             break
         }
@@ -325,6 +262,7 @@ private struct SidequestDeckCore<Header: View>: View {
                     actions: DeckActions(
                         onPass: { pass($0) },
                         onPin: { pin($0) },
+                        onGo: { pin($0, open: true) },
                         onOpenPlaceInfo: { openPlaceInfo(for: $0) },
                         onOpenLookAround: { scene in
                             lookAroundScene = scene
@@ -339,7 +277,7 @@ private struct SidequestDeckCore<Header: View>: View {
                 .padding(.bottom, 18)
             }
 
-            if let pinned = lastPinned {
+            if let pinned = lastPinned, pinned.status == .active {
                 VStack {
                     pinnedUndoToast(for: pinned)
                         .padding(.horizontal, 20)
@@ -352,9 +290,12 @@ private struct SidequestDeckCore<Header: View>: View {
         }
         .animation(reducedMotion ? nil : .snappy(duration: 0.24), value: lastPinned?.id)
         .sensoryFeedback(.selection, trigger: crossedThreshold)
+        .alert("Couldn’t pin this Sidequest. Please try again.", isPresented: $pinFailed) {}
         .task(id: target.key) {
+            lastPinned = nil
             syncQueueFromStore()
             await prefetcher.ensureAreaReady(for: target, forceRefresh: false, worldStore: worldStore, context: modelContext)
+            guard !Task.isCancelled else { return }
             syncQueueFromStore()
         }
         .onChange(of: worldStore.availableQuests.map(\.id)) {
@@ -415,18 +356,32 @@ private struct SidequestDeckCore<Header: View>: View {
 
     // MARK: Pin / Pass / Undo
 
-    private func pin(_ quest: Quest) {
+    private func pin(_ quest: Quest, open: Bool = false) {
         guard !isAnimatingOut else { return }
         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-        flyOut(toX: flyOutDistance) {
-            quest.pinToMap()
-            try? modelContext.save()
-            queueIDs.removeAll { $0 == quest.id }
-            worldStore.refresh()
-            onQuestPinned?(quest)
-            UINotificationFeedbackGenerator().notificationOccurred(.success)
-            showUndoToast(for: quest)
+        if open {
+            lastPinned = nil
+            if savePin(quest) { onGo(quest) }
+        } else {
+            flyOut(toX: flyOutDistance) {
+                if savePin(quest) { showUndoToast(for: quest) }
+            }
         }
+    }
+
+    private func savePin(_ quest: Quest) -> Bool {
+        quest.pinToMap()
+        do {
+            try modelContext.save()
+        } catch {
+            quest.unpin()
+            pinFailed = true
+            return false
+        }
+        queueIDs.removeAll { $0 == quest.id }
+        worldStore.refresh()
+        UINotificationFeedbackGenerator().notificationOccurred(.success)
+        return true
     }
 
     private func pass(_ quest: Quest) {
@@ -486,7 +441,6 @@ private struct SidequestDeckCore<Header: View>: View {
         if !queueIDs.contains(quest.id) {
             queueIDs.insert(quest.id, at: 0)
         }
-        onQuestUnpinned?(quest)
         worldStore.refresh()
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
     }
@@ -501,15 +455,6 @@ private struct SidequestDeckCore<Header: View>: View {
                 .lineLimit(1)
 
             Spacer(minLength: 4)
-
-            if let onPinnedFocus {
-                Button("Show") {
-                    lastPinned = nil
-                    onPinnedFocus(quest.coordinate)
-                }
-                .font(.footnote.weight(.bold))
-                .foregroundStyle(Color("AppPrimary"))
-            }
 
             Button("Undo") {
                 undoLastPin(quest)

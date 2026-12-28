@@ -4,7 +4,6 @@ import {
   spanAttemptLog,
   spanMetaBool,
   spanMetaString,
-  spanOutputBool,
   type GenerationSample,
   type TraceOutcome,
 } from "../types";
@@ -69,13 +68,6 @@ export interface DashboardStats {
   totalLatencyP50: number | null;
   totalLatencyP95: number | null;
 
-  /** Share of curated requests served from the pre-generation cache. */
-  cacheHitRate: Ratio;
-  /** Share of Maps lookups that resolved a real place. Below ~50% the Scout
-   *  prompt is the suspect, not Maps — see docs/old/engineering/architecture/backend.md. */
-  mapsResolutionRate: Ratio;
-  /** Share of pipeline runs that needed location-free quests to fill a deficit. */
-  genericFallbackRate: Ratio;
   /** Share of LLM stages that used fallback, including a skipped busy primary. */
   failoverRate: Ratio;
 
@@ -90,7 +82,6 @@ const EMPTY_OUTCOMES: Record<TraceOutcome, number> = {
   error: 0,
   rate_limited: 0,
   invalid: 0,
-  blocked: 0,
 };
 
 function spansNamed(sample: GenerationSample, stage: string) {
@@ -133,12 +124,6 @@ export function computeStats(
   });
 
   // --- pipeline health ---------------------------------------------------
-  let cacheHits = 0;
-  let cacheLookups = 0;
-  let mapsHits = 0;
-  let mapsLookups = 0;
-  let genericRuns = 0;
-  let pipelineRuns = 0;
   let estimatedCostUsd = 0;
   let unpricedAttempts = 0;
   let llmCalls = 0;
@@ -146,24 +131,6 @@ export function computeStats(
   const providerCounts = new Map<string, ProviderUsage>();
 
   for (const sample of samples) {
-    for (const span of spansNamed(sample, "cache.lookup")) {
-      cacheLookups += 1;
-      if (spanOutputBool(span, "hit")) cacheHits += 1;
-    }
-
-    for (const span of spansNamed(sample, "maps.resolve")) {
-      mapsLookups += 1;
-      if (spanMetaBool(span, "hit")) mapsHits += 1;
-    }
-
-    // A "pipeline run" is any sample that actually asked a model for quests —
-    // the denominator for how often the generic fallback was needed.
-    const ranPipeline = spansNamed(sample, "scout").length > 0;
-    if (ranPipeline) {
-      pipelineRuns += 1;
-      if (spansNamed(sample, "generic").length > 0) genericRuns += 1;
-    }
-
     for (const stage of LLM_STAGES) {
       for (const span of spansNamed(sample, stage)) {
         llmCalls += 1;
@@ -217,9 +184,6 @@ export function computeStats(
     totalLatencyP50: percentile(totals, 50),
     totalLatencyP95: percentile(totals, 95),
 
-    cacheHitRate: ratio(cacheHits, cacheLookups),
-    mapsResolutionRate: ratio(mapsHits, mapsLookups),
-    genericFallbackRate: ratio(genericRuns, pipelineRuns),
     failoverRate: ratio(llmFailovers, llmCalls),
 
     stageLatencies,

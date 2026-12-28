@@ -18,6 +18,8 @@ import UIKit
 @MainActor
 final class MapScreenModel: NSObject, CLLocationManagerDelegate {
     let camera: MapCameraModel
+    @ObservationIgnored var onTapCity: ((CityArea) -> Void)?
+    @ObservationIgnored var awaitingCityFrame = false
 
     /// Currently inspected active Sidequest, Live Drop, or dim-fog preview card ID.
     var selectedPinID: UUID?
@@ -29,7 +31,7 @@ final class MapScreenModel: NSObject, CLLocationManagerDelegate {
     private(set) var pendingReveal: FogPocketSnapshot?
     private(set) var revealingPocket: FogPocketSnapshot?
 
-    /// Active area shown in the top Area Selector pill.
+    /// Saved area chosen in Explore.
     var activeAreaName: String
     var activeAreaCoordinate: CLLocationCoordinate2D
 
@@ -42,7 +44,7 @@ final class MapScreenModel: NSObject, CLLocationManagerDelegate {
     /// Passive live user location (populated only when When-In-Use permission is already granted).
     private(set) var userLocation: CLLocationCoordinate2D?
 
-    /// Quest ID pinned in Explore tab so switching to Map can fly smoothly to it.
+    /// One-shot destination for Let’s Go. Ordinary pins leave the map alone.
     var pendingFocusQuestID: UUID?
 
     @ObservationIgnored private var lastExploredCenter: CLLocationCoordinate2D
@@ -94,7 +96,7 @@ final class MapScreenModel: NSObject, CLLocationManagerDelegate {
         }
     }
 
-    /// Syncs MapScreenModel when the user changes their Explore Area from Settings or Explore.
+    /// Syncs MapScreenModel when the user changes their Explore Area from Explore.
     func syncProfileAreaChange(_ profile: UserProfile?, pockets: [FogPocketSnapshot], activePins: [MapPinSnapshot], reducedMotion: Bool) {
         guard let profile, let coord = profile.exploreCoordinate, !profile.exploreAreaName.isEmpty else { return }
         let key = Self.profileAreaKey(name: profile.exploreAreaName, coord: coord)
@@ -113,12 +115,17 @@ final class MapScreenModel: NSObject, CLLocationManagerDelegate {
 
     func jumpToArea(_ area: SelectedExploreArea, pockets: [FogPocketSnapshot], activePins: [MapPinSnapshot], reducedMotion: Bool) {
         finishReveal()
+        pendingFocusQuestID = nil
         tappedDimCoordinate = nil
         selectedPinID = nil
         reverseGeocodeTask?.cancel()
         pannedAreaName = nil
         lastGeocodedCenter = nil
         let coord = CLLocationCoordinate2D(latitude: area.latitude, longitude: area.longitude)
+        awaitingCityFrame = false
+        if activeAreaCoordinate.latitude != coord.latitude || activeAreaCoordinate.longitude != coord.longitude {
+            camera.progress = nil
+        }
         activeAreaName = AreaLabelFormatter.shortDisplayName(area.name)
         activeAreaCoordinate = coord
         lastExploredCenter = coord
@@ -132,11 +139,23 @@ final class MapScreenModel: NSObject, CLLocationManagerDelegate {
     func navigate(_ perspective: MapPerspective, pockets: [FogPocketSnapshot], activePins: [MapPinSnapshot], reducedMotion: Bool) {
         finishReveal()
         let anchor = activeAreaCoordinate
+        tappedDimCoordinate = nil
+        awaitingCityFrame = perspective == .city && camera.progress == nil
         switch perspective {
-        case .nearby:
+        case .local:
             let smartDistance = FrontierFraming.targetDistance(around: anchor, pockets: pockets, activePins: activePins)
             camera.fly(to: MapPose(center: anchor, distance: smartDistance), animated: !reducedMotion)
-        case .country:
+        case .city, .metro:
+            let atlas = camera.progress?.atlas
+            if perspective == .metro, let atlas {
+                let distance = min(520_000, max(atlas.metroStart * 1.22, atlas.metro.frame.distance))
+                camera.fly(to: MapPose(center: atlas.city.center, distance: distance), animated: !reducedMotion)
+                return
+            }
+            let frame = atlas?.city.frame
+            let pose = MapPose(center: frame?.center ?? anchor, distance: frame?.distance ?? 48_000)
+            camera.fly(to: pose, animated: !reducedMotion)
+        case .region:
             // Center symmetrically on contiguous US (coast-to-coast on portrait iPhone)
             // at scaleDistance ~13.0M (100% US Census Regions plateau).
             let isUS = anchor.latitude >= 24 && anchor.latitude <= 50 && anchor.longitude >= -126 && anchor.longitude <= -66
@@ -154,7 +173,7 @@ final class MapScreenModel: NSObject, CLLocationManagerDelegate {
         var targetCenter = coordinate
         if offsetForCard {
             // Heading is locked north-up, so shifting center south places the pin
-            // cleanly in the open upper ~35% of the screen above FloatingSidequestCard.
+            // cleanly in the open upper ~35% of the screen above the medium detail sheet.
             let southMeters = targetDist * 0.14
             targetCenter.latitude = max(-85, coordinate.latitude - southMeters / 111_320.0)
         }
@@ -167,7 +186,7 @@ final class MapScreenModel: NSObject, CLLocationManagerDelegate {
     }
 
     func handleCameraSettled() {
-        guard camera.pose.distance < 35_000 else {
+        guard camera.perspective == .local else {
             showExploreThisAreaPill = false
             pannedAreaName = nil
             reverseGeocodeTask?.cancel()

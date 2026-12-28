@@ -2,7 +2,7 @@
 //  CompletionFlowModel.swift
 //  horizon
 //
-//  State for inline Sidequest completion inside FloatingSidequestCard.
+//  State for inline Sidequest completion in the quest detail sheet.
 //  Nothing mutates the quest until complete(quest:in:) succeeds.
 //
 
@@ -31,7 +31,7 @@ final class CompletionFlowModel {
         pickedImages.remove(at: index)
     }
 
-    func reset() {
+    private func reset() {
         pickedImages = []
         journalText = ""
         perceivedBoldness = nil
@@ -43,6 +43,7 @@ final class CompletionFlowModel {
         for item in items {
             if let data = try? await item.loadTransferable(type: Data.self),
                let image = UIImage(data: data) {
+                guard !Task.isCancelled else { return }
                 pickedImages.append(image)
             } else {
                 failedCount += 1
@@ -56,25 +57,36 @@ final class CompletionFlowModel {
     /// Compresses full-res photos (2048 px) + 1 cover thumbnail (200 px),
     /// writes child QuestPhoto records, and flips quest to .completed.
     func complete(quest: Quest, in context: ModelContext) -> Bool {
-        guard canComplete else { return false }
+        guard !quest.isExpired else {
+            errorMessage = "This Live Drop has ended."
+            return false
+        }
+        guard canComplete, quest.status != .completed else { return false }
 
         var fullPhotos: [Data] = []
         var coverThumb: Data?
 
         for (index, image) in pickedImages.enumerated() {
             let prepared = PhotoCache.prepareForStorage(image)
-            guard let full = prepared.full else { continue }
+            guard let full = prepared.full else {
+                errorMessage = "Couldn’t prepare photo \(index + 1). Try another image."
+                return false
+            }
             fullPhotos.append(full)
             if index == 0 {
                 coverThumb = prepared.coverThumbnail
             }
         }
 
-        guard !fullPhotos.isEmpty else {
-            errorMessage = "Couldn't prepare your photos. Please try again."
-            return false
+        // A failed completion must not roll back unrelated edits in the shared context.
+        if context.hasChanges {
+            do {
+                try context.save()
+            } catch {
+                errorMessage = "Couldn’t save your changes. Try again."
+                return false
+            }
         }
-
         let trimmed = journalText.trimmingCharacters(in: .whitespacesAndNewlines)
         quest.markCompleted(
             journal: trimmed.isEmpty ? nil : trimmed,
@@ -86,6 +98,7 @@ final class CompletionFlowModel {
         do {
             try context.save()
         } catch {
+            context.rollback()
             errorMessage = "Couldn't save your completion right now. Please try again."
             return false
         }

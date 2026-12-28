@@ -34,7 +34,7 @@ final class PinLayerView: UIView {
     private var reducedMotion = false
 
     fileprivate static var mapAccent: UIColor {
-        UIColor(named: "AppMapAccent") ?? UIColor(red: 1.0, green: 0.7137, blue: 0.5765, alpha: 1.0)
+        UIColor(resource: .appPrimary)
     }
 
     override init(frame: CGRect) {

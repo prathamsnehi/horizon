@@ -1,16 +1,3 @@
-//
-//  ExplorePrefetcher.swift
-//  horizon
-//
-//  Unified single-flight client pre-fetcher and orchestration service for:
-//  - Silent 6-card area pre-fetching into SwiftData (0 ms Explore open feel)
-//  - On-demand Map "Explore this area" curation
-//  - On-demand Dim-Fog Tap ("Find Sidequests here") single-spot curation
-//  - Daily auto-surfaced Live Drops (3h–24h weather/time-aware)
-//
-//  Replaces legacy FirstGenerationLauncher and ExploreScreenModel cleanly.
-//
-
 import CoreLocation
 import Foundation
 import SwiftData
@@ -20,6 +7,15 @@ struct AreaTarget: Equatable, Hashable, Sendable {
     let latitude: Double
     let longitude: Double
     let searchRadiusMeters: Double
+    var city: CityArea? = nil
+    var preferredTravel: Double? = nil
+
+    @MainActor static func saved(_ profile: UserProfile?) -> AreaTarget? {
+        guard let profile, let coordinate = profile.exploreCoordinate,
+              !profile.exploreAreaName.isEmpty else { return nil }
+        return AreaTarget(name: profile.exploreAreaName, latitude: coordinate.latitude,
+                          longitude: coordinate.longitude, searchRadiusMeters: profile.defaultMobilityRadiusMeters)
+    }
 
     var coordinate: CLLocationCoordinate2D {
         CLLocationCoordinate2D(latitude: latitude, longitude: longitude)
@@ -27,6 +23,7 @@ struct AreaTarget: Equatable, Hashable, Sendable {
 
     /// Quantized ~3–4 km bucket key for SwiftData caching & single-flight coalescing.
     var key: String {
+        if let city { return "city-" + city.id }
         let latQ = Int((latitude * 25).rounded())
         let lonQ = Int((longitude * 25).rounded())
         return "\(latQ),\(lonQ)"
@@ -47,13 +44,11 @@ enum AreaLoadState: Equatable {
 final class ExplorePrefetcher {
     private(set) var areaStates: [String: AreaLoadState] = [:]
     private(set) var spotLoadState: AreaLoadState = .idle
-    private(set) var liveDropRefreshing = false
     private(set) var liveDropError: String?
 
     @ObservationIgnored private let service = CloudFunctionService()
     @ObservationIgnored private let discovery = MapKitDiscoveryService.shared
     @ObservationIgnored private var inFlightAreas: [String: Task<Void, Never>] = [:]
-    @ObservationIgnored private var debounceTasks: [String: Task<Void, Never>] = [:]
     @ObservationIgnored private var spotTask: Task<UUID?, Never>?
     @ObservationIgnored private var liveDropTask: Task<Void, Never>?
     @ObservationIgnored private var recentArchetypes: [String] = []
@@ -65,19 +60,6 @@ final class ExplorePrefetcher {
     }
 
     // MARK: Silent Pre-Fetch & Explicit Area Curation
-
-    func scheduleDebouncedPrefetch(
-        for area: AreaTarget,
-        worldStore: WorldStore,
-        context: ModelContext
-    ) {
-        debounceTasks[area.key]?.cancel()
-        debounceTasks[area.key] = Task { [weak self] in
-            try? await Task.sleep(for: .milliseconds(500))
-            guard !Task.isCancelled, let self else { return }
-            await self.ensureAreaReady(for: area, forceRefresh: false, worldStore: worldStore, context: context)
-        }
-    }
 
     /// Single-flight area curation. If already cached (> 2 fresh cards), returns immediately.
     /// If already in-flight, attaches seamlessly to the existing Task (zero duplicate calls!).
@@ -113,13 +95,6 @@ final class ExplorePrefetcher {
         await task.value
     }
 
-    func cancelArea(areaKey: String) {
-        debounceTasks[areaKey]?.cancel()
-        inFlightAreas[areaKey]?.cancel()
-        inFlightAreas[areaKey] = nil
-        areaStates[areaKey] = .idle
-    }
-
     func dismissAreaError(for areaKey: String) {
         if case .failed = areaStates[areaKey] {
             areaStates[areaKey] = .idle
@@ -144,6 +119,7 @@ final class ExplorePrefetcher {
 
         let task = Task<UUID?, Never> { [weak self] in
             guard let self else { return nil }
+            guard !Task.isCancelled else { return nil }
             self.spotLoadState = .loading(startedAt: .now)
             do {
                 let batch = await self.discovery.discoverForSpot(
@@ -155,10 +131,7 @@ final class ExplorePrefetcher {
                     recentlyPassedKeys: RecentlyPassedStore.activeCooldownKeys()
                 )
 
-                guard !Task.isCancelled else {
-                    self.spotLoadState = .idle
-                    return nil
-                }
+                guard !Task.isCancelled else { return nil }
 
                 guard !batch.candidates.isEmpty else {
                     self.spotLoadState = .empty("No public spots to unlock right here—try tapping nearby.")
@@ -173,10 +146,7 @@ final class ExplorePrefetcher {
                     candidates: batch.candidates
                 )
 
-                guard !Task.isCancelled else {
-                    self.spotLoadState = .idle
-                    return nil
-                }
+                guard !Task.isCancelled else { return nil }
 
                 let areaKey = AreaTarget(name: "", latitude: coordinate.latitude, longitude: coordinate.longitude, searchRadiusMeters: 1500).key
                 let inserted = await self.materialize(
@@ -188,6 +158,7 @@ final class ExplorePrefetcher {
                     context: context
                 )
 
+                guard !Task.isCancelled else { return nil }
                 guard let first = inserted.first else {
                     self.spotLoadState = .empty("Couldn't find a Sidequest right there—try nearby.")
                     return nil
@@ -199,9 +170,7 @@ final class ExplorePrefetcher {
                 self.spotLoadState = .ready
                 return first.id
             } catch {
-                if Task.isCancelled {
-                    self.spotLoadState = .idle
-                } else {
+                if !Task.isCancelled {
                     self.spotLoadState = .failed(error.localizedDescription)
                 }
                 return nil
@@ -246,10 +215,8 @@ final class ExplorePrefetcher {
 
         let task = Task { [weak self] in
             guard let self else { return }
-            self.liveDropRefreshing = true
             self.liveDropError = nil
             defer {
-                self.liveDropRefreshing = false
                 self.liveDropTask = nil
             }
 
@@ -340,6 +307,7 @@ final class ExplorePrefetcher {
             let batch = await discovery.discoverForArea(
                 center: area.coordinate,
                 searchRadiusMeters: area.searchRadiusMeters,
+                city: area.city, preferredTravel: area.preferredTravel,
                 archetypes: archetypes,
                 interests: profile.interests,
                 unlockedPockets: worldStore.fogPockets,

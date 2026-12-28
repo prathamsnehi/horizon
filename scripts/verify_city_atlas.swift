@@ -1,0 +1,42 @@
+// Compile with CityProgress, CityAtlasService, RegionProgress and WorldAtlas.
+// Put the executable beside copies of the *.cities files (see docs/city-metro.md).
+import MapKit
+
+@main
+enum VerifyCityAtlas {
+    static func main() async {
+        let mpls = CLLocationCoordinate2D(latitude: 44.98, longitude: -93.26)
+        let stp = CLLocationCoordinate2D(latitude: 44.944, longitude: -93.093)
+        let sf = CLLocationCoordinate2D(latitude: 37.775, longitude: -122.419)
+        let service = CityAtlasService.shared
+        let twin = await service.resolve(mpls, name: "North Loop", country: "US")
+        let east = await service.resolve(stp, name: "Downtown", country: "US")
+        let west = await service.resolve(sf, name: "SoMa", country: "US")
+        for area in [twin, east, west] {
+            print(area.city.name, area.city.frame.distance, area.metro.name, area.neighbors.count)
+            precondition(!area.city.estimated && !area.metro.estimated)
+            precondition(area.metroStart > area.city.frame.distance)
+            precondition((10...20).contains(area.city.target))
+            precondition((20...35).contains(area.metroTarget))
+        }
+        precondition(twin.city.name == "Minneapolis" && west.city.name == "San Francisco")
+        precondition(west.city.frame.distance < 120_000)
+        precondition(twin.metro == east.metro && twin.metro != west.metro)
+        precondition(twin.municipality(at: stp) == east.city)
+        var visits = (0..<twin.metroTarget).map { _ in (UUID(), mpls) }
+        let one = CityProgress(atlas: twin, pins: visits)
+        precondition(one.city.percentage == 100 && one.metro.percentage < 100)
+        visits[0] = (UUID(), stp)
+        let both = CityProgress(atlas: twin, pins: visits)
+        precondition(both.metro.percentage == 100 && both.counts.count == 2)
+        precondition(CityProgress(atlas: east, pins: visits).city.count == 1)
+        precondition(CityProgress(atlas: west, pins: visits).metro.percentage == 0)
+        if CommandLine.arguments.contains("--network") {
+            let point = CLLocationCoordinate2D(latitude: 52.372, longitude: 4.893)
+            let atlas = await service.resolve(point, name: "Amsterdam", country: "NL")
+            print(atlas.city.name, atlas.city.estimated, atlas.source)
+            precondition(!atlas.city.estimated && atlas.city.name == "Amsterdam" && atlas.city.contains(point) && !atlas.neighbors.isEmpty)
+        }
+        print("City and metro checks passed")
+    }
+}

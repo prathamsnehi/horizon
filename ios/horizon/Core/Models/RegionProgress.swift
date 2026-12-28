@@ -44,13 +44,6 @@ enum USRegions {
     static let south = "US-S"
     static let west = "US-W"
 
-    static let displayNames: [String: String] = [
-        northeast: "Northeast",
-        midwest: "Midwest",
-        south: "South",
-        west: "West"
-    ]
-
     /// Deterministic O(1) mapping from US state/DC code ("US-IL" or "IL") to
     /// the 4 official US Census Regions (AK & HI belong to West; DC to South).
     static func censusRegion(for admin1Code: String?) -> String? {

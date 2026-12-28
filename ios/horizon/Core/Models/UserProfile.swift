@@ -59,7 +59,7 @@ final class UserProfile {
 
 // MARK: - Preset-Only Profile Enums
 
-protocol PillDisplayable: CaseIterable, Hashable {
+protocol ProfileOption: CaseIterable, Hashable {
     var displayName: String { get }
 }
 

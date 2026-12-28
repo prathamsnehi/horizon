@@ -26,10 +26,6 @@ final class OnboardingFlowScreenModel: ProfileDraft {
         !budget.isEmpty && !transportation.isEmpty
     }
 
-    var canStartExploring: Bool {
-        selectedArea != nil && canFinishCalibration
-    }
-
     private var savedProfile: UserProfile?
 
     /// Persists the singleton UserProfile idempotently (updates existing if

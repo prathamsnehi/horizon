@@ -1,13 +1,13 @@
 # From personal quests to a map you uncover
 
-The original [quest flow](old/ios/product.md) asked what someone avoided. The
+The original quest flow asked what someone avoided. The
 [map-first app](vision.md) asks where they would like to explore. The public
 site follows one real outing from discovery to a memory on the map.
 
 | Part of the experience | Earlier Horizon | Map-first Horizon |
 | --- | --- | --- |
 | First launch | Pick comfort-zone edges and a home city, then wait for quests. | Try a fog reveal, swipe to express tastes, set boldness, budget and mobility, and pick an area. |
-| Home | A deck and a single commitment, with a separate demo map. | A satellite map starts under fog. Explore and Logbook sit beside Map. State, US region, and country progress appears as you zoom out. |
+| Home | A deck and a single commitment, with a separate demo map. | A satellite map starts under fog. Explore and Logbook sit beside Map. Zoom out for City, Metro and broader regional progress. |
 | Discovery | Curated or self-described quests, including activities without a location. | Explore mixes landmarks and personal picks at real places. Search another area, tap the fog, or try a time-limited Live Drop. |
 | Choice | Accepting a second quest replaced the first. Passing kept the card in rotation. | Swipe right to pin several outings with undo. Passing gives the place a cooldown. |
 | Completion | A separate flow saved photos and a reflection. | Add a photo to the map card. A note and difficulty reaction are optional. Completion clears a variable patch of fog and creates a memory pin without checking GPS. |

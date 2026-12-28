@@ -218,7 +218,7 @@ final class WorldAtlas {
             && lon >= bbox[2] - marginDeg && lon <= bbox[3] + marginDeg
     }
 
-    nonisolated private static func polygonContains(_ polygon: MKPolygon, point: MKMapPoint) -> Bool {
+    nonisolated static func polygonContains(_ polygon: MKPolygon, point: MKMapPoint) -> Bool {
         guard ringContains(points: polygon.points(), count: polygon.pointCount, point: point) else {
             return false
         }

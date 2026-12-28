@@ -226,12 +226,6 @@ final class WorldStore {
         return availableQuests.first(where: { $0.id == id })
     }
 
-    func availableDeck(for areaKey: String) -> [Quest] {
-        guard !areaKey.isEmpty else { return availableQuests }
-        let scoped = availableQuests.filter { $0.areaKey == areaKey }
-        return scoped.isEmpty ? availableQuests : scoped
-    }
-
     // MARK: Notification Wiring
 
     private func startObserving() {

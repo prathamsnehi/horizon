@@ -80,7 +80,7 @@ final class RegionPercentAnnotationView: MKAnnotationView {
         blurView.contentView.addSubview(nameLabel)
 
         pctLabel.font = .monospacedDigitSystemFont(ofSize: 11.5, weight: .bold)
-        pctLabel.textColor = UIColor(named: "AppMapAccent") ?? UIColor(red: 1.0, green: 0.7137, blue: 0.5765, alpha: 1.0)
+        pctLabel.textColor = UIColor(resource: .appPrimary)
         blurView.contentView.addSubview(pctLabel)
     }
 
@@ -89,7 +89,7 @@ final class RegionPercentAnnotationView: MKAnnotationView {
     func configure(name: String, percentage: Int) {
         nameLabel.text = name
         pctLabel.text = "\(percentage)%"
-        pctLabel.textColor = UIColor(named: "AppMapAccent") ?? UIColor(red: 1.0, green: 0.7137, blue: 0.5765, alpha: 1.0)
+        pctLabel.textColor = UIColor(resource: .appPrimary)
         nameLabel.sizeToFit()
         pctLabel.sizeToFit()
 
@@ -183,8 +183,8 @@ final class RegionalOverlayManager {
         guard let mapView else { return }
         let d = pose.scaleDistance
 
-        let nonUSAlpha = smoothRamp(d, start: 25_000, end: 75_000)
-        let stateAlpha = smoothBand(d, fadeInStart: 25_000, fadeInEnd: 75_000, fadeOutStart: 2_200_000, fadeOutEnd: 4_500_000)
+        let nonUSAlpha = smoothRamp(pose.distance, start: 550_000, end: 650_000)
+        let stateAlpha = nonUSAlpha * (1 - smoothRamp(d, start: 2_200_000, end: 4_500_000))
         let regionAlpha = smoothBand(d, fadeInStart: 2_200_000, fadeInEnd: 4_500_000, fadeOutStart: 15_000_000, fadeOutEnd: 21_000_000)
         let usCountryAlpha = smoothRamp(d, start: 15_000_000, end: 21_000_000)
 

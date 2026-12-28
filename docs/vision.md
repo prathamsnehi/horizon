@@ -3,9 +3,8 @@
 Horizon turns the world around you into a map you uncover by going out on
 real-world **Sidequests**—built for people who dare to adventure.
 
-Map is the home tab. Explore suggests places to pin, and Logbook keeps the
-memories that unlock the map. See [the product changes and website](website.md)
-for a comparison with the earlier quest flow.
+Map is home. Explore suggests places to pin, and Logbook keeps the memories
+that unlock the map. See [screens and map states](design.md) and the [website walkthrough](website.md).
 
 ## Brand soul
 
@@ -31,16 +30,16 @@ for a comparison with the earlier quest flow.
    - **Curated deck (6 cards):** Blends **~2 Must-See Icons** and **~4 Personal**
      spots across `Chill`, `Spontaneous`, and `Adventurous`, silently
      pre-fetched for your active Explore Area—or triggered on demand anywhere
-     you pan via **"Explore this area"** and the always-visible Area Selector.
-   - **Tap the dark map:** Tap any dim spot to drop a **"Find Sidequests here"**
+     you pan via **Explore this area**. After setup, only Explore changes the saved area.
+   - **Tap the dark map:** Tap any dim spot to drop a **Explore this spot**
      callout for a targeted Sidequest right there.
    - **Daily Live Drops:** Time-sensitive Sidequests (expiring in **3–24 hours**,
      driven by weather, time of day, and mood) appear automatically on the map
      as optional glowing beacons.
-3. **Pin multiple Sidequests & complete them effortlessly.** Pick multiple
-   places onto your map at once. Tapping an active pin opens a lightweight card
-   right over the map with **inline photo upload** (trust-based, zero GPS
-   policing) and **"Unlock & Complete"** right near the top.
+3. **Save a place or head out now.** Pin saves the Sidequest and keeps the
+   deck open. Let’s Go pins it and opens its sheet on the map. People can pin
+   multiple places. Directions opens Apple Maps on request. A photo from
+   the visit unlocks the place without requiring GPS.
 4. **Watch your world open up.** Completing a Sidequest clears a **variable
    radius of fog** (scaled by outing scope, boldness, and local POI density),
    drops a **memory pin** (tiny visited dot at city zoom → Apple Photos–style
@@ -76,6 +75,7 @@ for a comparison with the earlier quest flow.
   pockets anchored to each completed Sidequest, sized dynamically from
   `~110 m` in dense urban cores up to `~3,000 m` in sparse/rural areas based on
   outing scope, boldness bonus, and local POI density.
+- **How do I finish a city?** Complete 10–20 Sidequests depending on its size. Zoom out to discover neighbors and complete the [metro](city-metro.md) with 20–35 Sidequests across at least two cities. Zoom back in to relive individual memories.
 - **How does regional exploration work?** US-first with full global support:
   bundled US 4 Census Regions (AK/HI included in West), 50 US States + DC, and
   World Countries lit by a forgiving saturating curve so even a handful of

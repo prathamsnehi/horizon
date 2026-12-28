@@ -74,8 +74,7 @@ export async function fetchSamplePage(
  * The samples the dashboard aggregates over.
  *
  * Capped deliberately: the web SDK cannot project a subset of fields
- * (`select()` is Admin-SDK only), so every document arrives whole — spans,
- * quests and all. The cap bounds what a dashboard load costs; the UI reports
+ * (`select()` is Admin-SDK only), so every document arrives whole — including spans. The cap bounds what a dashboard load costs; the UI reports
  * when it is reached so a number is never silently computed from a truncated
  * window.
  */

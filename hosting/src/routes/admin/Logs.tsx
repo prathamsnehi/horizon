@@ -3,11 +3,11 @@ import { Link } from "react-router-dom";
 import type { QueryDocumentSnapshot } from "firebase/firestore";
 import { fetchSamplePage, type SampleFilters } from "../../lib/samples";
 import { ms, relative, timestamp } from "../../lib/format";
-import { spanMetaString, type GenerationSample, type TraceOutcome, type TraceType } from "../../types";
+import { MODES, spanMetaString, type GenerationSample, type TraceOutcome, type TraceType } from "../../types";
 
 const PAGE_SIZE = 25;
 
-const TYPES: (TraceType | "all")[] = ["all", "curated", "described", "pregen"];
+const TYPES: (TraceType | "all")[] = ["all", ...MODES];
 const OUTCOMES: (TraceOutcome | "all")[] = [
   "all",
   "success",
@@ -169,12 +169,11 @@ export default function Logs() {
   );
 }
 
-/** The model that served the writer, else whichever LLM stage ran first. */
 function primaryModel(sample: GenerationSample): string | undefined {
   const spans = sample.spans ?? [];
-  const writer = spans.find((s) => s.stage === "writer");
-  const any = spans.find((s) => spanMetaString(s, "model"));
-  return spanMetaString(writer ?? any ?? spans[0] ?? ({} as never), "model");
+  const served = spans.find((s) => s.stage === `llm.${sample.type}` || s.stage === "writer")
+    ?? spans.find((s) => spanMetaString(s, "model"));
+  return served && spanMetaString(served, "model");
 }
 
 function FilterGroup({
@@ -189,9 +188,9 @@ function FilterGroup({
   onChange: (value: string) => void;
 }) {
   return (
-    <div className="flex items-center gap-2">
+    <div className="flex flex-wrap items-center gap-2">
       <span className="text-micro uppercase tracking-wide text-muted">{label}</span>
-      <div className="flex gap-1 rounded-lg border border-line p-0.5">
+      <div className="flex flex-wrap gap-1 rounded-lg border border-line p-0.5">
         {options.map((option) => (
           <button
             key={option}

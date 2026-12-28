@@ -23,12 +23,7 @@ struct CompletedStorySection: View {
                     .font(.body)
                     .foregroundStyle(Color("AppPrimaryText"))
                     .lineLimit(3...20)
-                    .padding(14)
-                    .background(Color("AppSurface"), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 14, style: .continuous)
-                            .strokeBorder(Color("AppPrimary").opacity(0.45), lineWidth: 1)
-                    )
+                    .textFieldStyle(.roundedBorder)
             } else if let journal = quest.journalEntry, !journal.isEmpty {
                 Text(journal)
                     .font(.body)

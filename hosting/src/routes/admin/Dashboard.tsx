@@ -144,45 +144,17 @@ export default function Dashboard() {
             />
           </div>
 
-          <StatTile
-            label="Estimated AI cost"
-            value={`$${stats.estimatedCostUsd.toFixed(4)}`}
-            sub={`Usage-priced attempts in loaded samples; ${stats.unpricedAttempts} unpriced. Not reconciled billing.`}
-          />
-
-          <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
-            <RateCard
-              label="Maps resolution"
-              ratio={stats.mapsResolutionRate}
-              fill="bg-s3"
-              note={
-                stats.mapsResolutionRate.value != null &&
-                stats.mapsResolutionRate.value < 0.5
-                  ? "Below 50% — suspect the Scout prompt, not Maps"
-                  : "Share of Scout queries that found a real place"
-              }
-              warn={
-                stats.mapsResolutionRate.value != null &&
-                stats.mapsResolutionRate.value < 0.5
-              }
-            />
-            <RateCard
-              label="Cache hits"
-              ratio={stats.cacheHitRate}
-              fill="bg-s1"
-              note="Served from the pre-generated batch"
-            />
-            <RateCard
-              label="Generic fallback"
-              ratio={stats.genericFallbackRate}
-              fill="bg-s4"
-              note="Runs that needed location-free quests"
+          <div className="grid gap-3 md:grid-cols-2">
+            <StatTile
+              label="Estimated AI cost"
+              value={`$${stats.estimatedCostUsd.toFixed(4)}`}
+              sub={`Estimates for loaded attempts. ${stats.unpricedAttempts} unpriced.`}
             />
             <RateCard
               label="LLM failover"
               ratio={stats.failoverRate}
               fill="bg-s7"
-              note="Stages that switched to a fallback provider"
+              note="Model calls that used a fallback or reported a fallback reason"
             />
           </div>
 
@@ -279,13 +251,11 @@ function RateCard({
   ratio,
   fill,
   note,
-  warn,
 }: {
   label: string;
   ratio: { value: number | null; hits: number; total: number };
   fill: string;
   note: string;
-  warn?: boolean;
 }) {
   return (
     <div className="card p-4">
@@ -299,7 +269,7 @@ function RateCard({
         </span>
       </div>
       <Meter value={ratio.value} fill={fill} />
-      <p className={`mt-2 text-micro ${warn ? "text-warning" : "text-muted"}`}>
+      <p className="mt-2 text-micro text-muted">
         {note}
       </p>
     </div>

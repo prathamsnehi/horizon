@@ -2,12 +2,11 @@
 //  QuestFormatting.swift
 //  horizon
 //
-//  Locale-aware display formatting shared across Sidequest cards, floating map
-//  cards, and Logbook.
+//  Locale-aware display formatting shared across Sidequest cards, map
+//  sheets, and Logbook.
 //
 
 import Foundation
-import SwiftUI
 
 extension Quest {
     var formattedActivityTime: String {
@@ -19,23 +18,6 @@ extension Quest {
         let hours = minutes / 60
         let remainder = minutes % 60
         return remainder == 0 ? "\(hours) hr" : "\(hours) hr \(remainder) min"
-    }
-
-    var formattedDistance: String? {
-        distanceMiles.map { Self.formatDistance($0) }
-    }
-
-    static func formatDistance(_ miles: Double, locale: Locale = .current) -> String {
-        if locale.measurementSystem == .metric {
-            let meters = miles * 1_609.344
-            if meters < 100 { return "< 100 m" }
-            if meters < 1_000 {
-                let rounded = Int((meters / 10).rounded()) * 10
-                return "\(rounded) m"
-            }
-            return String(format: "%.1f km", meters / 1_000)
-        }
-        return miles < 0.1 ? "< 0.1 mi" : String(format: "%.1f mi", miles)
     }
 
     var formattedUnlockRadius: String {
@@ -56,17 +38,6 @@ extension Quest {
             return "\(max(350, rounded)) ft radius"
         }
         return String(format: "%.1f mi radius", max(0.2, meters / 1_609.344))
-    }
-
-    var placeLine: String {
-        if let distance = formattedDistance {
-            return "\(placeDisplayName) · \(distance)"
-        }
-        return placeDisplayName
-    }
-
-    var completedDateLabel: String? {
-        completedAt?.formatted(.dateTime.month(.abbreviated).day().year())
     }
 
     var liveCountdownText: String? {
@@ -153,32 +124,6 @@ extension BoldnessTier {
         }
     }
 
-    /// Restrained monochromatic + signature accent hierarchy (zero rainbow clutter).
-    var displayColor: Color {
-        switch self {
-        case .chill: Color("AppSecondaryText")
-        case .spontaneous: Color("AppPrimaryText")
-        case .adventurous: Color("AppPrimary")
-        }
-    }
-
-    var pipCount: Int {
-        switch self {
-        case .chill: 1
-        case .spontaneous: 2
-        case .adventurous: 3
-        }
-    }
-}
-
-extension DiscoveryKind {
-    var badgeText: String {
-        switch self {
-        case .iconic: "MUST-SEE"
-        case .personal: "FOR YOU"
-        case .liveDrop: "LIVE DROP"
-        }
-    }
 }
 
 extension PerceivedBoldness {
@@ -187,18 +132,6 @@ extension PerceivedBoldness {
         case .easygoing: "Easygoing"
         case .justRight: "Just right"
         case .bold: "Bold"
-        }
-    }
-}
-
-extension TransportationMode {
-    var systemIconName: String {
-        switch self {
-        case .walking: "figure.walk"
-        case .bike: "bicycle"
-        case .publicTransport: "bus.fill"
-        case .car: "car.fill"
-        case .rideshare: "car.front.waves.up"
         }
     }
 }

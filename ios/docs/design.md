@@ -50,14 +50,20 @@ they might adventure next.
 ## Screens
 
 - **Map.** New users can find a first Sidequest even when a Live Drop is
-  present. The view menu offers Local, City, Region and Globe. Local and City
-  follow the saved area. Zooming out of City reveals Metro when available.
+  present. The top-right location arrow returns to Local from any zoom level.
+  It centers on the device location when available and otherwise uses the
+  saved Explore area. The menu below offers City, Region and Globe. City
+  follows the saved area. Zooming out of City reveals Metro when available.
   Tapping a pin opens a Sidequest, Live Drop or memory only in Local view.
   Tapping a cluster still zooms in. Panning or tapping dim ground can launch
   local discovery without changing the saved area.
-- **On Your Map.** With multiple results, a native list separates pinned
-  Sidequests from Live Drops. One result opens directly. The list and details
-  support medium and large heights. Dismiss the sheet to switch tabs.
+- **Active Quests.** The map’s top-left bookmark opens a dedicated screen at
+  every zoom level, even with a single quest. Live Drops lead with a countdown.
+  Pinned Sidequests show their boldness tier. Both sections show place imagery
+  and activity duration, and support search by quest, place or city. With a
+  location fix, each section sorts nearest first and shows straight-line
+  distances. Location access is optional. Selecting a card returns to the map
+  and opens its details. The empty state leads to Explore.
 - **Quest details.** Show the activity, place, directions and photo actions.
   Place Info opens Apple’s sheet. Require a photo to unlock, with an optional
   note and reaction. Protect edits during photo loading and confirm before

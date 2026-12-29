@@ -20,6 +20,7 @@ final class MapScreenModel: NSObject, CLLocationManagerDelegate {
     let camera: MapCameraModel
     @ObservationIgnored var onTapCity: ((CityArea) -> Void)?
     @ObservationIgnored var awaitingCityFrame = false
+    @ObservationIgnored var awaitingLocalFix = false
 
     /// Currently inspected active Sidequest, Live Drop, or dim-fog preview card ID.
     var selectedPinID: UUID?
@@ -45,8 +46,9 @@ final class MapScreenModel: NSObject, CLLocationManagerDelegate {
 
     /// Passive live user location (populated only when When-In-Use permission is already granted).
     private(set) var userLocation: CLLocationCoordinate2D?
+    private(set) var locationAuthorization: CLAuthorizationStatus = .notDetermined
 
-    /// One-shot destination for Let’s Go. Ordinary pins leave the map alone.
+    /// One-shot destination from Let’s Go or the Active Quests screen.
     var pendingFocusQuestID: UUID?
 
     @ObservationIgnored private var lastExploredCenter: CLLocationCoordinate2D
@@ -142,11 +144,18 @@ final class MapScreenModel: NSObject, CLLocationManagerDelegate {
         finishReveal()
         let anchor = activeAreaCoordinate
         tappedDimCoordinate = nil
+        awaitingLocalFix = false
         awaitingCityFrame = perspective == .city && camera.progress == nil
         switch perspective {
         case .local:
-            let smartDistance = FrontierFraming.targetDistance(around: anchor, pockets: pockets, activePins: activePins)
-            camera.fly(to: MapPose(center: anchor, distance: smartDistance), animated: !reducedMotion)
+            let center = userLocation ?? anchor
+            let distance = FrontierFraming.targetDistance(around: center, pockets: pockets, activePins: activePins)
+            camera.fly(to: MapPose(center: center, distance: distance), animated: !reducedMotion)
+            // Show the saved area immediately while waiting for the first location fix.
+            if userLocation == nil, locationAuthorization != .denied, locationAuthorization != .restricted {
+                awaitingLocalFix = true
+                if locationAuthorization == .notDetermined { requestLocationAccess() }
+            }
         case .city, .metro:
             let atlas = camera.progress?.atlas
             if perspective == .metro, let atlas {
@@ -309,28 +318,35 @@ final class MapScreenModel: NSObject, CLLocationManagerDelegate {
         camera.activeRevealArea = nil
     }
 
-    // MARK: Passive Location Updates (Never Prompts Unsolicited)
+    // MARK: Location (permission only on explicit action)
 
-    func startPassiveLocationIfAuthorized() {
-        let status = locationManager.authorizationStatus
-        if status == .authorizedWhenInUse || status == .authorizedAlways {
+    func requestLocationAccess() {
+        locationManager.requestWhenInUseAuthorization()
+    }
+
+    private func startPassiveLocationIfAuthorized() {
+        locationAuthorization = locationManager.authorizationStatus
+        if locationAuthorization == .authorizedWhenInUse || locationAuthorization == .authorizedAlways {
             locationManager.startUpdatingLocation()
+        } else {
+            locationManager.stopUpdatingLocation()
+            userLocation = nil
+            if locationAuthorization != .notDetermined { awaitingLocalFix = false }
         }
     }
 
     nonisolated func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
-        let status = manager.authorizationStatus
         Task { @MainActor [weak self] in
-            if status == .authorizedWhenInUse || status == .authorizedAlways {
-                self?.locationManager.startUpdatingLocation()
-            }
+            self?.startPassiveLocationIfAuthorized()
         }
     }
 
     nonisolated func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
-        guard let coord = locations.last?.coordinate else { return }
+        guard let location = locations.last, location.horizontalAccuracy >= 0 else { return }
+        let coord = location.coordinate
         Task { @MainActor [weak self] in
-            self?.userLocation = coord
+            guard let self, locationAuthorization == .authorizedWhenInUse || locationAuthorization == .authorizedAlways else { return }
+            userLocation = coord
         }
     }
 

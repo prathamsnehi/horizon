@@ -29,6 +29,7 @@ See [screen behavior](../ios/docs/design.md) and [navigation and completion](../
 
 ## Release verification
 
+- [ ] Check [Active Quests](../ios/docs/design.md#screens) with location allowed and denied, multiple saved cities, an expiring Live Drop and a return to quest details.
 - [ ] Check [backend operations](../functions/docs/operations.md), [admin access](../hosting/docs/admin-dashboard.md) and [hosting deployment](../hosting/docs/deployment.md) against the intended environment. Verify secrets, anonymous and Google sign-in, browser restrictions, admin access, rules, indexes, TTL policies and deployment permissions.
 - [ ] Confirm retention and Auth deletion behavior for historical rate limits and current safety counters. Verify privacy disclosures, App Store labels and policy URL.
 - [ ] Test malformed requests, simultaneous requests near the daily limit, missing authentication, provider failover and weather outages.

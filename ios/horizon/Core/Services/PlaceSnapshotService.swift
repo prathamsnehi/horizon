@@ -108,17 +108,19 @@ final class PlaceSnapshotService {
         placeName: String,
         size: CGSize = CGSize(width: 96, height: 68)
     ) async -> (image: UIImage, scene: MKLookAroundScene)? {
-        if let hit = cachedLookAround(key: key) { return hit }
+        if let hit = cachedLookAround(key: key), hit.image.size.width >= size.width { return hit }
         if lookAroundMissing.contains(key) { return nil }
 
         await acquireSlot()
         defer { releaseSlot() }
         if Task.isCancelled { return nil }
-        if let hit = cachedLookAround(key: key) { return hit }
+        if let hit = cachedLookAround(key: key), hit.image.size.width >= size.width { return hit }
 
-        // Resolve real MKMapItem when available so Look Around auto-aims at the storefront!
+        // Reuse the scene when an Active Quests card needs a larger image than the deck badge.
         let scene: MKLookAroundScene?
-        if let rawID = mapItemIdentifier, !rawID.isEmpty {
+        if let cached = lookAroundSceneCache[key] {
+            scene = cached
+        } else if let rawID = mapItemIdentifier, !rawID.isEmpty {
             let item = await MKMapItemHydrator.shared.resolve(
                 identifierRaw: rawID,
                 fallbackCoordinate: coordinate,
@@ -129,6 +131,7 @@ final class PlaceSnapshotService {
             scene = try? await MKLookAroundSceneRequest(coordinate: coordinate).scene
         }
 
+        guard !Task.isCancelled else { return nil }
         guard let scene else {
             lookAroundMissing.insert(key)
             return nil

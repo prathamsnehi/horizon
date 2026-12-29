@@ -90,9 +90,15 @@
   pins the quest and passes its ID to `MapScreenModel` when coming from Explore.
   Map consumes this ID once. Pin alone leaves the user in the deck. Both
   actions use the existing active status. Changing area clears pending focus.
-- **Sheet presentation.** `MapScreen` routes one sheet between the list,
-  area deck, city and metro progress, and quest details. Map interaction is available behind a medium
-  list or clean detail sheet. Keep the satellite map independent of keyboard
+- **Active Quests.** The bookmark pushes `ActiveQuestsScreen` onto the Map stack.
+  It reads Live Drops and pinned quests from `WorldStore` and reuses the
+  cached Look Around scene or the satellite preview. Distances come from
+  `MapScreenModel.userLocation` and disappear when access is revoked.
+  Selection passes the quest ID back through the same focus path as Let’s Go,
+  including available Live Drops without pinning them.
+- **Sheet presentation.** `MapScreen` routes one sheet between the area deck,
+  city and metro progress, and quest details. Map interaction is available
+  behind a clean medium detail sheet. Keep the satellite map independent of keyboard
   insets. The detail presents Place Info, camera and photo selection.
 - **Completion.** Scope `CompletionFlowModel` to the quest ID. Protect edits
   from accidental dismissal and pin changes. Failed loads and saves keep

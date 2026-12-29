@@ -16,13 +16,13 @@ struct MapScreen: View {
     @Environment(\.scenePhase) private var scenePhase
 
     private enum Panel {
-        case list
         case progress(metro: Bool)
         case detail(Quest, preview: Bool)
         case area(AreaTarget)
     }
 
     @State private var visible = false
+    @State private var showingActiveQuests = false
     @State private var panel: Panel?
     @State private var detent = PresentationDetent.medium
     @State private var pendingMemory: Quest?
@@ -64,8 +64,10 @@ struct MapScreen: View {
             .ignoresSafeArea(.all)
 
             VStack {
-                if mapAvailable {
-                    MapControls(model: model, worldStore: worldStore)
+                MapControls(model: model, worldStore: worldStore, canOpenActiveQuests: panel == nil) {
+                    prefetcher.cancelSpot()
+                    model.tappedDimCoordinate = nil
+                    showingActiveQuests = true
                 }
                 Spacer()
                 if panel == nil {
@@ -77,6 +79,15 @@ struct MapScreen: View {
             .padding(.horizontal, 16)
         }
         .background(Color("AppBackground").ignoresSafeArea())
+        .navigationDestination(isPresented: $showingActiveQuests) {
+            ActiveQuestsScreen(model: model, onSelect: { quest in
+                model.pendingFocusQuestID = quest.id
+                showingActiveQuests = false
+            }, onExplore: {
+                showingActiveQuests = false
+                selectedTab = .explore
+            })
+        }
         .onAppear {
             visible = true
             wireMapCallbacks()
@@ -86,11 +97,11 @@ struct MapScreen: View {
                 activePins: worldStore.activePins,
                 reducedMotion: reducedMotion
             )
-            consumeExploreFocusIfNeeded()
+            consumeQuestFocusIfNeeded()
         }
         .onChange(of: selectedTab) { _, tab in
             if tab == .map {
-                consumeExploreFocusIfNeeded()
+                consumeQuestFocusIfNeeded()
             } else {
                 prefetcher.cancelSpot()
                 model.tappedDimCoordinate = nil
@@ -164,11 +175,6 @@ struct MapScreen: View {
             case .area(let target):
                 ExploreAreaDeckSheet(target: target) { focusAndOpen($0) }
                     .presentationDetents([.large])
-                    .presentationDragIndicator(.visible)
-            case .list:
-                ActiveQuestsList(onSelect: { focusAndOpen($0) })
-                    .presentationDetents([.medium, .large], selection: $detent)
-                    .presentationBackgroundInteraction(.enabled(upThrough: .medium))
                     .presentationDragIndicator(.visible)
             case .detail(let quest, let preview):
                 QuestDetailSheet(
@@ -289,24 +295,7 @@ struct MapScreen: View {
                 .buttonStyle(.borderedProminent)
                 .foregroundStyle(Color("AppOnPrimary"))
                 .controlSize(.large)
-            }
-
-            if let only = (pinned.first ?? live.first), pinned.count + live.count == 1 {
-                Button {
-                    focusAndOpen(only)
-                } label: {
-                    Label(only.isLiveDrop ? "Live Drop · \(only.placeDisplayName)" : only.placeDisplayName,
-                          systemImage: only.isLiveDrop ? "bolt.fill" : "flag.fill")
-                        .lineLimit(1)
-                }
-                .mapButton()
-            } else if !pinned.isEmpty || !live.isEmpty {
-                Button("On Your Map (\(pinned.count + live.count))", systemImage: "flag.fill") {
-                    detent = dynamicTypeSize >= .xxLarge ? .large : .medium
-                    panel = .list
-                }
-                .mapButton()
-            } else if !first && !model.showExploreThisAreaPill {
+            } else if pinned.isEmpty && live.isEmpty {
                 Button("Find Sidequests", systemImage: "safari") { selectedTab = .explore }
                     .mapButton()
             }
@@ -375,9 +364,10 @@ struct MapScreen: View {
         model.focusPin(at: quest.coordinate, offsetForCard: true, reducedMotion: reducedMotion)
     }
 
-    private func consumeExploreFocusIfNeeded() {
+    private func consumeQuestFocusIfNeeded() {
         guard let id = model.consumePendingFocusQuestID(),
-              let quest = worldStore.quest(withID: id), quest.status == .active else { return }
+              let quest = worldStore.quest(withID: id), !quest.isExpired,
+              quest.status == .active || (quest.isLiveDrop && quest.status == .available) else { return }
         focusAndOpen(quest)
     }
 

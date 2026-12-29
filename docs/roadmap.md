@@ -9,7 +9,7 @@ The [public website](../hosting/docs/website.md) features a Three.js globe, four
 | 1. Data model and adaptive boldness | Done | [SwiftData, private CloudKit and progress](../ios/docs/architecture.md) |
 | 2. Discovery and generation | Done | [MapKit discovery](../ios/docs/architecture.md#2-discovery-and-native-previews) and [Functions](../functions/docs/architecture.md) |
 | 3. World map | Done | [Fog, memory pins and regional progress](../ios/docs/architecture.md#3-world-scale-multi-zoom-map-engine) |
-| 4. Map, deck and Live Drops | Done | [Discovery, pinning and photo completion](../ios/docs/design.md#screens) |
+| 4. Map, deck and Live Drops | Done | [Discovery, Active Quests, pinning and photo completion](../ios/docs/design.md#screens) |
 | 5. Onboarding | Done | [First launch and area selection](../ios/docs/architecture.md#4-map-ux--onboarding) |
 | 6. Native iOS redesign | Done | [Map sheets, Explore and Logbook](../ios/docs/design.md) |
 | 7. City and Metro | Release QA pending | [Independent scores, boundaries, memories and citywide discovery](../ios/docs/city-metro.md) |

@@ -245,6 +245,8 @@ final class MapSurface: UIView, MKMapViewDelegate, UIGestureRecognizerDelegate {
     }
 
     private func cancelCameraAnimations() {
+        // A new gesture or flight supersedes a Local tap still waiting on GPS.
+        model.awaitingLocalFix = false
         stopFlight()
         stopMomentum()
     }

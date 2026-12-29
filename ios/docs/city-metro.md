@@ -2,7 +2,9 @@
 
 ## Experience
 
-The four map menu choices are Local, City, Region and Globe. Both Local and City use the saved Explore selection. Local keeps the close, tilted street map with individual unlocks. City frames the municipality, ignoring distant offshore fragments only for camera fit. Zooming out of City enters Metro automatically where neighboring municipalities are available. The city sheet also offers an accessible zoom action. Changing the saved place remains exclusive to Explore.
+The top-right location arrow returns to the close, tilted Local map with individual unlocks. It centers on the device location, falling back to the saved Explore area. When the first location fix arrives, the camera recenters once unless the user has already moved on. Only Explore changes the saved place.
+
+The menu below the arrow offers City, Region and Globe. City frames the saved municipality, ignoring distant offshore fragments only for camera fit. Zooming out of City enters Metro automatically where neighboring municipalities are available. The city sheet also offers an accessible zoom action.
 
 Tap the percentage for progress and private memories. Tap a memory to open its existing detail. Explore Somewhere New uses the same deck, swipe behavior, pinning and Let’s Go flow. MapKit probes include the selected point and the wider municipality. The travel preference boosts nearby candidates without excluding farther stops inside the city. The callable still accepts distances only up to 100 km. A separate city cache key prevents replacement of the neighborhood deck. In Metro, tap a neighboring city on the map or search Explore Nearby Cities to open its temporary deck.
 

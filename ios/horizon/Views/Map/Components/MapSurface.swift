@@ -16,12 +16,10 @@ import MapKit
 import SwiftUI
 
 private final class OverviewVisitedAnnotation: NSObject, MKAnnotation {
-    let questID: UUID
     let title: String?
     dynamic var coordinate: CLLocationCoordinate2D
 
     init(pin: MapPinSnapshot) {
-        self.questID = pin.id
         self.title = pin.placeDisplayName
         self.coordinate = pin.coordinate
         super.init()
@@ -36,6 +34,7 @@ final class MapSurface: UIView, MKMapViewDelegate, UIGestureRecognizerDelegate {
     private let pinLayer = PinLayerView()
     private var urbanOverlay: MKMultiPolygon?
     private var urbanID: String?
+    private var urbanCutouts: [CityArea] = []
     private var regionalManager: RegionalOverlayManager?
 
     private weak var lastWorldStore: WorldStore?
@@ -572,32 +571,40 @@ final class MapSurface: UIView, MKMapViewDelegate, UIGestureRecognizerDelegate {
     }
 
     private func syncUrbanOverlay() {
-        let area: CityArea? = switch camera.perspective {
-        case .city: camera.progress?.atlas.city
-        case .metro: camera.progress?.atlas.metro
-        default: nil
-        }
-        if urbanID != area?.id {
-            if let urbanOverlay { map.removeOverlay(urbanOverlay) }
-            urbanOverlay = nil
-            urbanID = area?.id
-            if let area, !area.polygons.isEmpty {
-                // Shade surrounding land, leaving the selected city clear as its fog recedes.
-                let box = area.bounds
-                let margin = MKMapPointsPerMeterAtLatitude(area.center.latitude) * 600_000
-                let rect = box.insetBy(dx: -margin, dy: -margin).intersection(.world)
-                let corners = [MKMapPoint(x: rect.minX, y: rect.minY), MKMapPoint(x: rect.maxX, y: rect.minY),
-                               MKMapPoint(x: rect.maxX, y: rect.maxY), MKMapPoint(x: rect.minX, y: rect.maxY)]
-                let veil = MKPolygon(points: corners, count: corners.count, interiorPolygons: area.polygons)
-                let overlay = MKMultiPolygon([veil])
-                urbanOverlay = overlay
-                map.addOverlay(overlay, level: .aboveLabels)
+        guard camera.perspective.isUrban, let progress = camera.progress else {
+            if let urbanOverlay {
+                map.removeOverlay(urbanOverlay)
+                self.urbanOverlay = nil
+                urbanID = nil
+                urbanCutouts = []
             }
+            return
+        }
+        let metro = camera.perspective == .metro
+        let area = metro ? progress.atlas.metro : progress.atlas.city
+        let explored = metro ? (progress.metroIDs.isEmpty ? [] : [area]) : progress.exploredCities
+        if urbanID != area.id || urbanCutouts != explored {
+            if let urbanOverlay { map.removeOverlay(urbanOverlay) }
+            urbanID = area.id
+            urbanCutouts = explored
+            // Like the globe, leave explored places at their natural satellite brightness.
+            let margin = MKMapPointsPerMeterAtLatitude(area.center.latitude) * 600_000
+            let rect = area.bounds.insetBy(dx: -margin, dy: -margin).intersection(.world)
+            let corners = [MKMapPoint(x: rect.minX, y: rect.minY), MKMapPoint(x: rect.maxX, y: rect.minY),
+                           MKMapPoint(x: rect.maxX, y: rect.maxY), MKMapPoint(x: rect.minX, y: rect.maxY)]
+            let veil = MKPolygon(points: corners, count: corners.count, interiorPolygons: explored.flatMap(\.mapPolygons))
+            let overlay = MKMultiPolygon([veil])
+            urbanOverlay = overlay
+            map.addOverlay(overlay, level: .aboveLabels)
         }
         if let urbanOverlay {
-            let d = camera.pose.distance
-            map.renderer(for: urbanOverlay)?.alpha = min(1, max(0, (d - 12_000) / 6000), max(0, (650_000 - d) / 100_000))
+            map.renderer(for: urbanOverlay)?.alpha = urbanAlpha
         }
+    }
+
+    private var urbanAlpha: CGFloat {
+        let d = camera.pose.distance
+        return min(1, max(0, (d - MapPose.cityStart) / 6_000), max(0, (650_000 - d) / 100_000))
     }
 
     private func refreshPins(worldStore: WorldStore) {
@@ -608,6 +615,7 @@ final class MapSurface: UIView, MKMapViewDelegate, UIGestureRecognizerDelegate {
         pinLayer.update(
             on: map,
             distance: distance,
+            canSelectPins: camera.perspective == .local,
             activePins: worldStore.activePins,
             liveDropPins: worldStore.liveDropPins,
             completedPins: worldStore.completedPins,
@@ -664,8 +672,8 @@ final class MapSurface: UIView, MKMapViewDelegate, UIGestureRecognizerDelegate {
         if let urbanOverlay, overlay === urbanOverlay {
             let renderer = MKMultiPolygonRenderer(multiPolygon: urbanOverlay)
             renderer.lineWidth = 0
-            renderer.fillColor = UIColor.black.withAlphaComponent(0.35)
-            renderer.alpha = 1
+            renderer.fillColor = UIColor(red: 0.0235, green: 0.0392, blue: 0.0706, alpha: 0.18)
+            renderer.alpha = urbanAlpha
             return renderer
         }
         if let regional = regionalManager?.renderer(for: overlay) {
@@ -689,6 +697,7 @@ final class MapSurface: UIView, MKMapViewDelegate, UIGestureRecognizerDelegate {
                 ?? MKAnnotationView(annotation: visited, reuseIdentifier: reuseID)
             view.annotation = visited
             view.clusteringIdentifier = "horizon.visited.overview"
+            view.isEnabled = false
             view.canShowCallout = false
             view.frame = CGRect(x: 0, y: 0, width: 10, height: 10)
             view.layer.cornerRadius = 5
@@ -730,14 +739,26 @@ final class MapSurface: UIView, MKMapViewDelegate, UIGestureRecognizerDelegate {
         mapView.deselectAnnotation(view.annotation, animated: false)
         if let cluster = view.annotation as? MKClusterAnnotation {
             model.zoomIntoCluster(at: cluster.coordinate, reducedMotion: reducedMotion)
-        } else if let visited = view.annotation as? OverviewVisitedAnnotation {
-            model.onTapCompletedPin?(visited.questID)
         }
     }
 
     func mapViewDidFailLoadingMap(_ mapView: MKMapView, withError error: Error) {
         guard window != nil, (error as? URLError)?.code != .cancelled else { return }
         camera.failure = "Satellite imagery couldn't load. Check your connection and try again."
+    }
+}
+
+private extension CityArea {
+    var mapPolygons: [MKPolygon] {
+        guard estimated else { return polygons }
+        // Estimated areas use a radius for scoring and have no boundary file.
+        let rect = bounds
+        let points = (0..<64).map { index in
+            let angle = Double(index) * 2 * .pi / 64
+            return MKMapPoint(x: rect.midX + cos(angle) * rect.width / 2,
+                              y: rect.midY + sin(angle) * rect.height / 2)
+        }
+        return [MKPolygon(points: points, count: points.count)]
     }
 }
 

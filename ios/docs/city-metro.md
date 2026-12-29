@@ -12,7 +12,8 @@ Scores measure Sidequests, not literal percent of surface area. Only completed S
 
 - City targets are 10 below 50 km², 15 below 250 km² and 20 otherwise. City progress is completed count divided by target, capped at 100%.
 - Metro targets are 20 below 1,500 km², 25 below 6,000 km², 30 below 15,000 km² and 35 otherwise. Up to 80 points come from Sidequests inside the metro, plus 10 per distinct municipality up to two. The same Sidequest can contribute at both scales. At the count target, a single municipality tops out at 90%.
-- The four menu options do not force a new location selection. Camera distance below 12 km is Local. Metro starts at 1.35 times the city camera fit. Regional shading takes over from 550 to 650 km. City fog recedes with progress and disappears at 100% at the City framing. Street pockets remain intact when zooming back in.
+- Street fog fades from 8.5 km to the start of City at 12 km. Metro starts at 1.35 times the city camera fit. Regional shading takes over from 550 to 650 km. Street pockets remain intact when zooming back in.
+- City leaves each visited municipality in the current atlas at natural brightness, including visited neighbors. Metro does the same for the whole metro after its first completion. Unexplored ground gets a light shade (18% opacity). Subsequent completions raise the score without changing the shading.
 
 ## Geography and limits
 

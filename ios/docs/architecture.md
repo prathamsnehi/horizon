@@ -96,8 +96,11 @@
   insets. The detail presents Place Info, camera and photo selection.
 - **Completion.** Scope `CompletionFlowModel` to the quest ID. Protect edits
   from accidental dismissal and pin changes. Failed loads and saves keep
-  the user in the sheet. A successful save queues the reveal at dismissal,
-  then refreshes the map and Logbook from `WorldStore`.
+  the user in the sheet. A successful save immediately excludes the new
+  pocket from the static fog buffer, even if `WorldStore` refreshes during
+  dismissal. After dismissal the camera frames the pocket and the reveal
+  wave clears it. The static buffer takes over after the final frame, or
+  immediately after framing with Reduce Motion.
 - **Area selection.** Onboarding and Explore share `AreaSearchList` with
   debounced MapKit search and explicit location requests. Settings retains
   the saved area when applying preference edits. Map discovery is temporary.

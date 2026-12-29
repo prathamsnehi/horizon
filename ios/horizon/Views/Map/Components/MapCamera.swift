@@ -33,6 +33,7 @@ enum MapPerspective: String, CaseIterable {
 struct MapPose: Equatable {
     var center: CLLocationCoordinate2D
     var distance: Double
+    static let cityStart = 12_000.0
     static let defaultPitch = 48.0
     static let pitchRampStartScaleDistance = 2_250.0
     static let pitchRampEndScaleDistance = 42_000.0
@@ -59,7 +60,7 @@ struct MapPose: Equatable {
     /// Continuous, latitude-normalized 3D pitch curve (`48° -> 0°`) in log-altitude
     /// space. Passes cleanly below Apple MapKit's internal `35°` ceiling
     /// (`scaleDistance ≈ 3,800 m`) so zooming out or in never hits a single-frame
-    /// VectorKit tilt cliff, and glides smoothly to `0°` as city fog fades out.
+    /// VectorKit tilt cliff, and glides smoothly to `0°` over the city.
     static func preferredPitch(forDistance distance: Double, latitude: Double) -> Double {
         let scaleDist = distance / max(0.05, cos(latitude * .pi / 180))
         if scaleDist <= pitchRampStartScaleDistance { return defaultPitch }
@@ -80,7 +81,7 @@ struct MapPose: Equatable {
         if scaleDistance > 18_500_000 { return .globe }
         if distance >= 650_000 { return .region }
         if distance >= metroStart { return .metro }
-        return distance >= 12_000 ? .city : .local
+        return distance >= Self.cityStart ? .city : .local
     }
 
     /// Approximate ground radius visible on screen (used to scale "Explore this area").
@@ -158,14 +159,9 @@ final class MapCameraModel {
     private func updateScale() {
         let next = pose.perspective(metroStart: metroStart)
         if next != perspective { perspective = next }
-        let d = pose.distance
-        func ramp(_ lo: Double, _ hi: Double) -> Double {
-            min(1, max(0, (d - lo) / (hi - lo)))
-        }
-        let city = 0.68 * (1 - Double(progress?.city.percentage ?? 0) / 100)
-        let metro = 0.60 * (1 - Double(progress?.metro.percentage ?? 0) / 100)
-        let wide = city + (metro - city) * ramp(metroStart, metroStart * 1.22)
-        let opacity = (1 + (wide - 1) * ramp(10_000, 17_000)) * (1 - ramp(550_000, 650_000))
+        // Keep every Local recenter fully fogged, then fade to clear satellite imagery.
+        let fadeRange = MapPose.cityStart - FrontierFraming.maxFogCityDistance
+        let opacity = min(1, max(0, (MapPose.cityStart - pose.distance) / fadeRange))
         if abs(opacity - fogOpacity) > 0.005 || opacity == 0 || opacity == 1 { fogOpacity = opacity }
     }
 

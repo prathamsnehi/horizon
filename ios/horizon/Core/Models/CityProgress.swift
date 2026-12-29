@@ -96,6 +96,7 @@ nonisolated struct CityProgress {
     let cityIDs: Set<UUID>
     let metroIDs: Set<UUID>
     let counts: [String: Int]
+    let exploredCities: [CityArea]
     var city: CityScore {
         CityScore(count: cityIDs.count, target: atlas.city.target, cities: 0, requiredCities: 0)
     }
@@ -117,5 +118,6 @@ nonisolated struct CityProgress {
         cityIDs = local
         metroIDs = regional
         counts = visits
+        exploredCities = (local.isEmpty ? [] : [atlas.city]) + atlas.neighbors.filter { visits[$0.id] != nil }
     }
 }

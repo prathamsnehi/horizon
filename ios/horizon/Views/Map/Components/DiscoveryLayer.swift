@@ -274,7 +274,7 @@ final class FogMetalView: UIView {
         let time = Float((windStart.duration(to: pausedAt ?? now) / .seconds(1)) * 2.4)
         let revealArea = camera.activeRevealArea
         let progress: Float = {
-            guard revealArea != nil, let revealStart else { return 0 }
+            guard revealArea != nil, lastRevealNonce == camera.revealNonce, let revealStart else { return 0 }
             return Float(min(1.0, revealStart.duration(to: now) / .seconds(1.2)))
         }()
 

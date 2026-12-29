@@ -26,7 +26,7 @@ they might adventure next.
 
 ## Multi-scale map states
 
-- **Day 1:** 100% dim map until the first Sidequest is completed.
+- **Day 1:** Street fog covers the Local map until the first Sidequest is completed.
 - **Local (`< 12 km`):** Seamless organic GPU cloud fog pockets
   that melt together when adjacent, distinct pin grammar—sculpted warm-peach
   teardrops for active pinned Sidequests (selected-only label chip), frosted
@@ -36,7 +36,10 @@ they might adventure next.
   immediate neighborhood is mostly explored, initial open and re-center gently
   frame out (staying inside street fog) to keep the nearest dark edge or active
   pins visible.
-- **[City and Metro](city-metro.md)** combine progressive illumination with local fog. A native progress sheet links to memories and discovery. The selected city brightens fully on completion while Local keeps its street fog.
+- **[City and Metro](city-metro.md)** show clear satellite imagery. A light
+  shade over unexplored ground makes visited cities or the visited metro
+  stand out after the first completion. The progress sheet tracks the full
+  score and links to memories and discovery.
 - **US States, 4 US Census Regions & Globe (from 650 km):** Unexplored land sits
   under a borderless dark veil (`strokeColor = nil`) across all non-US and US
   layers; explored regions lift cleanly to pure crystal-clear satellite Earth
@@ -48,8 +51,10 @@ they might adventure next.
 
 - **Map.** New users can find a first Sidequest even when a Live Drop is
   present. The view menu offers Local, City, Region and Globe. Local and City
-  follow the saved area. Zooming out of City reveals Metro when available. Panning or tapping dim ground can launch local
-  discovery without changing that area.
+  follow the saved area. Zooming out of City reveals Metro when available.
+  Tapping a pin opens a Sidequest, Live Drop or memory only in Local view.
+  Tapping a cluster still zooms in. Panning or tapping dim ground can launch
+  local discovery without changing the saved area.
 - **On Your Map.** With multiple results, a native list separates pinned
   Sidequests from Live Drops. One result opens directly. The list and details
   support medium and large heights. Dismiss the sheet to switch tabs.

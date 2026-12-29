@@ -26,7 +26,7 @@ struct MapScreen: View {
     @State private var panel: Panel?
     @State private var detent = PresentationDetent.medium
     @State private var pendingMemory: Quest?
-    @State private var completedQuest: Quest?
+    @State private var dismissingCompletion = false
     @State private var lastScoutedSpotCoord: CLLocationCoordinate2D?
 
     private var selection: [Double] {
@@ -37,7 +37,7 @@ struct MapScreen: View {
     private var mapAvailable: Bool { model.camera.failure == nil }
 
     private var revealPocket: FogPocketSnapshot? {
-        visible && selectedTab == .map ? model.pendingReveal : nil
+        visible && selectedTab == .map && !dismissingCompletion ? model.pendingReveal : nil
     }
 
     private var isExploringSpot: Bool {
@@ -68,7 +68,7 @@ struct MapScreen: View {
                     MapControls(model: model, worldStore: worldStore)
                 }
                 Spacer()
-                if panel == nil && completedQuest == nil {
+                if panel == nil {
                     bottomFloatingPill
                         .environment(\.colorScheme, .dark)
                         .padding(.bottom, 20)
@@ -190,9 +190,8 @@ struct MapScreen: View {
 
     private func finishDismissal() {
         model.selectedPinID = nil
-        if let completedQuest {
-            self.completedQuest = nil
-            model.queueReveal(for: completedQuest)
+        if dismissingCompletion {
+            dismissingCompletion = false
             worldStore.refresh()
         }
         if let pendingMemory {
@@ -410,7 +409,9 @@ struct MapScreen: View {
     }
 
     private func completeSidequest(_ quest: Quest) {
-        completedQuest = quest
+        // SwiftData can refresh WorldStore while the sheet is still sliding away.
+        dismissingCompletion = true
+        model.queueReveal(for: quest)
         panel = nil
         if quest.countryCode == nil || (quest.countryCode == "US" && quest.admin1Code == nil) {
             Task {

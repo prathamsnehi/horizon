@@ -17,7 +17,7 @@ that unlock the map. See [screens and map states](design.md) and the [website wa
 - **Adaptive boldness (`Chill · Spontaneous · Adventurous`).** Your boldness
   scales gently as you complete Sidequests, opening up more daring outings
   (which earn wider fog unlocks) while always keeping `Chill` options around.
-- **Every unlock is earned.** The map starts **100% dim** on day one. Every
+- **Every unlock is earned.** Street fog covers the Local map on day one. Every
   patch of light and every memory pin comes from going out into the world.
 
 ## The core loop

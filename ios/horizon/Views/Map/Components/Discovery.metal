@@ -117,7 +117,8 @@ static half4 evaluateFogCore(
     float fringeMeters = clamp(46.0, resolution * 10.0, resolution * 26.0);
     float blendK = min(fringeMeters * 1.4, 58.0);
 
-    bool hasReveal = (revealRadius > 1.0 && progress > 0.0001 && progress < 0.9999);
+    // The static pocket buffer takes over only after the final frame is presented.
+    bool hasReveal = (revealRadius > 1.0 && progress > 0.0001);
     float dNew = dPrev;
     if (hasReveal) {
         float bound = revealRadius * 1.38 + fringeMeters + blendK;

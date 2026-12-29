@@ -56,6 +56,7 @@ final class PinLayerView: UIView {
     /// Pass touches through empty areas and test visible interactive pins in
     /// strict visual z-order (highest zPosition wins).
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        guard !isHidden else { return nil }
         let ordered = subviews
             .filter { !$0.isHidden && $0.isUserInteractionEnabled && $0.alpha > 0.05 }
             .sorted { $0.layer.zPosition > $1.layer.zPosition }
@@ -71,6 +72,7 @@ final class PinLayerView: UIView {
     func update(
         on map: MKMapView,
         distance: Double,
+        canSelectPins: Bool,
         activePins: [MapPinSnapshot],
         liveDropPins: [MapPinSnapshot],
         completedPins: [MapPinSnapshot],
@@ -85,6 +87,12 @@ final class PinLayerView: UIView {
         let visibleInFogRegime = distance < 38_000
         isHidden = !visibleInFogRegime
         guard visibleInFogRegime else { return }
+
+        // Individual pins remain visible in City, but only clusters handle taps there.
+        func updateSelection(_ pin: UIButton) {
+            pin.isUserInteractionEnabled = canSelectPins
+            pin.isAccessibilityElement = canSelectPins
+        }
 
         // 1. User live location dot
         if let userLocation, CLLocationCoordinate2DIsValid(userLocation) {
@@ -124,6 +132,7 @@ final class PinLayerView: UIView {
                 activeViews[pin.id] = v
                 return v
             }()
+            updateSelection(view)
             let pt = map.convert(pin.coordinate, toPointTo: self)
             let onScreen = bounds.insetBy(dx: -44, dy: -44).contains(pt)
             view.isHidden = !onScreen
@@ -151,6 +160,7 @@ final class PinLayerView: UIView {
                 liveDropViews[pin.id] = v
                 return v
             }()
+            updateSelection(view)
             let pt = map.convert(pin.coordinate, toPointTo: self)
             let onScreen = bounds.insetBy(dx: -48, dy: -44).contains(pt)
             view.isHidden = !onScreen
@@ -234,6 +244,7 @@ final class PinLayerView: UIView {
                 memoryViews[pin.id] = v
                 return v
             }()
+            updateSelection(view)
             view.isHidden = false
             let centerY = entry.point.y - morph * 21
             view.center = CGPoint(x: entry.point.x, y: centerY)

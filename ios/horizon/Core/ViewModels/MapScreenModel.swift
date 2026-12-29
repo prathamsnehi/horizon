@@ -27,9 +27,11 @@ final class MapScreenModel: NSObject, CLLocationManagerDelegate {
     /// Dim-fog coordinate tapped by the user (shows "Explore this spot" callout).
     var tappedDimCoordinate: CLLocationCoordinate2D?
 
-    /// Newly completed pocket queued for the 1.2s GPU SDF reveal wave.
-    private(set) var pendingReveal: FogPocketSnapshot?
+    /// Exclude this pocket from the static fog buffer from save through the last wave frame.
     private(set) var revealingPocket: FogPocketSnapshot?
+    var pendingReveal: FogPocketSnapshot? {
+        camera.activeRevealArea == nil ? revealingPocket : nil
+    }
 
     /// Saved area chosen in Explore.
     var activeAreaName: String
@@ -265,7 +267,8 @@ final class MapScreenModel: NSObject, CLLocationManagerDelegate {
     // MARK: Unlock Reveal Choreography
 
     func queueReveal(for quest: Quest) {
-        pendingReveal = FogPocketSnapshot(
+        camera.activeRevealArea = nil
+        revealingPocket = FogPocketSnapshot(
             id: quest.id,
             latitude: quest.latitude,
             longitude: quest.longitude,
@@ -282,17 +285,14 @@ final class MapScreenModel: NSObject, CLLocationManagerDelegate {
 
     func beginReveal(_ pocket: FogPocketSnapshot, animated: Bool, placeName: String) {
         guard pendingReveal?.id == pocket.id else { return }
-        pendingReveal = nil
 
         if !animated {
-            revealingPocket = nil
-            camera.activeRevealArea = nil
+            finishReveal()
             UINotificationFeedbackGenerator().notificationOccurred(.success)
             UIAccessibility.post(notification: .announcement, argument: "\(placeName) unlocked")
             return
         }
 
-        revealingPocket = pocket
         let localCenter = camera.atlas.local(CLLocationCoordinate2D(latitude: pocket.latitude, longitude: pocket.longitude))
         camera.activeRevealArea = DiscoveryArea(
             center: localCenter,
@@ -305,9 +305,6 @@ final class MapScreenModel: NSObject, CLLocationManagerDelegate {
     }
 
     func finishReveal() {
-        if pendingReveal != nil {
-            pendingReveal = nil
-        }
         revealingPocket = nil
         camera.activeRevealArea = nil
     }

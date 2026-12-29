@@ -8,7 +8,6 @@
 //  - Hybrid Pin Handoff (Option 2C): pooled PinLayerView above fog (< 38 km)
 //    handing off to native clusterable MKAnnotationView (>= 38 km)
 //  - RegionalOverlayManager (US States, US 4 Census Regions, World Countries + `%` pills)
-//  - Dim-fog tap detection for self-discoverable "Find Sidequests here" callouts.
 //
 
 import CoreLocation
@@ -57,7 +56,7 @@ final class MapSurface: UIView, MKMapViewDelegate, UIGestureRecognizerDelegate {
     private var momentumVelocity: Double = 0
     private var momentumLastTimestamp: CFTimeInterval = 0
     private var momentumLink: CADisplayLink?
-    private var dimTapRecognizer: UITapGestureRecognizer?
+    private var cityTapRecognizer: UITapGestureRecognizer?
     private var oneFingerZoomRecognizer: UILongPressGestureRecognizer?
     private var pinchRecognizer: UIPinchGestureRecognizer?
     private var oneFingerZoomOriginY: CGFloat = 0
@@ -134,12 +133,12 @@ final class MapSurface: UIView, MKMapViewDelegate, UIGestureRecognizerDelegate {
         twoFingerTap.numberOfTouchesRequired = 2
         map.addGestureRecognizer(twoFingerTap)
 
-        let dimTap = UITapGestureRecognizer(target: self, action: #selector(handleMapTap(_:)))
-        dimTap.delegate = self
-        dimTap.cancelsTouchesInView = false
-        dimTap.require(toFail: oneFingerZoom)
-        map.addGestureRecognizer(dimTap)
-        dimTapRecognizer = dimTap
+        let cityTap = UITapGestureRecognizer(target: self, action: #selector(handleMapTap(_:)))
+        cityTap.delegate = self
+        cityTap.cancelsTouchesInView = false
+        cityTap.require(toFail: oneFingerZoom)
+        map.addGestureRecognizer(cityTap)
+        cityTapRecognizer = cityTap
 
         // Lazily load US & World open-data GeoJSON in background (0 ms launch cost).
         Task { [weak self] in
@@ -270,7 +269,7 @@ final class MapSurface: UIView, MKMapViewDelegate, UIGestureRecognizerDelegate {
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
         // Ignore single/double taps on pins or interactive controls inside pinLayer;
         // 2-finger pinch always works anywhere over the map.
-        if gestureRecognizer === dimTapRecognizer || gestureRecognizer === oneFingerZoomRecognizer {
+        if gestureRecognizer === cityTapRecognizer || gestureRecognizer === oneFingerZoomRecognizer {
             let loc = touch.location(in: pinLayer)
             if pinLayer.hitTest(loc, with: nil) != nil {
                 return false
@@ -503,18 +502,10 @@ final class MapSurface: UIView, MKMapViewDelegate, UIGestureRecognizerDelegate {
 
     @objc private func handleMapTap(_ recognizer: UITapGestureRecognizer) {
         guard recognizer.state == .ended else { return }
-        guard camera.perspective == .local || camera.perspective.isUrban else { return }
-        let point = recognizer.location(in: map)
-        let coord = map.convert(point, toCoordinateFrom: map)
-        guard CLLocationCoordinate2DIsValid(coord) else { return }
-        if camera.perspective.isUrban {
-            if let place = camera.progress?.atlas.municipality(at: coord) {
-                model.onTapCity?(place)
-            } else if camera.perspective == .city {
-                model.onTapDimFog?(coord)
-            }
-        } else {
-            model.onTapDimFog?(coord)
+        guard camera.perspective.isUrban else { return }
+        let coord = map.convert(recognizer.location(in: map), toCoordinateFrom: map)
+        if CLLocationCoordinate2DIsValid(coord), let place = camera.progress?.atlas.municipality(at: coord) {
+            model.onTapCity?(place)
         }
     }
 
@@ -622,7 +613,6 @@ final class MapSurface: UIView, MKMapViewDelegate, UIGestureRecognizerDelegate {
             liveDropPins: worldStore.liveDropPins,
             completedPins: worldStore.completedPins,
             userLocation: model.userLocation,
-            tappedDimCoordinate: model.tappedDimCoordinate,
             selectedPinID: model.selectedPinID,
             reducedMotion: reducedMotion
         )

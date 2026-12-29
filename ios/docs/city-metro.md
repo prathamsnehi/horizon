@@ -2,7 +2,10 @@
 
 ## Experience
 
-The top-right location arrow returns to the close, tilted Local map with individual unlocks. It centers on the device location, falling back to the saved Explore area. When the first location fix arrives, the camera recenters once unless the user has already moved on. Only Explore changes the saved place.
+The top-right location arrow returns to the close, tilted Local map with individual unlocks. It centers on the device location, falling back to the saved Explore area. When the first location fix arrives, the camera recenters once unless the user has already moved on. Only Explore changes the saved place. After selecting a destination, choose
+the city or its wider metro. For You uses that boundary. Existing profiles
+default to the city. Metro discovery also probes the largest population
+center inside the boundary so suburban searches can reach downtown.
 
 The menu below the arrow offers City, Region and Globe. City frames the saved municipality, ignoring distant offshore fragments only for camera fit. Zooming out of City enters Metro automatically where neighboring municipalities are available. The city sheet also offers an accessible zoom action.
 

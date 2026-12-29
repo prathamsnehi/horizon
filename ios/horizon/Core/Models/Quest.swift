@@ -296,7 +296,7 @@ enum DiscoveryKind: String, Codable, CaseIterable, Sendable {
 
 enum QuestOrigin: String, Codable, CaseIterable, Sendable {
     case area      // curated 6-card batch (Explore tab or Map "Explore this area")
-    case spot      // targeted tap-in-fog ("Find Sidequests here")
+    case spot      // legacy targeted quest, retained for existing pins and memories
     case liveDrop  // daily auto-surfaced Live Drop
 }
 

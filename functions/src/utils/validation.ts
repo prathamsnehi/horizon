@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { GenerateQuestsRequest } from "../types";
+import { GenerateQuestsRequest, quickPicks } from "../types";
 
 const trimmedString = (max: number) =>
   z.string().trim().min(1).max(max);
@@ -91,6 +91,8 @@ const areaQuestsSchema = z
   .object({
     mode: z.literal("area"),
     areaName: z.string().trim().max(100).optional(),
+    scope: z.enum(["map", "city", "metro", "nearby"]).optional(),
+    quickPick: z.enum(quickPicks).optional(),
     preferences: preferencesSchema,
     boldness: boldnessSchema,
     localContext: localContextSchema,

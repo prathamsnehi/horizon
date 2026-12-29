@@ -27,12 +27,13 @@ that unlock the map. See [screens and map states](design.md) and the [website wa
    **US States**, the **4 US Census Regions** (*Northeast, Midwest, South,
    West*), and **World Countries** with video-game-style floating `%` progress.
 2. **Discover Sidequests anywhere—never locked to one city.**
-   - **Curated deck (6 cards):** Blends **~2 Must-See Icons** and **~4 Personal**
-     spots across `Chill`, `Spontaneous`, and `Adventurous`, silently
-     pre-fetched for your active Explore Area—or triggered on demand anywhere
-     you pan via **Explore this area**. After setup, only Explore changes the saved area.
-   - **Tap the dark map:** Tap any dim spot to drop a **Explore this spot**
-     callout for a targeted Sidequest right there.
+   - **For You** recommends up to six places across a city or metro. It blends
+     familiar landmarks and personal discoveries worth traveling for.
+   - **Near Me** finds convenient stops from a location fix without changing
+     the saved destination. Pan the map and choose **Explore This Area** for
+     a temporary deck anywhere.
+   - **Search** opens the discovery card anytime. It also appears at the end
+     of the deck. Pick a theme for this search or ask for another mix.
    - **Daily Live Drops:** Time-sensitive Sidequests (expiring in **3–24 hours**,
      driven by weather, time of day, and mood) appear automatically on the map
      as optional glowing beacons.

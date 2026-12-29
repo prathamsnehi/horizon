@@ -55,8 +55,8 @@ they might adventure next.
   saved Explore area. The menu below offers City, Region and Globe. City
   follows the saved area. Zooming out of City reveals Metro when available.
   Tapping a pin opens a Sidequest, Live Drop or memory only in Local view.
-  Tapping a cluster still zooms in. Panning or tapping dim ground can launch
-  local discovery without changing the saved area.
+  Tapping a cluster still zooms in. Pan and choose Explore This Area
+  for a temporary deck. Tapping bare fog no longer starts discovery.
 - **Active Quests.** The map’s top-left bookmark opens a dedicated screen at
   every zoom level, even with a single quest. Live Drops lead with a countdown.
   Pinned Sidequests show their boldness tier. Both sections show place imagery
@@ -68,8 +68,17 @@ they might adventure next.
   Place Info opens Apple’s sheet. Require a photo to unlock, with an optional
   note and reaction. Protect edits during photo loading and confirm before
   discarding a draft. Reveal the map after saving and dismissing the sheet.
-- **Explore.** The only area picker after setup lives here. Share the deck
-  with the map’s temporary area search. Preserve the card frame, image size,
+- **Explore.** For You opens directly to recommendations across the saved
+  city or metro. After setup only this tab changes the saved destination.
+  Near Me requests location on tap and shows places within 2.5 km, with
+  straight-line distances. Switching back restores the saved destination.
+  If location is unavailable, keep manual destination search available.
+- **Discovery card.** Search opens the last card from anywhere in a deck.
+  Closing it returns to the same quest. Choose Coffee, Outdoors, Hidden Gems,
+  Must-Sees, Food, Arts or Surprise Me and submit. Tap the selected pick again
+  to clear it. Find More Sidequests uses the regular mix for that area.
+  Map decks share the same card and keep their temporary area.
+- **Swipe deck.** Preserve the card frame, image size,
   rotation, stack, thresholds, haptics and swipe timing. Omit swipe stamps.
   Pass and Pin use 64 pt targets with 60 pt spacing. Swiping left passes,
   swiping right pins with Undo, and Let’s Go pins and opens that exact quest.
@@ -79,6 +88,6 @@ they might adventure next.
   journal and Show on Map action. An empty Logbook leads to Explore.
 - **Onboarding and Settings.** Use native navigation, optional interests,
   a five-level pace picker and multiple selections for travel and spending.
-  Setup ends with the starting area. Ask for location only on explicit
+  Setup ends with a city or its wider metro. Ask for location only on explicit
   request and always support manual search. Settings retains custom interests,
   personal notes, automatic saving and the destructive reset confirmation.

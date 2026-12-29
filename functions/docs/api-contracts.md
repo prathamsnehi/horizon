@@ -210,12 +210,21 @@ Curates up to 6 distinct Sidequests blending **~2 `iconic` (Must-See)** and
 **~4 `personal` (For You)** when iconic candidates are present (gracefully
 flexing to `0–1` iconic if none are available).
 
+Optional `scope` accepts `city` or `metro` for destination recommendations, `nearby`
+for proximity ranking, and `map` for a temporary map search. The client filters
+places geographically. Only `nearby` distances are relative to the user.
+Optional `quickPick` accepts `coffee`, `outdoors`, `hiddenGems`, `mustSees`, `food`,
+`arts` or `surprise`. It takes priority over the usual mix for this request.
+Omitting both fields preserves the original behavior. Neither field takes free text.
+
 **Request:**
 
 ```json
 {
   "mode": "area",
   "areaName": "West Loop, Chicago",
+  "scope": "map",
+  "quickPick": "coffee",
   "preferences": { "...": "UserPreferences" },
   "boldness": { "baseline": 2, "effective": 3.2 },
   "localContext": { "localHour": 15, "dayOfWeek": 7 },
@@ -232,7 +241,7 @@ flexing to `0–1` iconic if none are available).
 }
 ```
 
-### 3. `mode: "spot"` (Tap-in-Fog)
+### 3. `mode: "spot"` (legacy clients only)
 
 Curates 1–2 targeted Sidequests right at a dim spot tapped on the map.
 

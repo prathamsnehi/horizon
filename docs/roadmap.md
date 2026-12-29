@@ -13,6 +13,7 @@ The [public website](../hosting/docs/website.md) features a Three.js globe, four
 | 5. Onboarding | Done | [First launch and area selection](../ios/docs/architecture.md#4-map-ux--onboarding) |
 | 6. Native iOS redesign | Done | [Map sheets, Explore and Logbook](../ios/docs/design.md) |
 | 7. City and Metro | Release QA pending | [Independent scores, boundaries, memories and citywide discovery](../ios/docs/city-metro.md) |
+| 8. Explore discovery | Live QA pending | [City and metro For You, Near Me and seven quick picks](../ios/docs/design.md#screens) |
 
 ## Place recommendations
 

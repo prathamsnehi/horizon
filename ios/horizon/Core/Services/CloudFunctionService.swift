@@ -3,7 +3,7 @@
 //  horizon
 //
 //  Clean-slate Firebase Callable client for Horizon's single unified
-//  `generateQuests` endpoint (modes: planArchetypes | area | spot | liveDrop).
+//  `generateQuests` endpoint (modes: planArchetypes | area | liveDrop).
 //  Mirrors functions/docs/api-contracts.md.
 //
 
@@ -89,16 +89,8 @@ private nonisolated struct PlanArchetypesRequest: Encodable, Sendable {
 private nonisolated struct AreaQuestsRequest: Encodable, Sendable {
     let mode = "area"
     let areaName: String?
-    let preferences: PreferencesPayload
-    let boldness: BoldnessPayload
-    let localContext: LocalContextPayload
-    let tasteSummary: LocalTasteSummary?
-    let candidates: [CandidateWirePayload]
-}
-
-private nonisolated struct SpotQuestsRequest: Encodable, Sendable {
-    let mode = "spot"
-    let expandedFromTapMeters: Double?
+    let scope: AreaTarget.Scope
+    let quickPick: QuickPick?
     let preferences: PreferencesPayload
     let boldness: BoldnessPayload
     let localContext: LocalContextPayload
@@ -209,6 +201,8 @@ final class CloudFunctionService {
     /// Area curation: picks & writes up to 6 Sidequests (~2 Must-See + ~4 Personal).
     func generateAreaSidequests(
         areaName: String?,
+        scope: AreaTarget.Scope,
+        pick: QuickPick?,
         profile: UserProfile,
         boldness: BoldnessState,
         tasteSummary: LocalTasteSummary?,
@@ -216,31 +210,13 @@ final class CloudFunctionService {
     ) async throws -> [GeneratedSidequestPayload] {
         let request = AreaQuestsRequest(
             areaName: areaName,
+            scope: scope,
+            quickPick: pick,
             preferences: PreferencesPayload(profile),
             boldness: BoldnessPayload(boldness),
             localContext: .now(),
             tasteSummary: tasteSummary,
             candidates: candidates.prefix(ValidationLimits.maxAreaCandidates).map(CandidateWirePayload.init)
-        )
-        let response: GenerateQuestsResponse = try await call("generateQuests", with: request)
-        return response.sidequests
-    }
-
-    /// Tap-in-fog curation: picks & writes 1–2 Sidequests right at the tapped spot.
-    func generateSpotSidequests(
-        expandedFromTapMeters: Double?,
-        profile: UserProfile,
-        boldness: BoldnessState,
-        tasteSummary: LocalTasteSummary?,
-        candidates: [DiscoveredCandidate]
-    ) async throws -> [GeneratedSidequestPayload] {
-        let request = SpotQuestsRequest(
-            expandedFromTapMeters: expandedFromTapMeters,
-            preferences: PreferencesPayload(profile),
-            boldness: BoldnessPayload(boldness),
-            localContext: .now(),
-            tasteSummary: tasteSummary,
-            candidates: candidates.prefix(ValidationLimits.maxSpotCandidates).map(CandidateWirePayload.init)
         )
         let response: GenerateQuestsResponse = try await call("generateQuests", with: request)
         return response.sidequests
@@ -261,7 +237,7 @@ final class CloudFunctionService {
             boldness: BoldnessPayload(boldness),
             localContext: .now(),
             tasteSummary: tasteSummary,
-            candidates: candidates.prefix(ValidationLimits.maxSpotCandidates).map(CandidateWirePayload.init)
+            candidates: candidates.prefix(ValidationLimits.maxLiveDropCandidates).map(CandidateWirePayload.init)
         )
         return try await call("generateQuests", with: request)
     }

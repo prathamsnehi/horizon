@@ -92,7 +92,6 @@ struct MainTabView: View {
         logbookPath.removeAll()
         selectedTab = .map
         mapModel.selectedPinID = nil
-        mapModel.tappedDimCoordinate = nil
         mapModel.focusPin(at: quest.coordinate, offsetForCard: false, reducedMotion: reducedMotion)
     }
 }

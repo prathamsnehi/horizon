@@ -5,7 +5,7 @@
 //  Tab 2 — 6-card multi-active Sidequest swipe deck (~2 Must-See + ~4 Personal),
 //  plus ExploreAreaDeckSheet reused by MapScreen's "Explore <Place>" pill.
 //  Right swipe = instant pin to map + top-bar morphing "Pinned · Undo" toast.
-//  Left swipe = 14-day cooldown via RecentlyPassedStore.
+//  Left swipe = 10-day cooldown via RecentlyPassedStore.
 //
 
 import CoreLocation
@@ -24,8 +24,13 @@ struct ExploreScreen: View {
 
     @State private var showAreaPicker = false
 
+    @State private var nearby: AreaTarget?
+    @State private var locator = CurrentAreaLocator()
+    @State private var locating = false
+    @State private var locationUnavailable = false
+
     private var currentTarget: AreaTarget {
-        AreaTarget.saved(worldStore.profile) ?? AreaTarget(
+        nearby ?? AreaTarget.saved(worldStore.profile) ?? AreaTarget(
             name: mapModel.activeAreaName,
             latitude: mapModel.activeAreaCoordinate.latitude,
             longitude: mapModel.activeAreaCoordinate.longitude,
@@ -35,14 +40,27 @@ struct ExploreScreen: View {
 
     var body: some View {
         SidequestDeckCore(
-            target: currentTarget,
+            base: currentTarget,
             header: { topBar },
             onSwitchArea: { showAreaPicker = true },
             onViewMap: onOpenMap,
             onGo: onGo
         )
+        .id(currentTarget)
+        .onChange(of: mapModel.locationAuthorization) { _, status in
+            if status == .denied || status == .restricted { nearby = nil }
+        }
+        .onAppear {
+            guard let nearby, let fix = mapModel.userLocation, !locating else { return }
+            if MKMapPoint(fix).distance(to: MKMapPoint(nearby.coordinate)) > 500 { locate() }
+        }
+        .alert("Location unavailable", isPresented: $locationUnavailable) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text("Enable location for Horizon in Settings or choose a city for For You.")
+        }
         .sheet(isPresented: $showAreaPicker) {
-            AreaPickerSheet(currentAreaName: currentTarget.name) { area in
+            AreaPickerSheet(currentAreaName: worldStore.profile?.exploreAreaName ?? currentTarget.name) { area in
                 applyNewArea(area)
             }
             .presentationDetents([.medium, .large])
@@ -62,27 +80,46 @@ struct ExploreScreen: View {
                 Image(systemName: "chevron.down").font(.caption)
             }
             .accessibilityLabel("Change area, \(shortName)")
-            .layoutPriority(1)
-            Spacer(minLength: 4)
-            if !worldStore.activeQuests.isEmpty {
-                Button(action: onOpenMap) {
-                    ViewThatFits(in: .horizontal) {
-                        Label("\(worldStore.activeQuests.count) on map", systemImage: "map")
-                        Label("\(worldStore.activeQuests.count)", systemImage: "map")
+            Spacer(minLength: 0)
+            if locating {
+                ProgressView("Locating…")
+            } else {
+                Picker("Discovery mode", selection: Binding(
+                    get: { nearby != nil },
+                    set: { useNearby in
+                        if useNearby { locate() } else { nearby = nil }
                     }
+                )) {
+                    Text("For You").tag(false)
+                    Text("Near Me").tag(true)
                 }
-                .accessibilityLabel("\(worldStore.activeQuests.count) pinned on map")
+                .pickerStyle(.segmented)
+                .fixedSize()
             }
         }
         .font(.subheadline.weight(.semibold))
-        .buttonStyle(.bordered)
-        .tint(.primary)
-        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+        .buttonStyle(.plain)
         .frame(height: 40)
+        .disabled(locating)
+    }
+
+    private func locate() {
+        locating = true
+        Task {
+            defer { locating = false }
+            guard let fix = await locator.locateCurrentArea() else {
+                nearby = nil
+                locationUnavailable = true
+                return
+            }
+            nearby = .nearby(fix)
+        }
     }
 
     private func applyNewArea(_ area: SelectedExploreArea) {
+        nearby = nil
         if let profile = worldStore.profile {
+            profile.exploreIncludesMetro = area.includesMetro
             profile.exploreAreaName = area.name
             profile.exploreLatitude = area.latitude
             profile.exploreLongitude = area.longitude
@@ -108,7 +145,7 @@ struct ExploreAreaDeckSheet: View {
 
     var body: some View {
         SidequestDeckCore(
-            target: target,
+            base: target,
             header: {
                 HStack {
                     Text(AreaLabelFormatter.shortDisplayName(target.name))
@@ -133,7 +170,16 @@ struct ExploreAreaDeckSheet: View {
 // MARK: - Shared Stable-UUID Deck Core
 
 private struct SidequestDeckCore<Header: View>: View {
-    let target: AreaTarget
+    let base: AreaTarget
+    @State private var activePick: QuickPick?
+    @State private var searching = false
+
+    private var target: AreaTarget {
+        var area = base
+        area.pick = activePick
+        return area
+    }
+
     @ViewBuilder let header: () -> Header
     let onSwitchArea: (() -> Void)?
     let onViewMap: () -> Void
@@ -185,8 +231,11 @@ private struct SidequestDeckCore<Header: View>: View {
     }
 
     private var slots: [DeckSlot] {
+        if searching { return [.bookend] }
         switch loadState {
-        case .loading where queuedQuests.isEmpty, .completing where queuedQuests.isEmpty:
+        case .loading:
+            return [.curating]
+        case .completing where queuedQuests.isEmpty:
             return [.curating]
         default:
             break
@@ -221,12 +270,26 @@ private struct SidequestDeckCore<Header: View>: View {
             DirectionTint(strength: Double(max(0, dragProgress)) * 0.08)
 
             VStack(spacing: 10) {
-                header()
-                    .padding(.horizontal, 20)
-                    .padding(.top, 10)
-                    .zIndex(2)
+                HStack(spacing: 6) {
+                    header()
+                    if !queuedQuests.isEmpty {
+                        Button(searching ? "Back to cards" : "Search Sidequests",
+                               systemImage: searching ? "xmark" : "magnifyingglass") {
+                            searching.toggle()
+                        }
+                        .labelStyle(.iconOnly)
+                        .buttonStyle(.bordered)
+                        .buttonBorderShape(.circle)
+                        .tint(activePick == nil ? .primary : Color("AppPrimary"))
+                        .accessibilityValue(activePick?.label ?? "")
+                        .disabled(isAnimatingOut)
+                    }
+                }
+                .padding(.horizontal, 20)
+                .padding(.top, 10)
+                .zIndex(2)
 
-                if !queuedQuests.isEmpty && totalDeckCount > 1 {
+                if !searching && !queuedQuests.isEmpty && totalDeckCount > 1 {
                     HStack(spacing: 4) {
                         ForEach(0..<totalDeckCount, id: \.self) { idx in
                             Capsule()
@@ -238,10 +301,10 @@ private struct SidequestDeckCore<Header: View>: View {
                     .accessibilityHidden(true)
                 }
 
-                if let errorMessage, !queuedQuests.isEmpty {
+                if let errorMessage = errorMessage ?? emptyMessage, !queuedQuests.isEmpty, !searching {
                     SubtleErrorPill(
                         message: errorMessage,
-                        onRetry: { refresh(force: true) },
+                        onRetry: { refresh() },
                         onDismiss: { prefetcher.dismissAreaError(for: target.key) }
                     )
                     .padding(.horizontal, 20)
@@ -253,6 +316,7 @@ private struct SidequestDeckCore<Header: View>: View {
                     slots: slots,
                     totalCount: totalDeckCount,
                     areaName: target.name,
+                    nearbyOrigin: target.scope == .nearby ? target.coordinate : nil,
                     activePinCount: worldStore.activeQuests.count,
                     emptyMessage: emptyMessage,
                     errorMessage: errorMessage,
@@ -268,7 +332,8 @@ private struct SidequestDeckCore<Header: View>: View {
                             lookAroundScene = scene
                             showLookAround = true
                         },
-                        onRefresh: { refresh(force: true) },
+                        activePick: activePick,
+                        onSearch: submit,
                         onViewMap: onViewMap,
                         onSwitchArea: onSwitchArea
                     )
@@ -308,24 +373,18 @@ private struct SidequestDeckCore<Header: View>: View {
     // MARK: Stable Queue Sync
 
     private func syncQueueFromStore() {
-        let matching = worldStore.availableQuests
-            .filter { $0.areaKey == target.key && !$0.isLiveDrop }
-            .sorted { lhs, rhs in
-                if lhs.discoveryKind != rhs.discoveryKind {
-                    return lhs.discoveryKind == .iconic
-                }
-                return lhs.curatedAt > rhs.curatedAt
-            }
+        let matching = prefetcher.cards(for: target, in: worldStore)
+            .sorted { $0.curatedAt < $1.curatedAt }
 
         let validSet = Set(matching.map(\.id))
         var updated = queueIDs.filter { validSet.contains($0) }
         for quest in matching where !updated.contains(quest.id) {
             updated.append(quest.id)
         }
-        queueIDs = updated
-        if initialBatchCount < updated.count || updated.isEmpty {
+        if initialBatchCount < updated.count || validSet.isDisjoint(with: queueIDs) {
             initialBatchCount = updated.count
         }
+        queueIDs = updated
         PlaceSnapshotService.shared.prewarm(quests: matching)
     }
 
@@ -474,9 +533,22 @@ private struct SidequestDeckCore<Header: View>: View {
         .shadow(color: .black.opacity(0.14), radius: 12, y: 4)
     }
 
-    private func refresh(force: Bool) {
+    private func submit(_ pick: QuickPick?) {
+        searching = false
+        if activePick == pick {
+            refresh()
+        } else {
+            queueIDs = []
+            initialBatchCount = 0
+            activePick = pick
+        }
+    }
+
+    private func refresh() {
+        let requested = target
         Task {
-            await prefetcher.ensureAreaReady(for: target, forceRefresh: force, worldStore: worldStore, context: modelContext)
+            await prefetcher.ensureAreaReady(for: requested, forceRefresh: true, worldStore: worldStore, context: modelContext)
+            guard requested == target else { return }
             syncQueueFromStore()
         }
     }

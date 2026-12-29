@@ -32,6 +32,7 @@ final class UserProfile {
 
     /// Default Explore Area anchor (never a lock-in; changeable anytime).
     var exploreAreaName: String = ""
+    var exploreIncludesMetro: Bool = false
     var exploreLatitude: Double?
     var exploreLongitude: Double?
 

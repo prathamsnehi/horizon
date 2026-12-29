@@ -50,7 +50,7 @@ struct HeroUnlockStep: View {
                     .contentTransition(.numericText())
 
                 Text(unlocked
-                     ? "Find Sidequests in Explore or tap a dark spot on the map. Add a photo from your visit to unlock it."
+                     ? "Find Sidequests across your city or near you in Explore. Add a photo from your visit to unlock it."
                      : "Your map starts dark. Tap the pin above to clear the fog.")
                     .font(.body)
                     .foregroundStyle(Color("AppSecondaryText"))

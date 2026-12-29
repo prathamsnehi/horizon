@@ -61,6 +61,7 @@ nonisolated struct CityAtlas: Sendable {
     let metro: CityArea
     let neighbors: [CityArea]
     let source: String
+    var metroCore: CLLocationCoordinate2D? = nil
 
     var metroStart: Double { neighbors.isEmpty ? 650_000 : city.frame.distance * 1.35 }
     var metroName: String {

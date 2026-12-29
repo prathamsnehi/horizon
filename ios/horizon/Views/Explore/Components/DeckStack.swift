@@ -31,7 +31,8 @@ struct DeckActions {
     let onGo: (Quest) -> Void
     let onOpenPlaceInfo: (Quest) -> Void
     let onOpenLookAround: (MKLookAroundScene) -> Void
-    let onRefresh: () -> Void
+    let activePick: QuickPick?
+    let onSearch: (QuickPick?) -> Void
     let onViewMap: () -> Void
     let onSwitchArea: (() -> Void)?
 }
@@ -40,6 +41,7 @@ struct DeckStack<SwipeGesture: Gesture>: View {
     let slots: [DeckSlot]
     let totalCount: Int
     let areaName: String
+    let nearbyOrigin: CLLocationCoordinate2D?
     let activePinCount: Int
     let emptyMessage: String?
     let errorMessage: String?
@@ -107,6 +109,7 @@ struct DeckStack<SwipeGesture: Gesture>: View {
         case .quest(let quest, let position):
             SwipeQuestCard(
                 quest: quest,
+                nearbyOrigin: nearbyOrigin,
                 position: position,
                 total: max(totalCount, position),
                 onPass: { actions.onPass(quest) },
@@ -122,7 +125,8 @@ struct DeckStack<SwipeGesture: Gesture>: View {
                 activePinCount: activePinCount,
                 emptyMessage: emptyMessage,
                 errorMessage: errorMessage,
-                onRefresh: actions.onRefresh,
+                activePick: actions.activePick,
+                onSearch: actions.onSearch,
                 onViewMap: actions.onViewMap,
                 onSwitchArea: actions.onSwitchArea
             )

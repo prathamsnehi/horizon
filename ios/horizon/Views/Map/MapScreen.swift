@@ -17,7 +17,7 @@ struct MapScreen: View {
 
     private enum Panel {
         case progress(metro: Bool)
-        case detail(Quest, preview: Bool)
+        case detail(Quest)
         case area(AreaTarget)
     }
 
@@ -27,7 +27,6 @@ struct MapScreen: View {
     @State private var detent = PresentationDetent.medium
     @State private var pendingMemory: Quest?
     @State private var dismissingCompletion = false
-    @State private var lastScoutedSpotCoord: CLLocationCoordinate2D?
 
     private var selection: [Double] {
         let anchor = worldStore.profile?.exploreCoordinate ?? model.activeAreaCoordinate
@@ -38,11 +37,6 @@ struct MapScreen: View {
 
     private var revealPocket: FogPocketSnapshot? {
         visible && selectedTab == .map && !dismissingCompletion ? model.pendingReveal : nil
-    }
-
-    private var isExploringSpot: Bool {
-        if case .loading = prefetcher.spotLoadState { return true }
-        return false
     }
 
     var body: some View {
@@ -65,8 +59,6 @@ struct MapScreen: View {
 
             VStack {
                 MapControls(model: model, worldStore: worldStore, canOpenActiveQuests: panel == nil) {
-                    prefetcher.cancelSpot()
-                    model.tappedDimCoordinate = nil
                     showingActiveQuests = true
                 }
                 Spacer()
@@ -102,9 +94,6 @@ struct MapScreen: View {
         .onChange(of: selectedTab) { _, tab in
             if tab == .map {
                 consumeQuestFocusIfNeeded()
-            } else {
-                prefetcher.cancelSpot()
-                model.tappedDimCoordinate = nil
             }
         }
         .onChange(of: selection) {
@@ -125,9 +114,7 @@ struct MapScreen: View {
         }
         .task(id: selection) {
             let point = CLLocationCoordinate2D(latitude: selection[0], longitude: selection[1])
-            let tags = await WorldAtlas.shared.tagOffline(coordinate: point)
-            guard !Task.isCancelled else { return }
-            let atlas = await CityAtlasService.shared.resolve(point, name: model.activeAreaName, country: tags.countryCode)
+            let atlas = await CityAtlasService.shared.destination(at: point, name: model.activeAreaName)
             guard !Task.isCancelled else { return }
             let awaitingFrame = model.awaitingCityFrame
             model.camera.progress = CityProgress(atlas: atlas, pins: worldStore.completedPins.map { ($0.id, $0.coordinate) })
@@ -139,10 +126,6 @@ struct MapScreen: View {
             if let atlas = model.camera.progress?.atlas {
                 model.camera.progress = CityProgress(atlas: atlas, pins: worldStore.completedPins.map { ($0.id, $0.coordinate) })
             }
-        }
-        .onChange(of: model.camera.perspective) {
-            model.tappedDimCoordinate = nil
-            prefetcher.cancelSpot()
         }
         // Reveal choreography: frame unlocked pocket -> settle -> trigger 1.2s GPU SDF wave!
         .task(id: revealPocket?.id) {
@@ -176,12 +159,10 @@ struct MapScreen: View {
                 ExploreAreaDeckSheet(target: target) { focusAndOpen($0) }
                     .presentationDetents([.large])
                     .presentationDragIndicator(.visible)
-            case .detail(let quest, let preview):
+            case .detail(let quest):
                 QuestDetailSheet(
                     quest: quest,
-                    preview: preview,
                     detent: $detent,
-                    onPin: { pinSpotPreview(quest, open: $0) },
                     onComplete: { completeSidequest(quest) },
                     onRemove: { removeFromMap(quest) }
                 )
@@ -212,34 +193,6 @@ struct MapScreen: View {
     private var bottomFloatingPill: some View {
         if !mapAvailable || model.pendingReveal != nil {
             EmptyView()
-        } else if isExploringSpot {
-            HStack {
-                ProgressView("Exploring…")
-                Button("Cancel") { prefetcher.cancelSpot() }.mapButton()
-            }
-            .padding(10)
-            .background(.regularMaterial, in: Capsule())
-        } else if let dimCoord = model.tappedDimCoordinate {
-            HStack {
-                Button("Explore this spot", systemImage: "sparkles") {
-                    Task { await exploreDimSpot(at: dimCoord) }
-                }
-                .mapButton()
-                Button("Dismiss", systemImage: "xmark") { model.tappedDimCoordinate = nil }
-                    .labelStyle(.iconOnly)
-                    .buttonBorderShape(.circle)
-                    .mapButton()
-            }
-        } else if case .empty(let msg) = prefetcher.spotLoadState {
-            SubtleErrorPill(message: msg, onDismiss: { prefetcher.cancelSpot() })
-        } else if case .failed(let msg) = prefetcher.spotLoadState {
-            SubtleErrorPill(
-                message: msg,
-                onRetry: lastScoutedSpotCoord.map { coord in
-                    { Task { await exploreDimSpot(at: coord) } }
-                },
-                onDismiss: { prefetcher.cancelSpot() }
-            )
         } else if model.camera.perspective.isUrban {
             if let progress = model.camera.progress {
                 let metro = model.camera.perspective == .metro
@@ -322,8 +275,6 @@ struct MapScreen: View {
         }
         model.onTapCompletedPin = { id in
             guard let quest = worldStore.quest(withID: id) else { return }
-            prefetcher.cancelSpot()
-            model.tappedDimCoordinate = nil
             if panel != nil {
                 pendingMemory = quest
                 panel = nil
@@ -338,14 +289,6 @@ struct MapScreen: View {
                 exploreCity(area)
             }
         }
-        model.onTapDimFog = { coord in
-            if panel != nil {
-                panel = nil
-                return
-            }
-            prefetcher.cancelSpot()
-            model.tappedDimCoordinate = coord
-        }
     }
 
     private func exploreCity(_ area: CityArea) {
@@ -355,12 +298,10 @@ struct MapScreen: View {
                                  preferredTravel: worldStore.profile?.defaultMobilityRadiusMeters))
     }
 
-    private func focusAndOpen(_ quest: Quest, preview: Bool = false) {
-        prefetcher.cancelSpot()
-        model.tappedDimCoordinate = nil
-        model.selectedPinID = preview ? nil : quest.id
+    private func focusAndOpen(_ quest: Quest) {
+        model.selectedPinID = quest.id
         detent = dynamicTypeSize >= .xxLarge ? .large : .medium
-        panel = .detail(quest, preview: preview)
+        panel = .detail(quest)
         model.focusPin(at: quest.coordinate, offsetForCard: true, reducedMotion: reducedMotion)
     }
 
@@ -369,33 +310,6 @@ struct MapScreen: View {
               let quest = worldStore.quest(withID: id), !quest.isExpired,
               quest.status == .active || (quest.isLiveDrop && quest.status == .available) else { return }
         focusAndOpen(quest)
-    }
-
-    private func exploreDimSpot(at coord: CLLocationCoordinate2D) async {
-        lastScoutedSpotCoord = coord
-        model.tappedDimCoordinate = nil
-        if let spot = await prefetcher.generateSpotSidequest(at: coord, worldStore: worldStore, context: modelContext),
-           selectedTab == .map, panel == nil {
-            focusAndOpen(spot, preview: true)
-        }
-    }
-
-    private func pinSpotPreview(_ quest: Quest, open: Bool) -> Bool {
-        quest.pinToMap()
-        do {
-            try modelContext.save()
-        } catch {
-            quest.unpin()
-            return false
-        }
-        worldStore.refresh()
-        if open {
-            focusAndOpen(quest)
-        } else {
-            panel = nil
-        }
-        UINotificationFeedbackGenerator().notificationOccurred(.success)
-        return true
     }
 
     private func completeSidequest(_ quest: Quest) {

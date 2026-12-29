@@ -51,6 +51,21 @@ actor CityAtlasService {
         return (try? JSONDecoder().decode([Entry].self, from: bytes as Data)) ?? []
     }
 
+    // Map and Explore share the last resolved destination, including its boundary polygons.
+    private var lastDestination: (point: CLLocationCoordinate2D, atlas: CityAtlas)?
+
+    func destination(at point: CLLocationCoordinate2D, name: String) async -> CityAtlas {
+        if let lastDestination,
+           lastDestination.point.latitude == point.latitude,
+           lastDestination.point.longitude == point.longitude {
+            return lastDestination.atlas
+        }
+        let country = await WorldAtlas.shared.tagOffline(coordinate: point).countryCode
+        let atlas = await resolve(point, name: name, country: country)
+        if !Task.isCancelled { lastDestination = (point, atlas) }
+        return atlas
+    }
+
     func resolve(_ point: CLLocationCoordinate2D, name: String, country: String?) async -> CityAtlas {
         if centers.isEmpty { centers = load("CityCenters") }
         let origin = MKMapPoint(point)
@@ -104,7 +119,8 @@ actor CityAtlasService {
             neighbors = [next]
         }
         neighbors.sort { $0.distance(to: city.center) < $1.distance(to: city.center) }
-        return CityAtlas(city: city, metro: metro, neighbors: neighbors, source: source)
+        let core = towns.filter { metro.contains($0.center) }.max { $0.population < $1.population }
+        return CityAtlas(city: city, metro: metro, neighbors: neighbors, source: source, metroCore: core?.center)
     }
 
     nonisolated private struct BoundarySet: Decodable {

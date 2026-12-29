@@ -11,14 +11,7 @@ struct SelectedExploreArea: Equatable, Hashable, Sendable {
     let name: String
     let latitude: Double
     let longitude: Double
-    let isNeighborhoodOrCampus: Bool
-
-    init(name: String, latitude: Double, longitude: Double, isNeighborhoodOrCampus: Bool = false) {
-        self.name = name
-        self.latitude = latitude
-        self.longitude = longitude
-        self.isNeighborhoodOrCampus = isNeighborhoodOrCampus
-    }
+    var includesMetro = false
 }
 
 @MainActor
@@ -73,6 +66,7 @@ extension ProfileDraft {
         profile.budget = budget
         profile.transportation = transportation
         profile.exploreAreaName = selectedArea.name
+        profile.exploreIncludesMetro = selectedArea.includesMetro
         profile.exploreLatitude = selectedArea.latitude
         profile.exploreLongitude = selectedArea.longitude
         let trimmed = additionalContext.trimmingCharacters(in: .whitespacesAndNewlines)

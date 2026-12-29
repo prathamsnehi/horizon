@@ -3,7 +3,7 @@
 //  horizon
 //
 //  World-scale map state & camera navigation coordinator for Horizon.
-//  Owns camera flight, rolling fog reveal state, dim-fog tap target, active
+//  Owns camera flight, rolling fog reveal state, active
 //  Explore Area context, passive live GPS dot, debounced viewport reverse-
 //  geocoding, and Explore -> Map pin focus handoff.
 //
@@ -22,11 +22,8 @@ final class MapScreenModel: NSObject, CLLocationManagerDelegate {
     @ObservationIgnored var awaitingCityFrame = false
     @ObservationIgnored var awaitingLocalFix = false
 
-    /// Currently inspected active Sidequest, Live Drop, or dim-fog preview card ID.
+    /// Currently inspected active Sidequest or Live Drop ID.
     var selectedPinID: UUID?
-
-    /// Dim-fog coordinate tapped by the user (shows "Explore this spot" callout).
-    var tappedDimCoordinate: CLLocationCoordinate2D?
 
     /// Exclude this pocket from the static fog buffer from save through the last wave frame.
     private(set) var revealingPocket: FogPocketSnapshot?
@@ -58,10 +55,9 @@ final class MapScreenModel: NSObject, CLLocationManagerDelegate {
     @ObservationIgnored private var lastGeocodedCenter: CLLocationCoordinate2D?
     @ObservationIgnored private let locationManager = CLLocationManager()
 
-    /// Callbacks wired by MapScreen for pin & fog taps.
+    /// Callbacks wired by MapScreen for pin taps.
     @ObservationIgnored var onTapActivePin: ((UUID) -> Void)?
     @ObservationIgnored var onTapCompletedPin: ((UUID) -> Void)?
-    @ObservationIgnored var onTapDimFog: ((CLLocationCoordinate2D) -> Void)?
 
     init(
         initialAreaName: String = "Chicago",
@@ -120,7 +116,6 @@ final class MapScreenModel: NSObject, CLLocationManagerDelegate {
     func jumpToArea(_ area: SelectedExploreArea, pockets: [FogPocketSnapshot], activePins: [MapPinSnapshot], reducedMotion: Bool) {
         finishReveal()
         pendingFocusQuestID = nil
-        tappedDimCoordinate = nil
         selectedPinID = nil
         reverseGeocodeTask?.cancel()
         pannedAreaName = nil
@@ -143,7 +138,6 @@ final class MapScreenModel: NSObject, CLLocationManagerDelegate {
     func navigate(_ perspective: MapPerspective, pockets: [FogPocketSnapshot], activePins: [MapPinSnapshot], reducedMotion: Bool) {
         finishReveal()
         let anchor = activeAreaCoordinate
-        tappedDimCoordinate = nil
         awaitingLocalFix = false
         awaitingCityFrame = perspective == .city && camera.progress == nil
         switch perspective {

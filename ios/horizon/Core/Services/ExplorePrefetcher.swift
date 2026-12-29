@@ -2,31 +2,75 @@ import CoreLocation
 import Foundation
 import SwiftData
 
-struct AreaTarget: Equatable, Hashable, Sendable {
+nonisolated enum QuickPick: String, CaseIterable, Codable, Identifiable, Sendable {
+    case coffee, outdoors, hiddenGems, mustSees, food, arts, surprise
+
+    var id: Self { self }
+
+    var label: String {
+        switch self {
+        case .coffee: "Coffee"
+        case .outdoors: "Outdoors"
+        case .hiddenGems: "Hidden Gems"
+        case .mustSees: "Must-Sees"
+        case .food: "Food"
+        case .arts: "Arts"
+        case .surprise: "Surprise Me"
+        }
+    }
+
+    var queries: [String] {
+        switch self {
+        case .coffee: ["coffee shop", "coffee roaster"]
+        case .outdoors: ["park", "hiking trail", "botanical garden"]
+        case .hiddenGems: ["tea house", "art gallery", "community garden"]
+        case .mustSees: ["landmark", "museum", "national monument"]
+        case .food: ["restaurant", "bakery", "food market"]
+        case .arts: ["art gallery", "art museum", "performing arts"]
+        case .surprise: Array(["observatory", "sculpture garden", "arcade", "pottery studio",
+                               "climbing gym", "historic theater", "botanical garden"].shuffled().prefix(3))
+        }
+    }
+}
+
+nonisolated struct AreaTarget: Equatable, Hashable, Sendable {
     let name: String
     let latitude: Double
     let longitude: Double
     let searchRadiusMeters: Double
     var city: CityArea? = nil
     var preferredTravel: Double? = nil
+    enum Scope: String, Codable, Sendable { case map, city, metro, nearby }
+    var scope: Scope = .map
+    var pick: QuickPick?
+
+    static func nearby(_ fix: SelectedExploreArea) -> AreaTarget {
+        AreaTarget(name: fix.name, latitude: fix.latitude, longitude: fix.longitude,
+                   searchRadiusMeters: 2_500, scope: .nearby)
+    }
 
     @MainActor static func saved(_ profile: UserProfile?) -> AreaTarget? {
         guard let profile, let coordinate = profile.exploreCoordinate,
               !profile.exploreAreaName.isEmpty else { return nil }
         return AreaTarget(name: profile.exploreAreaName, latitude: coordinate.latitude,
-                          longitude: coordinate.longitude, searchRadiusMeters: profile.defaultMobilityRadiusMeters)
+                          longitude: coordinate.longitude, searchRadiusMeters: profile.defaultMobilityRadiusMeters,
+                          preferredTravel: profile.defaultMobilityRadiusMeters,
+                          scope: profile.exploreIncludesMetro ? .metro : .city)
     }
 
     var coordinate: CLLocationCoordinate2D {
         CLLocationCoordinate2D(latitude: latitude, longitude: longitude)
     }
 
-    /// Quantized ~3–4 km bucket key for SwiftData caching & single-flight coalescing.
     var key: String {
-        if let city { return "city-" + city.id }
-        let latQ = Int((latitude * 25).rounded())
-        let lonQ = Int((longitude * 25).rounded())
-        return "\(latQ),\(lonQ)"
+        let bucket = "\(Int((latitude * 25).rounded())),\(Int((longitude * 25).rounded()))"
+        let base: String
+        switch scope {
+        case .map: base = city.map { "city-" + $0.id } ?? bucket
+        case .nearby: base = "nearby-" + bucket
+        case .city, .metro: base = "\(scope.rawValue)-\(name)-\(bucket)"
+        }
+        return base + (pick.map { "-" + $0.rawValue } ?? "")
     }
 }
 
@@ -43,13 +87,11 @@ enum AreaLoadState: Equatable {
 @MainActor
 final class ExplorePrefetcher {
     private(set) var areaStates: [String: AreaLoadState] = [:]
-    private(set) var spotLoadState: AreaLoadState = .idle
     private(set) var liveDropError: String?
 
     @ObservationIgnored private let service = CloudFunctionService()
     @ObservationIgnored private let discovery = MapKitDiscoveryService.shared
     @ObservationIgnored private var inFlightAreas: [String: Task<Void, Never>] = [:]
-    @ObservationIgnored private var spotTask: Task<UUID?, Never>?
     @ObservationIgnored private var liveDropTask: Task<Void, Never>?
     @ObservationIgnored private var recentArchetypes: [String] = []
 
@@ -61,7 +103,19 @@ final class ExplorePrefetcher {
 
     // MARK: Silent Pre-Fetch & Explicit Area Curation
 
-    /// Single-flight area curation. If already cached (> 2 fresh cards), returns immediately.
+    func cards(for area: AreaTarget, in store: WorldStore) -> [Quest] {
+        let excluded = Set((store.activeQuests + store.completedQuests + store.liveDrops).map(\.placeKey))
+            .union(RecentlyPassedStore.activeCooldownKeys())
+        let center = CLLocation(latitude: area.latitude, longitude: area.longitude)
+        let key = area.key
+        return store.availableQuests.filter {
+            guard $0.areaKey == key, !$0.isLiveDrop, !excluded.contains($0.placeKey) else { return false }
+            return area.scope != .nearby || CLLocation(latitude: $0.latitude, longitude: $0.longitude)
+                .distance(from: center) <= area.searchRadiusMeters
+        }
+    }
+
+    /// Keep partial decks until exhausted or stale.
     /// If already in-flight, attaches seamlessly to the existing Task (zero duplicate calls!).
     func ensureAreaReady(
         for area: AreaTarget,
@@ -71,19 +125,19 @@ final class ExplorePrefetcher {
     ) async {
         guard let profile = worldStore.profile else { return }
 
+        if let existingTask = inFlightAreas[area.key] {
+            await existingTask.value
+            return
+        }
+
         if !forceRefresh {
-            let existing = worldStore.availableQuests.filter { $0.areaKey == area.key && !$0.isLiveDrop }
-            let freshEnough = existing.first.map { Date.now.timeIntervalSince($0.curatedAt) < 24 * 3600 } ?? false
-            if existing.count > 2 && freshEnough {
+            let existing = cards(for: area, in: worldStore)
+            let freshEnough = existing.first.map { Date.now.timeIntervalSince($0.curatedAt) < (area.scope == .nearby ? 900 : 86400) } ?? false
+            if freshEnough {
                 areaStates[area.key] = .ready
                 PlaceSnapshotService.shared.prewarm(quests: existing)
                 return
             }
-        }
-
-        if let existingTask = inFlightAreas[area.key] {
-            await existingTask.value
-            return
         }
 
         let task = Task { [weak self] in
@@ -105,86 +159,6 @@ final class ExplorePrefetcher {
 
     func dismissLiveDropError() {
         liveDropError = nil
-    }
-
-    // MARK: Tap-in-Fog Spot Curation
-
-    func generateSpotSidequest(
-        at coordinate: CLLocationCoordinate2D,
-        worldStore: WorldStore,
-        context: ModelContext
-    ) async -> Quest? {
-        spotTask?.cancel()
-        guard let profile = worldStore.profile else { return nil }
-
-        let task = Task<UUID?, Never> { [weak self] in
-            guard let self else { return nil }
-            guard !Task.isCancelled else { return nil }
-            self.spotLoadState = .loading(startedAt: .now)
-            do {
-                let batch = await self.discovery.discoverForSpot(
-                    target: coordinate,
-                    interests: profile.interests,
-                    unlockedPockets: worldStore.fogPockets,
-                    excludedPlaceIDs: worldStore.excludedPlaceIDs,
-                    excludedFallbackSpots: Self.fallbackExclusionSpots(from: worldStore),
-                    recentlyPassedKeys: RecentlyPassedStore.activeCooldownKeys()
-                )
-
-                guard !Task.isCancelled else { return nil }
-
-                guard !batch.candidates.isEmpty else {
-                    self.spotLoadState = .empty("No public spots to unlock right here—try tapping nearby.")
-                    return nil
-                }
-
-                let payloads = try await self.service.generateSpotSidequests(
-                    expandedFromTapMeters: batch.expandedFromTapMeters,
-                    profile: profile,
-                    boldness: worldStore.boldnessState,
-                    tasteSummary: worldStore.tasteSummary,
-                    candidates: batch.candidates
-                )
-
-                guard !Task.isCancelled else { return nil }
-
-                let areaKey = AreaTarget(name: "", latitude: coordinate.latitude, longitude: coordinate.longitude, searchRadiusMeters: 1500).key
-                let inserted = await self.materialize(
-                    payloads: payloads,
-                    candidates: batch.candidates,
-                    origin: .spot,
-                    areaKey: areaKey,
-                    initialStatus: .available,
-                    context: context
-                )
-
-                guard !Task.isCancelled else { return nil }
-                guard let first = inserted.first else {
-                    self.spotLoadState = .empty("Couldn't find a Sidequest right there—try nearby.")
-                    return nil
-                }
-
-                try? context.save()
-                worldStore.refresh()
-                PlaceSnapshotService.shared.prewarm(quests: [first])
-                self.spotLoadState = .ready
-                return first.id
-            } catch {
-                if !Task.isCancelled {
-                    self.spotLoadState = .failed(error.localizedDescription)
-                }
-                return nil
-            }
-        }
-        spotTask = task
-        guard let id = await task.value else { return nil }
-        return worldStore.quest(withID: id)
-    }
-
-    func cancelSpot() {
-        spotTask?.cancel()
-        spotTask = nil
-        spotLoadState = .idle
     }
 
     // MARK: Daily Auto-Surfaced Live Drops
@@ -253,21 +227,19 @@ final class ExplorePrefetcher {
                 let existingLiveDesc = FetchDescriptor<Quest>(
                     predicate: #Predicate { $0.originRaw == liveOrigin && $0.statusRaw != completedStatus }
                 )
-                let existingLive = (try? context.fetch(existingLiveDesc)) ?? []
-                for staleDrop in existingLive {
-                    context.delete(staleDrop)
-                }
-
                 let inserted = await self.materialize(
                     payloads: Array(response.sidequests.prefix(1)),
                     candidates: batch.candidates,
                     origin: .liveDrop,
                     areaKey: area.key,
-                    initialStatus: .active,
-                    context: context
+                    initialStatus: .active
                 )
                 if !inserted.isEmpty {
-                    try? context.save()
+                    for staleDrop in try context.fetch(existingLiveDesc) {
+                        context.delete(staleDrop)
+                    }
+                    for quest in inserted { context.insert(quest) }
+                    try context.save()
                     worldStore.refresh()
                     UserDefaults.standard.set(refreshToken, forKey: Self.liveDropRefreshKey)
                 }
@@ -291,8 +263,16 @@ final class ExplorePrefetcher {
     ) async {
         areaStates[area.key] = .loading(startedAt: .now)
         do {
-            // Step 1: Live Mini-Scout (fresh MapKit-safe 1–3 word archetypes, never a static pool!)
-            let archetypes = (try? await service.planArchetypes(
+            var boundary = area.city
+            var hub: CLLocationCoordinate2D?
+            if area.scope == .city || area.scope == .metro {
+                let atlas = await CityAtlasService.shared.destination(at: area.coordinate, name: area.name)
+                boundary = area.scope == .metro ? atlas.metro : atlas.city
+                if area.scope == .metro { hub = atlas.metroCore }
+            }
+
+            // Fixed quick picks skip the model scout and go straight to MapKit.
+            let archetypes = area.pick != nil ? [] : (try? await service.planArchetypes(
                 profile: profile,
                 boldness: worldStore.boldnessState,
                 count: 4,
@@ -304,27 +284,32 @@ final class ExplorePrefetcher {
             guard !Task.isCancelled else { areaStates[area.key] = .idle; return }
 
             // Step 2: On-Device Two-Track MapKit Discovery ($0, 4-layer anti-chain + 4-layer dedupe + density)
+            // Unseen cards in another deck must not hide a match for a new request.
+            let reserved = worldStore.activeQuests + worldStore.completedQuests + worldStore.liveDrops
             let batch = await discovery.discoverForArea(
                 center: area.coordinate,
-                searchRadiusMeters: area.searchRadiusMeters,
-                city: area.city, preferredTravel: area.preferredTravel,
+                searchRadiusMeters: boundary?.discoveryRadius ?? area.searchRadiusMeters,
+                city: boundary, preferredTravel: area.preferredTravel,
+                hub: hub, nearby: area.scope == .nearby, pick: area.pick,
                 archetypes: archetypes,
                 interests: profile.interests,
                 unlockedPockets: worldStore.fogPockets,
-                excludedPlaceIDs: worldStore.excludedPlaceIDs,
+                excludedPlaceIDs: Set(reserved.compactMap(\.mkMapItemIdentifier)),
                 excludedFallbackSpots: Self.fallbackExclusionSpots(from: worldStore),
                 recentlyPassedKeys: RecentlyPassedStore.activeCooldownKeys()
             )
             guard !Task.isCancelled else { areaStates[area.key] = .idle; return }
 
             guard !batch.candidates.isEmpty else {
-                areaStates[area.key] = .empty("We couldn't find enough fresh places around \(area.name). Try panning nearby.")
+                areaStates[area.key] = .empty("We couldn't find enough fresh places around \(area.name). Try another pick or area.")
                 return
             }
 
             // Step 3: Cloud Taste-Curator + Writer (6 cards: ~2 Must-See + ~4 Personal)
             let payloads = try await service.generateAreaSidequests(
                 areaName: area.name,
+                scope: area.scope,
+                pick: area.pick,
                 profile: profile,
                 boldness: worldStore.boldnessState,
                 tasteSummary: worldStore.tasteSummary,
@@ -339,18 +324,12 @@ final class ExplorePrefetcher {
             let staleDesc = FetchDescriptor<Quest>(
                 predicate: #Predicate { $0.statusRaw == availableStatus && $0.areaKey == areaKey }
             )
-            let stale = (try? context.fetch(staleDesc)) ?? []
-            for old in stale where !old.isLiveDrop {
-                context.delete(old)
-            }
-
             let inserted = await materialize(
                 payloads: payloads,
                 candidates: batch.candidates,
                 origin: .area,
                 areaKey: area.key,
-                initialStatus: .available,
-                context: context
+                initialStatus: .available
             )
 
             guard !inserted.isEmpty else {
@@ -358,7 +337,11 @@ final class ExplorePrefetcher {
                 return
             }
 
-            try? context.save()
+            for old in try context.fetch(staleDesc) where !old.isLiveDrop {
+                context.delete(old)
+            }
+            for quest in inserted { context.insert(quest) }
+            try context.save()
             worldStore.refresh()
             PlaceSnapshotService.shared.prewarm(quests: inserted)
 
@@ -379,8 +362,7 @@ final class ExplorePrefetcher {
         candidates: [DiscoveredCandidate],
         origin: QuestOrigin,
         areaKey: String,
-        initialStatus: QuestStatus,
-        context: ModelContext
+        initialStatus: QuestStatus
     ) async -> [Quest] {
         let byPID = Dictionary(uniqueKeysWithValues: candidates.map { ($0.pid, $0) })
         var created: [Quest] = []
@@ -416,7 +398,6 @@ final class ExplorePrefetcher {
                 unlockScale: item.unlockScale,
                 unlockRadiusMeters: item.unlockRadiusMeters
             )
-            context.insert(quest)
             created.append(quest)
         }
         return created
@@ -426,5 +407,11 @@ final class ExplorePrefetcher {
         (worldStore.completedQuests + worldStore.activeQuests + worldStore.liveDrops).map {
             ($0.placeDisplayName, $0.coordinate)
         }
+    }
+}
+
+private extension Quest {
+    var placeKey: String {
+        RecentlyPassedStore.canonicalKey(identifier: mkMapItemIdentifier, name: placeDisplayName, coordinate: coordinate)
     }
 }

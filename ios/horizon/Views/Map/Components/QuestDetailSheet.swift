@@ -6,9 +6,7 @@ import SwiftUI
 /// Each quest owns its draft. Changing the selected pin creates a new sheet identity.
 struct QuestDetailSheet: View {
     let quest: Quest
-    let preview: Bool
     @Binding var detent: PresentationDetent
-    let onPin: (Bool) -> Bool
     let onComplete: () -> Void
     let onRemove: () -> Void
 
@@ -52,26 +50,15 @@ struct QuestDetailSheet: View {
                             .foregroundStyle(.secondary)
                     }
 
-                    if preview {
-                        HStack {
-                            Button("Pin for Later") { pin(open: false) }
-                                .buttonStyle(.bordered)
-                            Button("Let’s Go") { pin(open: true) }
-                                .buttonStyle(.borderedProminent)
-                                .tint(Color("AppPrimary"))
-                                .foregroundStyle(Color("AppOnPrimary"))
-                        }
-                    } else {
-                        Button("Directions", systemImage: "arrow.triangle.turn.up.right.diamond.fill") {
-                            place?.openInMaps(launchOptions: [
-                                MKLaunchOptionsDirectionsModeKey: MKLaunchOptionsDirectionsModeDefault
-                            ])
-                        }
-                        .disabled(place == nil)
-                        .buttonStyle(.bordered)
-                        Divider()
-                        completion
+                    Button("Directions", systemImage: "arrow.triangle.turn.up.right.diamond.fill") {
+                        place?.openInMaps(launchOptions: [
+                            MKLaunchOptionsDirectionsModeKey: MKLaunchOptionsDirectionsModeDefault
+                        ])
                     }
+                    .disabled(place == nil)
+                    .buttonStyle(.bordered)
+                    Divider()
+                    completion
 
                     if let error = draft.errorMessage {
                         SubtleInlineError(message: error)
@@ -123,7 +110,7 @@ struct QuestDetailSheet: View {
                         Button("Keep Editing", role: .cancel) {}
                     }
                 }
-                if !preview && !editing {
+                if !editing {
                     ToolbarItem(placement: .primaryAction) {
                         Menu("More", systemImage: "ellipsis") {
                             Button(quest.isLiveDrop ? "Hide Live Drop" : "Remove from Map",
@@ -163,10 +150,6 @@ struct QuestDetailSheet: View {
                 }
             )
         }
-    }
-
-    private func pin(open: Bool) {
-        if !onPin(open) { draft.errorMessage = "Couldn’t pin this Sidequest. Try again." }
     }
 
     @ViewBuilder

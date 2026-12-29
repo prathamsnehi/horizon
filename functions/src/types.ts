@@ -76,9 +76,15 @@ export interface PlanArchetypesRequest {
   recentArchetypes?: string[];
 }
 
+export const quickPicks = [
+  "coffee", "outdoors", "hiddenGems", "mustSees", "food", "arts", "surprise",
+] as const;
+
 export interface AreaQuestsRequest {
   mode: "area";
   areaName?: string;
+  scope?: "map" | "city" | "metro" | "nearby";
+  quickPick?: typeof quickPicks[number];
   preferences: UserPreferences;
   boldness: BoldnessContext;
   localContext: LocalContext;

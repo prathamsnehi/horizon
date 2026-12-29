@@ -14,6 +14,7 @@ import SwiftUI
 
 struct SwipeQuestCard: View {
     let quest: Quest
+    let nearbyOrigin: CLLocationCoordinate2D?
     let position: Int
     let total: Int
     let onPass: () -> Void
@@ -169,6 +170,14 @@ struct SwipeQuestCard: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
+    private var activitySummary: String {
+        let summary = "\(quest.formattedActivityTime) · \(quest.boldnessTier.displayName)"
+        guard let nearbyOrigin else { return summary }
+        let distance = MKMapPoint(nearbyOrigin).distance(to: MKMapPoint(quest.coordinate))
+        let value = Measurement(value: distance, unit: UnitLength.meters)
+        return summary + " · " + value.formatted(.measurement(width: .abbreviated, usage: .road))
+    }
+
     private var detailsTextBlock: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(quest.title)
@@ -195,7 +204,7 @@ struct SwipeQuestCard: View {
                     .accessibilityHint("Pins this Sidequest and opens it on your map")
             }
 
-            Text("\(quest.formattedActivityTime) · \(quest.boldnessTier.displayName)")
+            Text(activitySummary)
                 .font(.footnote)
                 .foregroundStyle(.secondary)
 

@@ -12,6 +12,10 @@ See [screen behavior](../ios/docs/design.md) and [navigation and completion](../
 ## Place discovery (after City and Metro)
 
 - [ ] Resume the [catalog, photography, cost and benchmark investigation](../ios/docs/research/discovery.md) before choosing a provider.
+- [x] Add For You, Near Me and seven quick picks to the [Explore deck](../ios/docs/design.md#screens).
+- [x] Check Chicago Metro selection, Near Me with location allowed and denied, Search, Coffee, pinning, passing and the end card on the simulator with MapKit and mocked generation.
+- [ ] Verify [scope and quick pick ranking](../functions/docs/api-contracts.md#2-mode-area-6-card-curated-mix) against live generation after the Functions update. Check location denied, sparse results and city versus metro recommendations on device.
+- [ ] When replacing the place recommendation engine, add natural language input to the discovery card. Decide then how to handle destinations named in a request.
 
 - [x] Review the blind decks and curated follow-up. The curated decks earned 7 pins across 8 new places.
 - [x] Verify live Google photos, venue matching and filtered search at Backstory North Loop and The Interval in the [Google preview](../scripts/place_benchmark/README.md#google-photo-trial-on-iphone-simulator).

@@ -9,6 +9,6 @@ struct ExploreAreaStep: View {
             model.selectedArea = area
             onStartExploring()
         }
-        .navigationTitle("Where to start?")
+        .navigationTitle("Where would you like to explore?")
     }
 }

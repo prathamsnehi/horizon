@@ -23,6 +23,11 @@ enum VerifyCityAtlas {
         precondition(west.city.frame.distance < 120_000)
         precondition(twin.metro == east.metro && twin.metro != west.metro)
         precondition(twin.municipality(at: stp) == east.city)
+        let suburb = CLLocationCoordinate2D(latitude: 44.953, longitude: -93.455)
+        let suburban = await service.resolve(suburb, name: "Minnetonka", country: "US")
+        precondition(suburban.metro == twin.metro && !suburban.city.contains(mpls))
+        guard let core = suburban.metroCore else { fatalError("Missing metro core") }
+        precondition(suburban.metro.contains(core) && twin.city.contains(core))
         let firstVisit = CityProgress(atlas: twin, pins: [(UUID(), stp)])
         precondition(firstVisit.exploredCities == [east.city] && firstVisit.metro.count == 1)
         var visits = (0..<twin.metroTarget).map { _ in (UUID(), mpls) }

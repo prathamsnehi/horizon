@@ -222,7 +222,6 @@ struct SatelliteMap: View {
             worldStore.completedPins,
             worldStore.regionProgress,
             model.selectedPinID,
-            model.tappedDimCoordinate?.latitude,
             model.revealingPocket?.id,
             model.userLocation?.latitude,
             model.camera.animateFog,

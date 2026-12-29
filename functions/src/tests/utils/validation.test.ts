@@ -49,6 +49,19 @@ describe("validateGenerateQuestsRequest", () => {
     expect(res.ok).toBe(false);
   });
 
+  it("bounds one-off quick picks and discovery scopes to known values", () => {
+    const area = {
+      mode: "area", preferences: basePreferences, boldness: baseBoldness,
+      localContext: baseLocalContext, candidates: [makeCandidate("p0")],
+    };
+    for (const quickPick of ["coffee", "outdoors", "hiddenGems", "mustSees", "food", "arts", "surprise"]) {
+      const result = validateGenerateQuestsRequest({ ...area, scope: "nearby", quickPick });
+      expect(result.ok).toBe(true);
+    }
+    expect(validateGenerateQuestsRequest({ ...area, quickPick: "free text" }).ok).toBe(false);
+    expect(validateGenerateQuestsRequest({ ...area, scope: "world" }).ok).toBe(false);
+  });
+
   it("accepts valid area request up to 30 candidates and rejects 31", () => {
     const thirty = Array.from({ length: 30 }, (_, i) => makeCandidate(`p${i}`));
     const okRes = validateGenerateQuestsRequest({

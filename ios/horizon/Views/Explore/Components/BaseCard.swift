@@ -1,57 +1,92 @@
-//
-//  BaseCard.swift
-//  horizon
-//
-//  End-of-deck / empty / retry bookend card for an Explore area.
-//
-
 import SwiftUI
 
+/// Also presented from Search without advancing the swipe queue.
 struct BaseCard: View {
     let areaName: String
     let activePinCount: Int
     let emptyMessage: String?
     let errorMessage: String?
-    let onRefresh: () -> Void
+    let activePick: QuickPick?
+    let onSearch: (QuickPick?) -> Void
     let onViewMap: () -> Void
     let onSwitchArea: (() -> Void)?
 
-    private var shortArea: String {
-        AreaLabelFormatter.shortDisplayName(areaName)
-    }
+    @State private var selection: QuickPick?
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        ContentUnavailableView {
-            Label(headline, systemImage: errorMessage == nil ? "safari" : "exclamationmark.circle")
-        } description: {
-            Text(subtitle)
-        } actions: {
-            Button(errorMessage == nil ? "Find More Sidequests" : "Try Again", action: onRefresh)
-                .buttonStyle(.borderedProminent)
-                .foregroundStyle(Color("AppOnPrimary"))
-            if activePinCount > 0 {
-                Button("View Pinned Sidequests", action: onViewMap)
-                    .tint(.primary)
+        GeometryReader { proxy in
+            ScrollView {
+                VStack(spacing: 16) {
+                    Image(systemName: "safari.fill")
+                        .font(.system(size: 44))
+                        .foregroundStyle(Color("AppPrimary"))
+                        .accessibilityHidden(true)
+                    Text("What are you in the mood for?")
+                        .font(.title2.bold())
+                        .frame(maxWidth: 245)
+                    if let message = errorMessage ?? emptyMessage {
+                        Text(message).font(.subheadline).foregroundStyle(.secondary)
+                    } else {
+                        Text(AreaLabelFormatter.shortDisplayName(areaName))
+                            .font(.subheadline).foregroundStyle(.secondary)
+                    }
+
+                    VStack(spacing: 8) {
+                        LazyVGrid(columns: Array(repeating: GridItem(.flexible()),
+                                                 count: typeSize >= .xxLarge ? 1 : 2)) {
+                            ForEach(QuickPick.allCases.filter { $0 != .surprise }) { pick in
+                                pickButton(pick)
+                            }
+                        }
+                        pickButton(.surprise)
+                    }
+
+                    Button { onSearch(selection) } label: {
+                        Text(actionTitle).fontWeight(.semibold).frame(maxWidth: .infinity, minHeight: 32)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .buttonBorderShape(.capsule)
+                    .tint(Color("AppPrimary"))
+                    .foregroundStyle(Color("AppOnPrimary"))
+
+                    if activePinCount > 0 {
+                        Button("View Map", action: onViewMap)
+                            .tint(.primary)
+                    }
+                    if let onSwitchArea, emptyMessage != nil || errorMessage != nil {
+                        Button("Change Area", action: onSwitchArea).tint(.primary)
+                    }
+                }
+                .multilineTextAlignment(.center)
+                .padding(20)
+                .frame(maxWidth: .infinity, minHeight: proxy.size.height)
             }
-            if let onSwitchArea {
-                Button("Change Area", action: onSwitchArea)
-                    .tint(.primary)
-            }
+            .scrollBounceBehavior(.basedOnSize)
         }
+        .onAppear { selection = activePick }
     }
 
-    private var headline: String {
-        if errorMessage != nil { return "Couldn't load Sidequests." }
-        if emptyMessage != nil { return "Nothing new right here." }
-        return activePinCount > 0 ? "You're set to explore." : "You've seen this set."
+    private func pickButton(_ pick: QuickPick) -> some View {
+        Button {
+            selection = selection == pick ? nil : pick
+        } label: {
+            HStack(spacing: 4) {
+                if selection == pick { Image(systemName: "checkmark") }
+                else if pick == .surprise { Image(systemName: "shuffle") }
+                Text(pick.label)
+            }
+            .font(.subheadline.weight(.medium))
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .background(selection == pick ? Color("AppPrimary").opacity(0.35)
+                        : Color.secondary.opacity(0.12), in: Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selection == pick ? .isSelected : [])
     }
 
-    private var subtitle: String {
-        if let errorMessage { return errorMessage }
-        if let emptyMessage { return emptyMessage }
-        if activePinCount > 0 {
-            return "Head to the Map to unlock your pinned stops, or find a fresh batch around \(shortArea)."
-        }
-        return "See what else is around \(shortArea)."
+    private var actionTitle: String {
+        if errorMessage != nil && selection == activePick { return "Try Again" }
+        return selection == nil ? "Find More Sidequests" : "Find Sidequests"
     }
 }

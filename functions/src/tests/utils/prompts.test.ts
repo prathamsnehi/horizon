@@ -62,6 +62,24 @@ describe("prompt builders & compact candidate table", () => {
     expect(prompt).toContain("coffee roaster");
   });
 
+  it("prioritizes a quick pick over the icon mix and distinguishes distance origins", () => {
+    const area = {
+      mode: "area" as const,
+      preferences: { interests: ["music"], budget: [], transportation: [] },
+      boldness: { baseline: 2, effective: 2.5 },
+      localContext: { localHour: 14, dayOfWeek: 2 },
+      candidates: sampleCandidates,
+    };
+    const nearby = buildAreaPrompt({ ...area, scope: "nearby", quickPick: "coffee" });
+    expect(nearby).toContain("Coffee shops");
+    expect(nearby).toContain("close stops first");
+    expect(nearby).not.toContain("Include at most 1");
+    const metro = buildAreaPrompt({ ...area, scope: "metro" });
+    expect(metro).toContain("worth a trip");
+    expect(metro).not.toContain("Coffee shops");
+    expect(metro).toContain("Include at most 1");
+  });
+
   it("adapts Area prompt guidance when zero iconic candidates exist", () => {
     const personalOnly = [sampleCandidates[1]!];
     const prompt = buildAreaPrompt({

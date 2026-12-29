@@ -29,7 +29,6 @@ final class PinLayerView: UIView {
     private var memoryViews: [UUID: MemoryPhotoPinView] = [:]
     private var clusterViews: [String: MemoryClusterPinView] = [:]
     private let playerDot = PlayerLocationDotView()
-    private let tapPulseRing = TapTargetRingView()
 
     private var reducedMotion = false
 
@@ -45,10 +44,6 @@ final class PinLayerView: UIView {
         playerDot.layer.zPosition = 50
         playerDot.isHidden = true
         addSubview(playerDot)
-
-        tapPulseRing.layer.zPosition = 45
-        tapPulseRing.isHidden = true
-        addSubview(tapPulseRing)
     }
 
     required init?(coder: NSCoder) { fatalError() }
@@ -77,7 +72,6 @@ final class PinLayerView: UIView {
         liveDropPins: [MapPinSnapshot],
         completedPins: [MapPinSnapshot],
         userLocation: CLLocationCoordinate2D?,
-        tappedDimCoordinate: CLLocationCoordinate2D?,
         selectedPinID: UUID?,
         reducedMotion: Bool
     ) {
@@ -101,19 +95,6 @@ final class PinLayerView: UIView {
             if !playerDot.isHidden { playerDot.center = pt }
         } else {
             playerDot.isHidden = true
-        }
-
-        // 2. Dim-fog tap target ring
-        if let tappedDimCoordinate, CLLocationCoordinate2DIsValid(tappedDimCoordinate) {
-            let pt = map.convert(tappedDimCoordinate, toPointTo: self)
-            tapPulseRing.isHidden = !bounds.insetBy(dx: -40, dy: -40).contains(pt)
-            if !tapPulseRing.isHidden {
-                tapPulseRing.center = pt
-                tapPulseRing.setAnimating(!reducedMotion)
-            }
-        } else {
-            tapPulseRing.isHidden = true
-            tapPulseRing.setAnimating(false)
         }
 
         // 3. Active Sidequest Teardrop Pins
@@ -696,7 +677,7 @@ private final class MemoryClusterPinView: UIButton {
     }
 }
 
-// MARK: - User Live Location Dot & Dim-Fog Tap Target Ring
+// MARK: - User Live Location Dot
 
 private final class PlayerLocationDotView: UIView {
     override init(frame: CGRect) {
@@ -712,52 +693,4 @@ private final class PlayerLocationDotView: UIView {
         layer.shadowOffset = .zero
     }
     required init?(coder: NSCoder) { fatalError() }
-}
-
-private final class TapTargetRingView: UIView {
-    private let ring = UIView()
-    private let dot = UIView()
-    private var animating = false
-
-    override init(frame: CGRect) {
-        super.init(frame: CGRect(x: 0, y: 0, width: 44, height: 44))
-        isUserInteractionEnabled = false
-        let accent = PinLayerView.mapAccent
-
-        ring.frame = CGRect(x: 6, y: 6, width: 32, height: 32)
-        ring.layer.cornerRadius = 16
-        ring.layer.borderWidth = 2
-        ring.layer.borderColor = accent.cgColor
-        ring.backgroundColor = accent.withAlphaComponent(0.18)
-        addSubview(ring)
-
-        dot.frame = CGRect(x: 17, y: 17, width: 10, height: 10)
-        dot.layer.cornerRadius = 5
-        dot.backgroundColor = accent
-        dot.layer.borderWidth = 2
-        dot.layer.borderColor = UIColor.white.cgColor
-        addSubview(dot)
-    }
-    required init?(coder: NSCoder) { fatalError() }
-
-    func setAnimating(_ shouldAnimate: Bool) {
-        if shouldAnimate && !animating {
-            animating = true
-            let pulse = CABasicAnimation(keyPath: "transform.scale")
-            pulse.fromValue = 0.85
-            pulse.toValue = 1.45
-            let fade = CABasicAnimation(keyPath: "opacity")
-            fade.fromValue = 0.9
-            fade.toValue = 0.1
-            let group = CAAnimationGroup()
-            group.animations = [pulse, fade]
-            group.duration = 1.6
-            group.repeatCount = .infinity
-            group.timingFunction = CAMediaTimingFunction(name: .easeOut)
-            ring.layer.add(group, forKey: "tapPulse")
-        } else if !shouldAnimate && animating {
-            animating = false
-            ring.layer.removeAnimation(forKey: "tapPulse")
-        }
-    }
 }

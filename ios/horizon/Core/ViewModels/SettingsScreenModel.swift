@@ -43,7 +43,7 @@ final class SettingsScreenModel: ProfileDraft {
                   !profile.exploreAreaName.isEmpty else {
                 return nil
             }
-            return SelectedExploreArea(name: profile.exploreAreaName, latitude: lat, longitude: lon)
+            return SelectedExploreArea(name: profile.exploreAreaName, latitude: lat, longitude: lon, includesMetro: profile.exploreIncludesMetro)
         }()
 
         interests = initialInterests

@@ -47,9 +47,14 @@
   - *Track 2 (Your Own Path):* Live Mini-Scout generates fresh 1–3 word
     MapKit-safe archetypes per boldness tier (`Chill · Spontaneous · Adventurous`),
     executed on-device via `MKLocalSearch`.
+  - **Quick picks** use preset MapKit queries instead of a scout call. They
+    send the chosen theme with the area request, leaving the profile alone.
+    Near Me probes the location fix and filters by distance. For You checks
+    the chosen boundary and includes the metro’s population center when
+    searching across cities.
   - Protected by a 4-layer anti-chain filter (zero Target/Walmart/Starbucks),
     4-layer duplicate prevention (exact Place ID + `alternateIdentifiers`,
-    40 m + name fallback, same-brand collapse, 7–14 day recently-passed
+    40 m + name fallback, same-brand collapse, 10-day recently-passed
     cooldown), a 40 req/60 s throttle gate, and a 10-minute quantized spatial
     cache. Sends transient candidates (including `url.host` indie signal) to
     Firebase; never persisted server-side.
@@ -58,7 +63,9 @@
 - **Client-Driven Silent Pre-Fetch (`ExplorePrefetcher`):** Keeps a 6-card
   `.available` SwiftData buffer and daily Live Drop warm in the background.
   MainTabView debounces the active saved area for 500 ms. Opening a deck loads immediately with
-  shared in-flight requests keyed by area.
+  shared in-flight requests keyed by scope, area and optional quick pick.
+  Reuse remaining cards for 24 hours, or 15 minutes for Near Me. Recheck
+  distance, pins, completions and passes before presenting cached cards.
 
 ## 3. World-Scale Multi-Zoom Map Engine
 
@@ -108,5 +115,5 @@
   wave clears it. The static buffer takes over after the final frame, or
   immediately after framing with Reduce Motion.
 - **Area selection.** Onboarding and Explore share `AreaSearchList` with
-  debounced MapKit search and explicit location requests. Settings retains
+  debounced MapKit search, a city or metro choice and explicit location requests. Settings retains
   the saved area when applying preference edits. Map discovery is temporary.

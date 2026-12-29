@@ -139,6 +139,16 @@ export function buildPlanArchetypesPrompt(req: PlanArchetypesRequest): string {
     .join("\n");
 }
 
+const pickInstructions: Record<NonNullable<AreaQuestsRequest["quickPick"]>, string> = {
+  coffee: "Coffee shops and roasters. Make coffee central to the activity.",
+  outdoors: "Outdoor experiences such as trails, parks and gardens.",
+  hiddenGems: "Overlooked local places with a specific reason to visit. Avoid major landmarks.",
+  mustSees: "Signature landmarks and cultural highlights. Only choose iconic candidates.",
+  food: "Local food experiences, markets, restaurants and bakeries.",
+  arts: "Galleries, public art, museums and performing arts.",
+  surprise: "Unexpected experiences outside the user's usual interests. Vary the activities.",
+};
+
 /** 6-card Area Taste-Curator (`mode: "area"`). */
 export function buildAreaPrompt(req: AreaQuestsRequest): string {
   const targetCount = Math.min(6, req.candidates.length);
@@ -161,7 +171,15 @@ export function buildAreaPrompt(req: AreaQuestsRequest): string {
     "",
     "CURATION RULES:",
     "- Use ONLY exact pids from the table; never invent, modify, or repeat a pid.",
-    `- ${iconicGuidance}`,
+    ...(req.quickPick ? [
+      `- This deck only: ${pickInstructions[req.quickPick]}`,
+      "- Prioritize the request over default interests. Return fewer cards rather than unrelated options. Only mark eligible rows iconic.",
+    ] : [`- ${iconicGuidance}`]),
+    ...(req.scope === "nearby"
+      ? ["- Rank convenient, close stops first. Distance is from the user. Never claim travel times or opening hours."]
+      : req.scope === "city" || req.scope === "metro"
+        ? ["- Rank distinctive places worth a trip first. Distance is from the destination anchor, not the user. Consider travel preferences without excluding farther places."]
+        : []),
     "- Span boldnessTier across chill (score 1-2), spontaneous (score 3), and adventurous (score 4-5) calibrated to effective boldness, always keeping at least 1 chill option.",
     "- Favor 'dim' rows (~4-5 of 6) to expand unexplored territory; up to 1-2 'explored' rows are fine when standout.",
     "- Prefer authentic independent spots over generic chains (use the domain column as an indie quality clue).",

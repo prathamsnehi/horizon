@@ -42,7 +42,6 @@ struct DiscoveredCandidate: Identifiable, Sendable {
 
 struct DiscoveryBatch: Sendable {
     let candidates: [DiscoveredCandidate]
-    let expandedFromTapMeters: Double?
     let frontierExpanded: Bool
 }
 
@@ -168,6 +167,7 @@ actor MapKitDiscoveryService {
         center: CLLocationCoordinate2D,
         searchRadiusMeters: Double,
         city: CityArea? = nil, preferredTravel: Double? = nil,
+        hub: CLLocationCoordinate2D?, nearby: Bool, pick: QuickPick?,
         archetypes: [ArchetypeQuery],
         interests: [String],
         unlockedPockets: [FogPocketSnapshot],
@@ -182,9 +182,12 @@ actor MapKitDiscoveryService {
             unlocked: unlockedPockets
         )
         let anchors: [CLLocationCoordinate2D]
-        if let city {
+        if nearby {
+            anchors = [center]
+        } else if let city {
             let outer = frontier.filter { city.contains($0) }
-            anchors = [center] + outer + [city.center]
+            let core = hub.flatMap { distanceMeters($0, center) > 1_500 ? $0 : nil }
+            anchors = [core ?? center] + (core == nil ? [] : [center]) + outer + [city.center]
         } else {
             anchors = frontier
         }
@@ -199,13 +202,15 @@ actor MapKitDiscoveryService {
             let items = await runBroadPOIProbe(center: anchor, radiusMeters: probeRadius)
             let d = estimateDensity(for: items, anchor: anchor, probeRadiusMeters: probeRadius)
             densities.append(d)
-            rawItems.append(contentsOf: items)
+            if pick == nil || pick == .mustSees {
+                rawItems.append(contentsOf: items)
+            }
         }
 
         // Track 2: Live Mini-Scout semantic 1–3 word archetypes (Your Own Path)
-        let queries = archetypes.isEmpty
+        let queries = pick?.queries ?? (archetypes.isEmpty
             ? fallbackQueries(for: interests)
-            : archetypes.prefix(clampedRadius > 8_000 ? 3 : 2).map(\.query)
+            : archetypes.prefix(clampedRadius > 8_000 ? 3 : 2).map(\.query))
         let searchSpanMeters = min(clampedRadius * 1.4, clampedRadius > 8_000 ? 13_000 : 6_000)
 
         for (index, phrase) in queries.enumerated() {
@@ -217,9 +222,22 @@ actor MapKitDiscoveryService {
                 spanMeters: wide ? clampedRadius * 2 : searchSpanMeters,
                 strictRegion: true
             )
-            rawItems.append(contentsOf: items)
+            rawItems.insert(contentsOf: items, at: 0)
         }
 
+        if let pick {
+            rawItems = rawItems.filter { item in
+                switch pick {
+                case .mustSees: return item.category.map(Self.iconicCategories.contains) ?? false
+                case .hiddenGems: return !(item.category.map(Self.iconicCategories.contains) ?? false)
+                case .coffee: return item.category == .cafe || item.name.localizedCaseInsensitiveContains("coffee")
+                default: return true
+                }
+            }
+        }
+        if nearby {
+            rawItems = rawItems.filter { distanceMeters($0.coordinate, center) <= searchRadiusMeters }
+        }
         if let city {
             rawItems = rawItems.filter { city.contains($0.coordinate) && distanceMeters($0.coordinate, center) <= 100_000 }
         }
@@ -233,95 +251,13 @@ actor MapKitDiscoveryService {
             excludedFallbackSpots: excludedFallbackSpots,
             recentlyPassedKeys: recentlyPassedKeys,
             targetCount: 18,
-            preferFrontierMix: true, preferredTravel: preferredTravel
+            preferFrontierMix: !nearby, preferredTravel: preferredTravel,
+            nearby: nearby, focused: pick != nil
         )
 
         return DiscoveryBatch(
             candidates: candidates,
-            expandedFromTapMeters: nil,
             frontierExpanded: expanded
-        )
-    }
-
-    func discoverForSpot(
-        target: CLLocationCoordinate2D,
-        interests: [String],
-        unlockedPockets: [FogPocketSnapshot],
-        excludedPlaceIDs: Set<String>,
-        excludedFallbackSpots: [(name: String, coordinate: CLLocationCoordinate2D)],
-        recentlyPassedKeys: Set<String>
-    ) async -> DiscoveryBatch {
-        let maxR = MKLocalPointsOfInterestRequest.maxRadius
-        let step1Radius = min(1_500, maxR)
-
-        // Step 1: 1-call urban fast path (~250–350 ms)
-        var rawItems = await runBroadPOIProbe(center: target, radiusMeters: step1Radius)
-        var densities = [estimateDensity(for: rawItems, anchor: target, probeRadiusMeters: step1Radius)]
-        var expandedDistance: Double?
-
-        var filtered = buildFinalCandidates(
-            rawItems: rawItems,
-            densities: densities,
-            referenceCenter: target,
-            mobilityRadius: step1Radius,
-            unlockedPockets: unlockedPockets,
-            excludedPlaceIDs: excludedPlaceIDs,
-            excludedFallbackSpots: excludedFallbackSpots,
-            recentlyPassedKeys: recentlyPassedKeys,
-            targetCount: 10,
-            preferFrontierMix: false
-        )
-
-        // Step 2: Suburban escalation if < 4 clean candidates
-        if filtered.count < 4 {
-            if maxR > step1Radius + 150 {
-                let wider = await runBroadPOIProbe(center: target, radiusMeters: maxR)
-                densities.append(estimateDensity(for: wider, anchor: target, probeRadiusMeters: maxR))
-                rawItems.append(contentsOf: wider)
-            }
-            let phrase = fallbackQueries(for: interests).first ?? "park"
-            let sem = await runSemanticSearch(query: phrase, center: target, spanMeters: 6_000, strictRegion: true)
-            rawItems.append(contentsOf: sem)
-
-            filtered = buildFinalCandidates(
-                rawItems: rawItems,
-                densities: densities,
-                referenceCenter: target,
-                mobilityRadius: 6_000,
-                unlockedPockets: unlockedPockets,
-                excludedPlaceIDs: excludedPlaceIDs,
-                excludedFallbackSpots: excludedFallbackSpots,
-                recentlyPassedKeys: recentlyPassedKeys,
-                targetCount: 10,
-                preferFrontierMix: false
-            )
-            if !filtered.isEmpty { expandedDistance = 6_000 }
-        }
-
-        // Step 3: Rural escalation (regionPriority = .default, <= 25 km post-filter)
-        if filtered.count < 2 {
-            let rural = await runSemanticSearch(query: "park", center: target, spanMeters: 18_000, strictRegion: false)
-                .filter { distanceMeters($0.coordinate, target) <= 25_000 }
-            rawItems.append(contentsOf: rural)
-            filtered = buildFinalCandidates(
-                rawItems: rawItems,
-                densities: [ProbeDensity(anchor: target, radiusMeters: 2_600, tier: .sparseRural)],
-                referenceCenter: target,
-                mobilityRadius: 25_000,
-                unlockedPockets: unlockedPockets,
-                excludedPlaceIDs: excludedPlaceIDs,
-                excludedFallbackSpots: excludedFallbackSpots,
-                recentlyPassedKeys: recentlyPassedKeys,
-                targetCount: 8,
-                preferFrontierMix: false
-            )
-            if !filtered.isEmpty { expandedDistance = 18_000 }
-        }
-
-        return DiscoveryBatch(
-            candidates: filtered,
-            expandedFromTapMeters: expandedDistance,
-            frontierExpanded: expandedDistance != nil
         )
     }
 
@@ -359,7 +295,7 @@ actor MapKitDiscoveryService {
             targetCount: 10,
             preferFrontierMix: true
         )
-        return DiscoveryBatch(candidates: candidates, expandedFromTapMeters: nil, frontierExpanded: expanded)
+        return DiscoveryBatch(candidates: candidates, frontierExpanded: expanded)
     }
 
     // MARK: Frontier Anchor Sampler (0 API calls, < 2 ms)
@@ -533,7 +469,8 @@ actor MapKitDiscoveryService {
         excludedFallbackSpots: [(name: String, coordinate: CLLocationCoordinate2D)],
         recentlyPassedKeys: Set<String>,
         targetCount: Int,
-        preferFrontierMix: Bool, preferredTravel: Double? = nil
+        preferFrontierMix: Bool, preferredTravel: Double? = nil,
+        nearby: Bool = false, focused: Bool = false
     ) -> [DiscoveredCandidate] {
         // 1. Deduplicate raw batch across probes (exact ID + alternateIdentifiers + 60m fuzzy)
         let deduped = deduplicate(rawItems)
@@ -555,7 +492,6 @@ actor MapKitDiscoveryService {
 
         // 3. Apply 4-layer anti-chain + active/completed exclusion
         var clean: [RawPOI] = []
-        var recentlyPassedFallbacks: [RawPOI] = []
 
         for item in deduped {
             if isBlockedChainOrUtility(item, domainCounts: domainCounts, brandCounts: brandCounts) {
@@ -565,16 +501,7 @@ actor MapKitDiscoveryService {
                 continue
             }
             let passKey = RecentlyPassedStore.canonicalKey(identifier: item.identifier, name: item.name, coordinate: item.coordinate)
-            if recentlyPassedKeys.contains(passKey) {
-                recentlyPassedFallbacks.append(item)
-                continue
-            }
-            clean.append(item)
-        }
-
-        // Only relax recently-passed cooldown if a tiny town genuinely ran dry (never repeats completed/active!).
-        if clean.count < 4 && !recentlyPassedFallbacks.isEmpty {
-            clean.append(contentsOf: recentlyPassedFallbacks.prefix(4 - clean.count))
+            if !recentlyPassedKeys.contains(passKey) { clean.append(item) }
         }
 
         // 4. Same-brand collapse (max 1 branch per normalized brand in final batch)
@@ -608,7 +535,9 @@ actor MapKitDiscoveryService {
             if isIconic { s += 20 }
             if let dom = item.hostDomain, !Self.aggregatorDomains.contains(dom) { s += 10 }
             let ratio = dist / max(mobilityRadius, 1)
-            if let preferredTravel {
+            if nearby {
+                s += 90 * max(0, 1 - ratio)
+            } else if let preferredTravel {
                 s += 24 / (1 + dist / max(1, preferredTravel))
             } else if ratio >= 0.12 && ratio <= 0.85 { s += 14 }
             scored.append((item, s, isExplored, isIconic, density, dist))
@@ -623,11 +552,11 @@ actor MapKitDiscoveryService {
         let maxExploredWhenDimAvailable = preferFrontierMix ? max(3, targetCount / 4) : targetCount
 
         for entry in scored where selected.count < targetCount {
-            if categoryCounts[entry.poi.categoryName, default: 0] >= 4 { continue }
+            if categoryCounts[entry.poi.categoryName, default: 0] >= (focused ? targetCount : 4) { continue }
             if entry.isExplored && exploredSelected >= maxExploredWhenDimAvailable && scored.contains(where: { !$0.isExplored }) {
                 continue
             }
-            let minSpacing = max(160.0, min(600.0, entry.density.radiusMeters * 0.65))
+            let minSpacing = nearby ? 50 : max(160.0, min(600.0, entry.density.radiusMeters * 0.65))
             let tooClose = selected.contains { distanceMeters($0.poi.coordinate, entry.poi.coordinate) < minSpacing }
             if tooClose && scored.count > targetCount { continue }
 

@@ -4,8 +4,7 @@
 //
 //  Debounced Explore Area search supporting cities, neighborhoods, downtowns,
 //  and university campuses—shared by onboarding and Explore.
-//  Includes a mandatory 320 ms debounce + conditional .university fallback so
-//  rapid typing never trips Apple's ~50 req/60s GEO throttle or causes list flicker.
+//  A 320 ms debounce limits requests while typing.
 //
 
 import CoreLocation
@@ -27,7 +26,6 @@ final class ExploreAreaSearch: NSObject, MKLocalSearchCompleterDelegate {
 
     @ObservationIgnored private let primaryCompleter = MKLocalSearchCompleter()
     @ObservationIgnored private var debounceTask: Task<Void, Never>?
-    @ObservationIgnored private var universityFallbackTask: Task<Void, Never>?
 
     override init() {
         super.init()
@@ -38,7 +36,6 @@ final class ExploreAreaSearch: NSObject, MKLocalSearchCompleterDelegate {
 
     func reset() {
         debounceTask?.cancel()
-        universityFallbackTask?.cancel()
         query = ""
         suggestions = []
         isSearching = false
@@ -59,12 +56,10 @@ final class ExploreAreaSearch: NSObject, MKLocalSearchCompleterDelegate {
             }
             let coord = MKMapItemHydrator.coordinate(of: item)
             let label = Self.displayLabel(title: completion.title, subtitle: completion.subtitle, fallback: item.name)
-            let isTight = item.pointOfInterestCategory == .university || !completion.subtitle.isEmpty
             return SelectedExploreArea(
                 name: label,
                 latitude: coord.latitude,
-                longitude: coord.longitude,
-                isNeighborhoodOrCampus: isTight
+                longitude: coord.longitude
             )
         } catch {
             errorMessage = "Search failed. Check your connection and try again."
@@ -93,8 +88,7 @@ final class ExploreAreaSearch: NSObject, MKLocalSearchCompleterDelegate {
             return SelectedExploreArea(
                 name: label,
                 latitude: coord.latitude,
-                longitude: coord.longitude,
-                isNeighborhoodOrCampus: true
+                longitude: coord.longitude
             )
         } catch {
             errorMessage = "Search failed. Check your connection and try again."
@@ -106,7 +100,6 @@ final class ExploreAreaSearch: NSObject, MKLocalSearchCompleterDelegate {
 
     private func scheduleQueryUpdate() {
         debounceTask?.cancel()
-        universityFallbackTask?.cancel()
         errorMessage = nil
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
 
@@ -177,7 +170,7 @@ final class ExploreAreaSearch: NSObject, MKLocalSearchCompleterDelegate {
 @MainActor
 final class CurrentAreaLocator: NSObject, CLLocationManagerDelegate {
     private let manager = CLLocationManager()
-    private var continuation: CheckedContinuation<SelectedExploreArea?, Never>?
+    private var continuation: CheckedContinuation<CLLocation?, Never>?
 
     override init() {
         super.init()
@@ -192,7 +185,7 @@ final class CurrentAreaLocator: NSObject, CLLocationManagerDelegate {
             return nil
         }
 
-        return await withCheckedContinuation { cont in
+        let fix = await withCheckedContinuation { cont in
             self.continuation = cont
             if status == .notDetermined {
                 manager.requestWhenInUseAuthorization()
@@ -200,6 +193,8 @@ final class CurrentAreaLocator: NSObject, CLLocationManagerDelegate {
                 manager.requestLocation()
             }
         }
+        guard let fix else { return nil }
+        return await reverseName(for: fix)
     }
 
     nonisolated func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
@@ -218,12 +213,9 @@ final class CurrentAreaLocator: NSObject, CLLocationManagerDelegate {
     }
 
     nonisolated func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
-        guard let loc = locations.last else { return }
-        Task { @MainActor [weak self] in
-            guard let self, self.continuation != nil else { return }
-            let area = await self.reverseName(for: loc)
-            self.finish(with: area)
-        }
+        guard let fix = locations.last(where: { $0.horizontalAccuracy >= 0 }) else { return }
+        // Claim the fix before awaiting reverse geocoding. A later error cannot discard it.
+        Task { @MainActor [weak self] in self?.finish(with: fix) }
     }
 
     nonisolated func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
@@ -232,10 +224,10 @@ final class CurrentAreaLocator: NSObject, CLLocationManagerDelegate {
         }
     }
 
-    private func finish(with area: SelectedExploreArea?) {
+    private func finish(with fix: CLLocation?) {
         let cont = continuation
         continuation = nil
-        cont?.resume(returning: area)
+        cont?.resume(returning: fix)
     }
 
     private func reverseName(for location: CLLocation) async -> SelectedExploreArea {
@@ -260,8 +252,7 @@ final class CurrentAreaLocator: NSObject, CLLocationManagerDelegate {
         return SelectedExploreArea(
             name: label,
             latitude: coord.latitude,
-            longitude: coord.longitude,
-            isNeighborhoodOrCampus: true
+            longitude: coord.longitude
         )
     }
 }

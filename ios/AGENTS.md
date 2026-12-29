@@ -16,7 +16,7 @@ Follow the root guide and [build instructions](README.md). The filesystem-synchr
 - Replace only available non-Live-Drop cards for the requested area key. Preserve active pins, completions, other decks and timed drops.
 - Keep SatelliteMap independent of keyboard insets. Route map panels through one native sheet. Present camera and place details from quest detail. Protect photo drafts and reveal only after save and dismissal.
 - Use MKMultiPolygonRenderer with zero line width for regional overlays. Never mutate line width during drawing.
-- See [map behavior](../docs/design.md), [city scoring](../docs/city-metro.md) and [architecture](../docs/architecture.md) for details.
+- See [map behavior](docs/design.md), [city scoring](docs/city-metro.md) and [architecture](docs/architecture.md) for details.
 
 Build the horizon scheme in full Xcode. Verify changed interactions and GPU map rendering with mobilebuildmcp when available. Report the build and scenarios exercised.
 Keep the iOS Simulator visible during testing and shut down any simulator you booted when testing ends.

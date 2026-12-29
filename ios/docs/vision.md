@@ -4,7 +4,7 @@ Horizon turns the world around you into a map you uncover by going out on
 real-world **Sidequests**—built for people who dare to adventure.
 
 Map is home. Explore suggests places to pin, and Logbook keeps the memories
-that unlock the map. See [screens and map states](design.md) and the [website walkthrough](website.md).
+that unlock the map. See [screens and map states](design.md) and the [website walkthrough](../../hosting/docs/website.md).
 
 ## Brand soul
 

@@ -1,5 +1,5 @@
 // Compile with CityProgress, CityAtlasService, RegionProgress and WorldAtlas.
-// Put the executable beside copies of the *.cities files (see docs/city-metro.md).
+// Put the executable beside copies of the *.cities files (see ios/docs/city-metro.md).
 import MapKit
 
 @main

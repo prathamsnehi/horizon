@@ -1,11 +1,10 @@
 # Horizon documentation
 
-- [Vision](vision.md) explains the exploration loop and product decisions.
-- [Website](website.md) covers the Chicago walkthrough, media and product changes.
-- [Design](design.md) describes screens, navigation and visual behavior.
-- [Architecture](architecture.md) covers persistence, discovery, map rendering and orchestration.
-- [City and Metro](city-metro.md) documents boundaries, scoring and verification.
-- [API contracts](api-contracts.md) defines the iOS and Functions wire format.
-- [Operations](operations.md) covers access, telemetry, secrets and deployment.
-- [Roadmap](roadmap.md) records milestones and future ideas. [TODO](todo.md) tracks open tasks and release checks.
-- [Discovery research](discovery-research.md) preserves the deferred catalog and photography experiments. See also the [place quality assessment](quest-location-research.md).
+See the [roadmap](roadmap.md) for milestones and [TODO](todo.md) for current priorities and release checks.
+
+| Area | Setup | Guides |
+| --- | --- | --- |
+| iPhone app | [Build and verify](../ios/README.md) | [Vision](../ios/docs/vision.md) · [Design](../ios/docs/design.md) · [Architecture](../ios/docs/architecture.md) · [City and Metro](../ios/docs/city-metro.md) |
+| Discovery research | [Benchmark](../scripts/place_benchmark/README.md) | [Catalog and photos](../ios/docs/research/discovery.md) · [Place quality](../ios/docs/research/quest-locations.md) |
+| Firebase Functions | [Build and test](../functions/README.md) | [Architecture](../functions/docs/architecture.md) · [API contracts](../functions/docs/api-contracts.md) · [Observability](../functions/docs/observability.md) · [Operations](../functions/docs/operations.md) |
+| Hosting | [Run locally](../hosting/README.md) | [Website and media](../hosting/docs/website.md) · [Admin dashboard](../hosting/docs/admin-dashboard.md) · [Deployment](../hosting/docs/deployment.md) |

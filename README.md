@@ -6,16 +6,14 @@ Find a Sidequest, go there, and watch your map light up with memories.
 
 Choose an area in Explore. Pin a Sidequest for later or tap Let’s Go to open it on the map. Complete it with a photo to reveal a patch of fog. Zoom out to see your progress across cities, metro areas and regions, or revisit the photo in Logbook.
 
-[Watch the Chicago walkthrough](https://usehorizon.app/#steps) · [Explore the website design](docs/website.md)
+[Watch the Chicago walkthrough](https://usehorizon.app/#steps) · [Explore the website design](hosting/docs/website.md)
 
 ## Development
 
-| Directory | Purpose | Get started |
-| --- | --- | --- |
-| [ios](ios/README.md) | SwiftUI, MapKit, Metal, SwiftData and private CloudKit sync | Open `ios/horizon.xcodeproj` in Xcode and select the horizon scheme. |
-| [functions](functions/) | Firebase Functions for Sidequest generation and aggregate site metrics | With Node 22 and Yarn 1, run `yarn install --frozen-lockfile`, `yarn test --runInBand` and `yarn build`. |
-| [hosting](hosting/) | Public site, privacy policy and admin console | With Node 22, run `npm ci` and `npm run dev` for the local site. Verify with `npm test`, `npm run typecheck` and `npm run build`. |
+- [iOS setup and verification](ios/README.md) covers the iPhone app, map and private memories.
+- [Functions setup and tests](functions/README.md) covers Sidequest generation and site metrics.
+- [Hosting setup and checks](hosting/README.md) covers the website, privacy policy and admin console.
 
-Run package commands inside the corresponding directory. Local clients can connect to live Firebase services. Read [operations](docs/operations.md) before changing access, deployment configuration, [Firestore rules](firestore/) or [extensions](extensions/). Merging to main can deploy production.
+Local clients can connect to live Firebase services. Merging to main can deploy production. Review [backend operations](functions/docs/operations.md) and [hosting deployment](hosting/docs/deployment.md) before changing release configuration.
 
-[Place research](docs/discovery-research.md) is separate from the shipping app. No benchmark keys are needed for the main project.
+[Place research](ios/docs/research/discovery.md) is separate from the shipping app. No benchmark keys are needed for the main project.

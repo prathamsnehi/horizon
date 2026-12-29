@@ -1,4 +1,4 @@
-# Horizon architecture
+# Horizon iOS architecture
 
 ## 1. Persistence & Data Model (iOS SwiftData + CloudKit)
 
@@ -33,7 +33,7 @@
   photos in CloudKit or Firebase; hydrate 1 item on demand into Apple's native
   `.mapItemDetailSheet`.
 
-## 2. Discovery, Native Visuals & Clean-Slate Backend
+## 2. Discovery and native previews
 
 - **100% Native Apple MapKit Visuals:** Zero backend photo scraping (no
   Wikimedia, no `<head>` `og:image`, no Google Places Photos). Cards render a
@@ -53,21 +53,8 @@
     cooldown), a 40 req/60 s throttle gate, and a 10-minute quantized spatial
     cache. Sends transient candidates (including `url.host` indie signal) to
     Firebase; never persisted server-side.
-- **Unified Firebase Gen 2 Backend (`functions/src/`):**
-  - Single `generateQuests` callable (`mode: "planArchetypes" | "area" | "spot" | "liveDrop"`),
-    Firebase Auth required, App Check temporarily disabled, `maxInstances: 10`.
-    See [operations](operations.md) for burst and daily limits.
-  - **LLM Stack:** TokenRouter (`openai/gpt-6-luna`, `reasoning_effort: "none"`)
-    primary → Google Vertex AI (`gemini-3.1-flash-lite`, global
-    endpoint, `thinkingLevel: "minimal"`, zero-secret ADC) fallback, backed by
-    a lightweight in-memory circuit breaker and de-identified `generation_samples`.
-  - **Weather (`integrations/weather.ts`):** Swappable interface starting on
-    Open-Meteo (`0.1°` 30-min cache + `wind_speed_10m`) for dev, swapping to
-    Apple WeatherKit before commercial App Store monetization.
-  - **Unlock Radius:** Computed deterministically server-side from
-    `unlockScale` (`micro` / `neighborhood` / `landmark`), `Adventurous` bonus,
-    and local POI density (`110–3,000 m`), plus deterministic local preference
-    history passed from iOS.
+- Send candidates through the [callable contract](../../functions/docs/api-contracts.md).
+  The [backend](../../functions/docs/architecture.md) selects Sidequests and computes unlock radii.
 - **Client-Driven Silent Pre-Fetch (`ExplorePrefetcher`):** Keeps a 6-card
   `.available` SwiftData buffer and daily Live Drop warm in the background.
   MainTabView debounces the active saved area for 500 ms. Opening a deck loads immediately with

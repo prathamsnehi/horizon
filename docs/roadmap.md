@@ -1,22 +1,22 @@
 # Roadmap
 
-[Vision](vision.md) · [Screens & design](design.md) · [Architecture](architecture.md) · [Current assignment](todo.md)
+[Vision](../ios/docs/vision.md) · [Screens & design](../ios/docs/design.md) · [Architecture](../ios/docs/architecture.md) · [Current assignment](todo.md)
 
-The [public website](website.md) features a Three.js globe, four Chicago walkthrough clips and the updated privacy policy.
+The [public website](../hosting/docs/website.md) features a Three.js globe, four Chicago walkthrough clips and the updated privacy policy.
 
-| Stage | Status | Outcome | Key deliverables |
-| --- | --- | --- | --- |
-| **1. Core Data Model & Adaptive Boldness** | Done | Clean-slate CloudKit-safe persistence powering offline maps, pins, and derived boldness. | Hybrid Normalized `Quest` + inline `coverThumbnailData` + `QuestPhoto`, streamlined `UserProfile`, `MKMapItem.Identifier` offline snapshot, `BoldnessProgression` (`Chill · Spontaneous · Adventurous`), `WorldStore` projection, UUID-keyed `PhotoCache` / `ThumbnailCache`. |
-| **2. Clean-Slate Backend & On-Device Discovery** | Done | Everywhere unlockable with high-taste `Must-See + Personal` curation and 100% native MapKit visuals. | `actor MapKitDiscoveryService` (2-track iconic + Live Mini-Scout, 4-layer anti-chain, 4-layer dedupe, coastline-corrected density), unified `generateQuests` callable (`TokenRouter → Vertex AI`, in-memory circuit breaker, swappable weather, deterministic local taste signal), 3D satellite `MKMapSnapshotter` + Look Around hero pipeline. |
-| **3. World-Scale Multi-Zoom Map Engine** | Done | Seamless 120 fps fog anywhere on Earth, zoom-morphing photo pins, and US/Global `%` progress. | Direct GPU SDF fog in `Discovery.metal` (rolling anchor + 4-octave UV phases + 128-pocket LOD), split LZFSE GeoJSON + `MKGeoJSONDecoder` + offline coastal PIP, Hybrid Dim Veil + Warm Peach Glow overlays, native `%` pills, 24-ray Smart Frontier Peek, Hybrid Pin Handoff (`PinLayerView` `< 38 km` ↔ `MKAnnotationView` `>= 38 km`). |
-| **4. Map, deck and Live Drops** | Done | Discover and save outings. | Shared six-card deck, multi-pin support, daily Live Drops, photo completion and map reveals. |
-| **5. Onboarding** | Done | Start with a familiar area. | Interactive map preview, interests, outing preferences and area search. |
-| **6. Native iOS redesign** | Done | Find, save and start adventures with fewer decisions. | Native sheets, Explore-only area changes after setup, Let’s Go, protected photo drafts, shared peach accent and a photo journal. |
-| **7. City and Metro** | Implemented · release QA pending | Follow the selected place from Local to City and Metro. | [Independent scores, boundaries, memories and citywide discovery](city-metro.md). |
+| Milestone | Status | Details |
+| --- | --- | --- |
+| 1. Data model and adaptive boldness | Done | [SwiftData, private CloudKit and progress](../ios/docs/architecture.md) |
+| 2. Discovery and generation | Done | [MapKit discovery](../ios/docs/architecture.md#2-discovery-and-native-previews) and [Functions](../functions/docs/architecture.md) |
+| 3. World map | Done | [Fog, memory pins and regional progress](../ios/docs/architecture.md#3-world-scale-multi-zoom-map-engine) |
+| 4. Map, deck and Live Drops | Done | [Discovery, pinning and photo completion](../ios/docs/design.md#screens) |
+| 5. Onboarding | Done | [First launch and area selection](../ios/docs/architecture.md#4-map-ux--onboarding) |
+| 6. Native iOS redesign | Done | [Map sheets, Explore and Logbook](../ios/docs/design.md) |
+| 7. City and Metro | Release QA pending | [Independent scores, boundaries, memories and citywide discovery](../ios/docs/city-metro.md) |
 
 ## Place recommendations
 
-The [discovery trials](../scripts/place_benchmark/README.md) compare Apple Maps and Foursquare, then test curated Sidequests with venue photography in the Twin Cities and San Francisco. Resume the [photography and catalog investigation](discovery-research.md) separately before choosing a provider.
+The [discovery trials](../scripts/place_benchmark/README.md) compare Apple Maps and Foursquare, then test curated Sidequests with venue photography in the Twin Cities and San Francisco. Resume the [photography and catalog investigation](../ios/docs/research/discovery.md) separately before choosing a provider.
 
 ## Planned post-v1 (v1.1 / v1.5)
 

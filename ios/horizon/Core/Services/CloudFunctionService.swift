@@ -4,7 +4,7 @@
 //
 //  Clean-slate Firebase Callable client for Horizon's single unified
 //  `generateQuests` endpoint (modes: planArchetypes | area | spot | liveDrop).
-//  Mirrors docs/api-contracts.md.
+//  Mirrors functions/docs/api-contracts.md.
 //
 
 import CoreLocation

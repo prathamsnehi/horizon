@@ -14,6 +14,10 @@ xcodebuild -project ios/horizon.xcodeproj -scheme horizon \
 swift scripts/verify_world_atlas.swift
 ```
 
-Follow the [city checks](../docs/city-metro.md#verification) for boundary changes. There is no shared iOS test target. Exercise affected flows on a visible simulator or device. Check both color schemes, VoiceOver, Dynamic Type and Reduce Motion for UI changes.
+Follow the [city checks](docs/city-metro.md#verification) for boundary changes. There is no shared iOS test target. Exercise affected flows on a visible simulator or device. Check both color schemes, VoiceOver, Dynamic Type and Reduce Motion for UI changes.
 
-See [screen behavior](../docs/design.md), [architecture](../docs/architecture.md) and the [callable contract](../docs/api-contracts.md).
+See the [product vision](docs/vision.md), [screen behavior](docs/design.md), [architecture](docs/architecture.md) and the [callable contract](../functions/docs/api-contracts.md).
+
+## Discovery research
+
+The [catalog and photography trials](docs/research/discovery.md) and [place quality assessment](docs/research/quest-locations.md) describe proposed experiments. The [benchmark](../scripts/place_benchmark/README.md) runs separately from the app.

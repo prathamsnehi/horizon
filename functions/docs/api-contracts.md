@@ -2,9 +2,9 @@
 
 This is the canonical wire contract between the Horizon iOS app and the
 Firebase Gen 2 backend (`functions/`). The authoritative server implementation
-lives in [`functions/src/types.ts`](../functions/src/types.ts),
-[`functions/src/utils/validation.ts`](../functions/src/utils/validation.ts),
-and [`functions/src/controllers/quests.ts`](../functions/src/controllers/quests.ts).
+lives in [`functions/src/types.ts`](../src/types.ts),
+[`functions/src/utils/validation.ts`](../src/utils/validation.ts),
+and [`functions/src/controllers/quests.ts`](../src/controllers/quests.ts).
 
 ## Transport & security
 
@@ -16,7 +16,7 @@ and [`functions/src/controllers/quests.ts`](../functions/src/controllers/quests.
   is the sole user identity and clients never pass a UID or device ID in the payload.
   Firebase App Check (`enforceAppCheck`) is temporarily disabled (`false`) during
   active development and **must be re-enabled (`true`) end-to-end before production**
-  (tracked in [`docs/todo.md`](todo.md)).
+  (tracked in [`docs/todo.md`](../../docs/todo.md)).
 - **Validation ordering:** Every request is validated with Zod
   `z.discriminatedUnion("mode", ...)` before safety counters, weather lookups,
   or LLM calls run.

@@ -16,7 +16,7 @@ Scores measure Sidequests, not literal percent of surface area. Only completed S
 
 ## Geography and limits
 
-The [builder](../scripts/build_city_atlas.py) compresses the [2024 US Census cartographic boundary files](https://www.census.gov/geographies/mapping-files/time-series/geo/cartographic-boundary.html) for places and core-based statistical areas, including micropolitan areas. [GeoNames cities5000](https://download.geonames.org/export/dump/) provides global settlement centers and population under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The app uses simplified polygons, not survey-grade boundaries. Census places can include designated places.
+The [builder](../../scripts/build_city_atlas.py) compresses the [2024 US Census cartographic boundary files](https://www.census.gov/geographies/mapping-files/time-series/geo/cartographic-boundary.html) for places and core-based statistical areas, including micropolitan areas. [GeoNames cities5000](https://download.geonames.org/export/dump/) provides global settlement centers and population under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The app uses simplified polygons, not survey-grade boundaries. Census places can include designated places.
 
 Outside the US, the service requests country-level metadata and a simplified administrative layer from [geoBoundaries gbOpen](https://www.geoboundaries.org/) (Runfola et al., 2020, [doi:10.1371/journal.pone.0231866](https://doi.org/10.1371/journal.pone.0231866)). It prefers municipal layers and otherwise uses an available local administrative unit. The sheet identifies the dataset source and license. The host sees the country code and standard connection metadata. No quest, photo or precise coordinate is sent to this provider. Cache files refresh after 30 days with stale fallback. The layer selection skips 8,000+ unit layers and decoding rejects downloads of 24 MB or more.
 
@@ -33,4 +33,4 @@ swiftc scripts/verify_city_atlas.swift ios/horizon/Core/Models/{CityProgress,Reg
 "$dir/verify" --network
 ```
 
-The [Swift checks](../scripts/verify_city_atlas.swift) exercise Twin Cities scope separation, two-city completion, San Francisco isolation and optionally Amsterdam. Simulator QA uses a Chicago fixture to keep real account history untouched. Run physical-device checks for panning, antimeridian cities, large country downloads, and private CloudKit sync before release.
+The [Swift checks](../../scripts/verify_city_atlas.swift) exercise Twin Cities scope separation, two-city completion, San Francisco isolation and optionally Amsterdam. Simulator QA uses a Chicago fixture to keep real account history untouched. Run physical-device checks for panning, antimeridian cities, large country downloads, and private CloudKit sync before release.

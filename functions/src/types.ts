@@ -1,6 +1,6 @@
 /**
  * Canonical wire types for Horizon's unified `generateQuests` callable.
- * Keep in sync with `docs/api-contracts.md` and the iOS request/response structs.
+ * Keep in sync with `functions/docs/api-contracts.md` and the iOS request/response structs.
  */
 
 export type BoldnessTier = "chill" | "spontaneous" | "adventurous";

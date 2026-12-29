@@ -5,10 +5,10 @@ Read the nearest scoped guide before editing [iOS](ios/AGENTS.md), [Functions](f
 ## Working agreements
 
 - Treat code and configuration as authoritative. Update the affected durable document when behavior or an invariant changes. Keep [milestones](docs/roadmap.md) and [open work](docs/todo.md) current.
-- Change wire contracts together across TypeScript types and handlers, Swift payloads and call sites, and [API contracts](docs/api-contracts.md).
+- Change wire contracts together across TypeScript types and handlers, Swift payloads and call sites, and [API contracts](functions/docs/api-contracts.md).
 - Use Node 22. Functions uses Yarn 1 and yarn.lock. Hosting uses npm and package-lock.json. Never mix lockfiles.
 - Leave generated functions/lib, hosting/dist, *.tsbuildinfo and Xcode user data alone.
-- Never commit secrets. Public Firebase configuration identifies the project. Auth and Firestore rules enforce access. See [operations](docs/operations.md) for deployment and App Check status.
+- Never commit secrets. Public Firebase configuration identifies the project. Auth and Firestore rules enforce access. See [operations](functions/docs/operations.md) for deployment and App Check status.
 - Main branch pushes can deploy production. Never deploy, push, rotate secrets, change console state or delete branches unless explicitly requested.
 
 ## Verification

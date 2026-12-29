@@ -1,6 +1,6 @@
 # Horizon hosting
 
-Follow the root guide and [operations](../docs/operations.md). Local admin connects to live Firebase. Keep checks read-only unless an operational change is explicitly requested.
+Follow the root guide and [admin access](docs/admin-dashboard.md) and [deployment](docs/deployment.md) guides. Local admin connects to live Firebase. Keep checks read-only unless an operational change is explicitly requested.
 
 - Keep public routes Firebase-free. Lazy-load admin and check the separate admin and Firebase chunks after import changes.
 - Firestore rules enforce admin access. Keep readers, src/types.ts and fixtures aligned with Functions telemetry. Check indexes for query changes.

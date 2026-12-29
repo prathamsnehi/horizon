@@ -1,6 +1,6 @@
 # Discovery and photography follow-up
 
-**Deferred until City and Metro ship.** No provider, paid plan or photo source has been selected. Keep the map, scoring and discovery geography independent of the photo pipeline. See the [benchmark and simulator instructions](../scripts/place_benchmark/README.md).
+**Deferred until City and Metro ship.** No provider, paid plan or photo source has been selected. Keep the map, scoring and discovery geography independent of the photo pipeline. See the [benchmark and simulator instructions](../../../scripts/place_benchmark/README.md).
 
 ## What Horizon should do
 
@@ -10,7 +10,7 @@ A memory belongs to a completed Sidequest. Use one primary photo, optional extra
 
 ## Evidence
 
-The blind Apple/Foursquare trials in Minneapolis, Saint Paul and San Francisco disappointed on selection and imagery. The satellite previews came from the benchmark presentation. They did not measure each provider’s venue photo library. The [curated trial](../scripts/place_benchmark/curated.html) used researched destinations and linked editorial or venue imagery. It was a hand-checked prototype, not an automated recommendation engine or permission to reuse those photos.
+The blind Apple/Foursquare trials in Minneapolis, Saint Paul and San Francisco disappointed on selection and imagery. The satellite previews came from the benchmark presentation. They did not measure each provider’s venue photo library. The [curated trial](../../../scripts/place_benchmark/curated.html) used researched destinations and linked editorial or venue imagery. It was a hand-checked prototype, not an automated recommendation engine or permission to reuse those photos.
 
 - Twin Cities local study and coffee: George Latimer Central Library, Spyhouse at the Emery, FRGMNT at Open Book and FIKA all pinned. Backstory North Loop was already known and pinned.
 - San Francisco essentials and unexpected places: The Interval, Presidio Tunnel Tops and Sightglass pinned. Cable Car Museum passed but still considered a good suggestion. Delah was known and pinned.

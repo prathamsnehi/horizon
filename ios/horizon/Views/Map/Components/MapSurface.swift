@@ -672,7 +672,7 @@ final class MapSurface: UIView, MKMapViewDelegate, UIGestureRecognizerDelegate {
         if let urbanOverlay, overlay === urbanOverlay {
             let renderer = MKMultiPolygonRenderer(multiPolygon: urbanOverlay)
             renderer.lineWidth = 0
-            renderer.fillColor = UIColor(red: 0.0235, green: 0.0392, blue: 0.0706, alpha: 0.18)
+            renderer.fillColor = UIColor(red: 0.0235, green: 0.0392, blue: 0.0706, alpha: 0.50)
             renderer.alpha = urbanAlpha
             return renderer
         }

@@ -17,4 +17,4 @@ sessionDefaults:
   projectPath: ios/horizon.xcodeproj
   scheme: horizon
   simulatorPlatform: iOS Simulator
-  simulatorName: iPhone 18
+  simulatorName: iPhone 18 Pro

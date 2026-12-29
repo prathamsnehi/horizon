@@ -36,10 +36,10 @@ they might adventure next.
   immediate neighborhood is mostly explored, initial open and re-center gently
   frame out (staying inside street fog) to keep the nearest dark edge or active
   pins visible.
-- **[City and Metro](city-metro.md)** show clear satellite imagery. A light
-  shade over unexplored ground makes visited cities or the visited metro
-  stand out after the first completion. The progress sheet tracks the full
-  score and links to memories and discovery.
+- **[City and Metro](city-metro.md)** dim unexplored ground and show visited
+  cities or the visited metro at full satellite brightness after the first
+  completion. The progress sheet tracks the full score and links to
+  memories and discovery.
 - **US States, 4 US Census Regions & Globe (from 650 km):** Unexplored land sits
   under a borderless dark veil (`strokeColor = nil`) across all non-US and US
   layers; explored regions lift cleanly to pure crystal-clear satellite Earth
